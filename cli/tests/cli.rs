@@ -12,6 +12,13 @@ fn fixture() -> PathBuf {
     ))
 }
 
+fn jpeg_fixture() -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/baseline-444.jpg"
+    ))
+}
+
 fn run(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().expect("spawn midas")
 }
@@ -168,10 +175,109 @@ fn convert_lossy_webp_exits_1() {
 }
 
 #[test]
-fn formats_lists_png_and_webp() {
+fn formats_lists_png_webp_and_jpeg() {
     let output = run(&["formats"]);
     assert_eq!(code(&output), 0);
-    assert_eq!(stdout(&output), "png\nwebp\n");
+    assert_eq!(stdout(&output), "png\nwebp\njpeg\n");
+}
+
+#[test]
+fn probe_prints_jpeg() {
+    let output = run(&["probe", jpeg_fixture().to_str().unwrap()]);
+    assert_eq!(code(&output), 0);
+    assert_eq!(stdout(&output), "jpeg\n");
+}
+
+/// Max absolute RGB difference between two RGBA buffers.
+fn max_rgb_diff(first: &image::RgbaImage, second: &image::RgbaImage) -> u32 {
+    assert_eq!(first.width(), second.width());
+    assert_eq!(first.height(), second.height());
+    let mut max = 0u32;
+    for (a, b) in first
+        .as_raw()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(second.as_raw().as_chunks::<4>().0.iter())
+    {
+        for channel in 0..3 {
+            max = max.max(u32::from(a[channel].abs_diff(b[channel])));
+        }
+    }
+    max
+}
+
+fn mean_rgb_diff(first: &image::RgbaImage, second: &image::RgbaImage) -> f64 {
+    assert_eq!(first.width(), second.width());
+    assert_eq!(first.height(), second.height());
+    let mut total = 0u64;
+    let mut count = 0u64;
+    for (a, b) in first
+        .as_raw()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(second.as_raw().as_chunks::<4>().0.iter())
+    {
+        for channel in 0..3 {
+            total += u64::from(a[channel].abs_diff(b[channel]));
+            count += 1;
+        }
+    }
+    total as f64 / count as f64
+}
+
+#[test]
+fn convert_jpeg_to_png_matches_oracle() {
+    let output_path = TempPath::new("from-jpeg.png");
+    let output = run(&[
+        "convert",
+        jpeg_fixture().to_str().unwrap(),
+        output_path.as_str(),
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let png = std::fs::read(output_path.path()).expect("read converted png");
+    let jpeg = std::fs::read(jpeg_fixture()).expect("read jpeg fixture");
+    let from_png = image::load_from_memory(&png)
+        .expect("oracle decodes png")
+        .to_rgba8();
+    let from_jpeg = image::load_from_memory(&jpeg)
+        .expect("oracle decodes jpeg")
+        .to_rgba8();
+    let diff = max_rgb_diff(&from_png, &from_jpeg);
+    assert!(diff <= 2, "max channel diff {diff}");
+}
+
+#[test]
+fn convert_webp_to_jpeg_matches_oracle() {
+    let output_path = TempPath::new("from-webp.jpg");
+    let output = run(&["convert", fixture().to_str().unwrap(), output_path.as_str()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let jpeg = std::fs::read(output_path.path()).expect("read converted jpeg");
+    assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
+    let decoded = image::load_from_memory(&jpeg)
+        .expect("oracle decodes our jpeg")
+        .to_rgba8();
+    let webp = image::load_from_memory(&std::fs::read(fixture()).expect("read webp"))
+        .expect("oracle decodes webp")
+        .to_rgba8();
+    let mean = mean_rgb_diff(&decoded, &webp);
+    assert!(mean <= 3.0, "mean abs error {mean}");
+}
+
+#[test]
+fn convert_with_jpg_alias_writes_jpeg() {
+    let output_path = TempPath::new("alias.bin");
+    let output = run(&[
+        "convert",
+        fixture().to_str().unwrap(),
+        output_path.as_str(),
+        "--to",
+        "jpg",
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let bytes = std::fs::read(output_path.path()).expect("read converted jpeg");
+    assert_eq!(&bytes[..2], &[0xFF, 0xD8]);
 }
 
 #[test]

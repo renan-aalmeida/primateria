@@ -29,5 +29,22 @@ pub(crate) fn build() -> Registry {
             );
     }
 
+    #[cfg(feature = "jpeg")]
+    {
+        registry
+            .register_probe(
+                midas_core::FormatId::Jpeg,
+                Box::new(midas_format_jpeg::JpegProbe),
+            )
+            .register_decoder(
+                midas_core::FormatId::Jpeg,
+                Box::new(midas_format_jpeg::JpegDecoder),
+            )
+            .register_encoder(
+                midas_core::FormatId::Jpeg,
+                Box::new(midas_format_jpeg::JpegEncoder),
+            );
+    }
+
     registry
 }

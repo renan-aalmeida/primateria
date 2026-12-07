@@ -99,6 +99,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "midas-core",
+ "midas-format-jpeg",
  "midas-format-png",
  "midas-format-webp",
 ]
