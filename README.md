@@ -76,6 +76,7 @@ flowchart TB
     JPEG["midas-format-jpeg<br/>baseline decode &amp; encode"]
     BMP["midas-format-bmp<br/>BMP decode &amp; 32-bpp encode"]
     GIF["midas-format-gif<br/>first-frame decode · GIF89a encode"]
+    TIFF["midas-format-tiff<br/>baseline strip decode &amp; encode"]
 
     APP --> CORE
     SVC --> CORE
@@ -86,11 +87,13 @@ flowchart TB
     CLI --> JPEG
     CLI --> BMP
     CLI --> GIF
+    CLI --> TIFF
     PNG --> CORE
     WEBP --> CORE
     JPEG --> CORE
     BMP --> CORE
     GIF --> CORE
+    TIFF --> CORE
 ```
 
 - Format crates depend **only** on `midas-core` — never on each other.
@@ -113,9 +116,11 @@ The working conversions are:
 | BMP (1/4/8/16/24/32-bpp) | PNG (`RGBA8`) | ✅ works |
 | GIF (GIF87a/GIF89a, first frame) | PNG (`RGBA8`) | ✅ works |
 | PNG (8-bit), lossless WebP, baseline JPEG, BMP | GIF (GIF89a, ≤256 colours) | ✅ works |
+| TIFF (baseline: strips, 8-bit, LZW/PackBits/Deflate) | PNG (`RGBA8`) | ✅ works |
+| PNG (8-bit), lossless WebP, baseline JPEG, BMP, TIFF | TIFF (baseline, uncompressed) | ✅ works |
 | any | any with metadata preserved | ❌ not yet |
 
-**Workspace facts:** seven crates, `0.1.0`, edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
+**Workspace facts:** eight crates, `0.1.0`, edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
 
 ### `midas-core` — `core/`
 
@@ -214,6 +219,15 @@ Decode **and** encode.
 - `GifEncoder` accepts any `PixelFormat`, expands `Rgb8`, `Gray8` and `GrayAlpha8` to RGBA, uses the exact palette at 256 or fewer distinct colours and a deterministic median cut above that, maps alpha below 128 to one transparent index, and writes exactly one GIF89a frame with a global colour table.
 - GIF animation output is not supported.
 
+### `midas-format-tiff` — `formats/tiff/`
+
+Decode **and** encode.
+
+- `TiffProbe` matches `II`/`MM` with magic 42 or 43.
+- `TiffDecoder` reads the first IFD of a classic little- or big-endian strip TIFF — 8 bits per sample, 1..=4 samples, photometric WhiteIsZero/BlackIsZero/RGB/Palette, compression none/LZW/PackBits/Deflate, `ExtraSamples` 1 (un-premultiplied) or 2 — and always emits `Rgba8` with `ColorSpace::Srgb`.
+- `TiffEncoder` accepts `Rgb8`/`Rgba8` and writes one uncompressed little-endian strip (`RowsPerStrip = height`, `Photometric = 2`, `BitsPerSample` after the IFD, pixel data at offset 140 for RGB and 154 for RGBA, `ExtraSamples = 2` when RGBA).
+- BigTIFF, tiles, planar data, 1/2/4/16/32-bit and float samples, CMYK/YCbCr/CIELab, JPEG/CCITT compression, predictors and orientation != 1 are rejected; later pages are ignored. Anything other than `Rgb8`/`Rgba8` on encode is `UnsupportedFeature("tiff: only Rgb8 and Rgba8 input is supported")`, and BigTIFF is `UnsupportedFeature("tiff: BigTIFF")`.
+
 ### `midas-cli` — `cli/`
 
 Binary `midas`, with `convert`, `probe`, `formats` and `help`.
@@ -224,28 +238,29 @@ Binary `midas`, with `convert`, `probe`, `formats` and `help`.
 | `1` | any runtime error (I/O, decode, encode, or an unknown `probe` input) |
 | `2` | usage |
 
-The target format comes from `--to` or the output file extension. The argument parser is hand-written. `cli/src/registry.rs` wires the format crates behind the `png`, `webp`, `jpeg`, `bmp` and `gif` cargo features (all on by default).
+The target format comes from `--to` or the output file extension. The argument parser is hand-written. `cli/src/registry.rs` wires the format crates behind the `png`, `webp`, `jpeg`, `bmp`, `gif` and `tiff` cargo features (all on by default).
 
 ### 🧪 Tests
 
-**511 `#[test]` cases** across unit and integration tests:
+**624 `#[test]` cases** across unit and integration tests:
 
-- Unit tests in each of the seven crates
+- Unit tests in each of the eight crates
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode
 - `formats/png/tests/{oracle,decode_oracle}.rs`
 - `formats/webp/tests/{lossless_fixtures,synthetic,unsupported,encode_oracle}.rs` — differential oracles, hand-built VP8L bitstreams, hostile input
 - `formats/jpeg/tests/{oracle}.rs`
 - `formats/bmp/tests/{oracle}.rs`
 - `formats/gif/tests/oracle.rs` — differential decode/encode/round-trip/hostile tests against `image`
+- `formats/tiff/tests/{oracle}.rs`
 - `cli/tests/cli.rs` — spawns the built binary
 
-Committed fixtures are `tests/fixtures/lossless.webp`, `tests/fixtures/palette.webp`, `tests/fixtures/baseline-444.jpg`, `tests/fixtures/gray.jpg`, `tests/fixtures/baseline-420.jpg`, `tests/fixtures/bmp-rgba32.bmp`, `tests/fixtures/bmp-rgb24.bmp`, `tests/fixtures/bmp-palette8.bmp`, `tests/fixtures/gif87a-static.gif`, `tests/fixtures/gif89a-transparent.gif`, `tests/fixtures/gif89a-interlaced.gif`, `tests/fixtures/gif89a-local-table.gif`, `tests/fixtures/gif-subrect.gif` and `tests/fixtures/gif-animated.gif`. WebP fixtures come from `formats/webp/examples/gen_fixtures.rs`; JPEG and BMP fixtures from `cargo test -p midas-format-jpeg --lib -- --ignored regenerate_fixtures` and `cargo test -p midas-format-bmp --lib -- --ignored regenerate_fixtures`; GIF fixtures from `cargo test -p midas-format-gif --lib -- --ignored regenerate_fixtures`.
+Committed fixtures are `tests/fixtures/lossless.webp`, `tests/fixtures/palette.webp`, `tests/fixtures/baseline-444.jpg`, `tests/fixtures/gray.jpg`, `tests/fixtures/baseline-420.jpg`, `tests/fixtures/bmp-rgba32.bmp`, `tests/fixtures/bmp-rgb24.bmp`, `tests/fixtures/bmp-palette8.bmp`, the six GIF fixtures (`tests/fixtures/gif87a-static.gif`, `tests/fixtures/gif89a-transparent.gif`, `tests/fixtures/gif89a-interlaced.gif`, `tests/fixtures/gif89a-local-table.gif`, `tests/fixtures/gif-subrect.gif` and `tests/fixtures/gif-animated.gif`) and the twelve `tests/fixtures/tiff-*.tif` files. WebP fixtures come from `formats/webp/examples/gen_fixtures.rs`; JPEG and BMP fixtures from `cargo test -p midas-format-jpeg --lib -- --ignored regenerate_fixtures` and `cargo test -p midas-format-bmp --lib -- --ignored regenerate_fixtures`; GIF fixtures from `cargo test -p midas-format-gif --lib -- --ignored regenerate_fixtures`; TIFF fixtures from `cargo test -p midas-format-tiff --lib -- --ignored regenerate_fixtures`.
 
 `midas-core`, `midas-format-png` and `midas-format-webp` also build for `wasm32-unknown-unknown`.
 
 ### ❌ Not present yet
 
-No progressive JPEG or TIFF; no GIF animation (first frame only); no lossy WebP; no BMP output other than 32-bpp V4 and no embedded JPEG/PNG BMP payloads; no 16-bit or interlaced PNG; no `midas` facade crate; no `midas-wasm` crate; no `info` command; no fuzzing; no benchmarks; no ICC or EXIF handling.
+No progressive JPEG or BigTIFF; no GIF animation (first frame only); no lossy WebP; no BMP output other than 32-bpp V4 and no embedded JPEG/PNG BMP payloads; no 16-bit or interlaced PNG; no `midas` facade crate; no `midas-wasm` crate; no `info` command; no fuzzing; no benchmarks; no ICC or EXIF handling.
 
 <a id="workspace"></a>
 
@@ -261,7 +276,7 @@ Target workspace layout for v1. The status column says whether the crate exists 
 | `midas-format-jpeg` | `formats/jpeg/` | ✅ now | baseline decode and encode |
 | `midas-format-bmp` | `formats/bmp/` | ✅ now | 1/4/8/16/24/32-bpp decode; 32-bpp V4 encode |
 | `midas-format-gif` | `formats/gif/` | ✅ now | First-frame GIF87a/GIF89a decode; single-frame GIF89a encode |
-| `midas-format-tiff` | `formats/tiff/` | 🚧 v1 | subset |
+| `midas-format-tiff` | `formats/tiff/` | ✅ now | baseline strips: LZW/PackBits/Deflate, 8-bit, palette; baseline LE encoder |
 | `midas-cli` | `cli/` | ✅ now | `convert`, `probe`, `formats`, `help` |
 | `midas` | `midas/` | 🚧 v1 | facade: default format set |
 | `midas-wasm` | `wasm/` | 🚧 v1 | `convert(bytes, to) -> bytes` |
@@ -295,7 +310,7 @@ cargo run -p midas-cli -- convert tests/fixtures/gif87a-static.gif frame.png
 cargo run -p midas-cli -- probe tests/fixtures/lossless.webp   # prints: webp
 
 # list compiled-in formats
-cargo run -p midas-cli -- formats                              # prints: png, webp, jpeg, bmp, gif
+cargo run -p midas-cli -- formats                              # prints: png, webp, jpeg, bmp, gif, tiff
 ```
 
 ### CLI shape
@@ -344,7 +359,7 @@ These hold for the current code and are **not to be traded away later**.
 | 🚫 | **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
 | 🧱 | **Bounded allocation** | `Limits` are checked before allocation; dimensions and pixel counts are validated with checked arithmetic. |
 | 🌐 | **Embeddable** | No filesystem, threads or OS-specific code in the core or format crates' library code; all I/O lives in the CLI. The core and format crates build for `wasm32-unknown-unknown`, so a WASM front-end drops in without a shim. |
-| 🦀 | **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG and nothing else. No C libraries. |
+| 🦀 | **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG and TIFF. No C libraries. |
 
 <a id="roadmap"></a>
 
