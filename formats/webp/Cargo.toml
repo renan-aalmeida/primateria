@@ -1,6 +1,6 @@
 [package]
 name = "midas-format-webp"
-description = "Midas WebP format crate (VP8L lossless decoder)"
+description = "Midas WebP format crate (VP8L lossless decoder and encoder)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

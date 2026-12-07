@@ -1,0 +1,79 @@
+//! Differential tests: `image` decodes the WebP our encoder writes.
+
+use midas_core::{EncodeOptions, Encoder, Image, ImageBuffer, Object};
+use midas_format_webp::WebpEncoder;
+
+fn encode(width: u32, height: u32, data: &[u8]) -> Vec<u8> {
+    let buffer = ImageBuffer::rgba8(width, height, data.to_vec()).expect("buffer");
+    let obj = Object::Image(Image::new(buffer));
+    WebpEncoder
+        .encode(&obj, &EncodeOptions::default())
+        .expect("encode")
+}
+
+fn assert_matches_source(width: u32, height: u32, data: &[u8]) {
+    let webp = encode(width, height, data);
+    assert_eq!(&webp[0..4], b"RIFF");
+    assert_eq!(&webp[8..12], b"WEBP");
+    assert_eq!(&webp[12..16], b"VP8L");
+
+    let decoded = image::load_from_memory(&webp)
+        .expect("oracle decodes our webp")
+        .to_rgba8();
+    assert_eq!(decoded.width(), width);
+    assert_eq!(decoded.height(), height);
+    assert_eq!(decoded.as_raw().as_slice(), data);
+}
+
+#[test]
+fn flat_colour_matches_oracle() {
+    let (width, height) = (24u32, 17u32);
+    let mut data = Vec::new();
+    for _ in 0..width * height {
+        data.extend_from_slice(&[200, 30, 40, 255]);
+    }
+    assert_matches_source(width, height, &data);
+}
+
+#[test]
+fn gradient_matches_oracle() {
+    let (width, height) = (32u32, 24u32);
+    let mut data = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            data.extend_from_slice(&[(x * 8) as u8, (y * 10) as u8, ((x + y) * 4) as u8, 255]);
+        }
+    }
+    assert_matches_source(width, height, &data);
+}
+
+#[test]
+fn repeating_texture_matches_oracle() {
+    let (width, height) = (32u32, 32u32);
+    let mut data = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            let px = x % 8;
+            let py = y % 8;
+            data.extend_from_slice(&[
+                (px * 30) as u8,
+                (py * 30) as u8,
+                ((px + py) * 15) as u8,
+                255,
+            ]);
+        }
+    }
+    assert_matches_source(width, height, &data);
+}
+
+#[test]
+fn alpha_channel_matches_oracle() {
+    let (width, height) = (16u32, 16u32);
+    let mut data = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            data.extend_from_slice(&[(x * 16) as u8, (y * 16) as u8, 128, ((x + y) * 8) as u8]);
+        }
+    }
+    assert_matches_source(width, height, &data);
+}

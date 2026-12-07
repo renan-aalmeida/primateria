@@ -61,10 +61,15 @@ impl ColorCache {
     }
 
     pub(crate) fn insert(&mut self, argb: u32) {
-        let index = (0x1e35_a7bd_u32.wrapping_mul(argb) >> (32 - u32::from(self.bits))) as usize;
+        let index = self.index(argb);
         if let Some(slot) = self.entries.get_mut(index) {
             *slot = argb;
         }
+    }
+
+    /// Cache slot the decoder would use for `argb`.
+    pub(crate) fn index(&self, argb: u32) -> usize {
+        (0x1e35_a7bd_u32.wrapping_mul(argb) >> (32 - u32::from(self.bits))) as usize
     }
 
     pub(crate) fn lookup(&self, index: usize) -> u32 {
@@ -120,6 +125,24 @@ pub(crate) fn read_prefix_value(br: &mut BitReader<'_>, prefix_code: u32) -> Res
     Ok(offset + br.read_bits(extra_bits)? + 1)
 }
 
+/// Inverse of `read_prefix_value` for `1 <= value <= 1_048_576`:
+/// the prefix code, how many extra bits follow it, and their value.
+pub(crate) fn prefix_code_for(value: u32) -> (u32, u32, u32) {
+    if value <= 4 {
+        return (value.saturating_sub(1), 0, 0);
+    }
+    let floor_log2 = u32::BITS - 1 - (value - 1).leading_zeros();
+    let extra_bits = floor_log2 - 1;
+    let block_start = (1u32 << (extra_bits + 1)) + 1;
+    let offset = value - block_start;
+    let half = 1u32 << extra_bits;
+    if offset < half {
+        (2 * extra_bits + 2, extra_bits, offset)
+    } else {
+        (2 * extra_bits + 3, extra_bits, offset - half)
+    }
+}
+
 /// `distance_code > 120` ⇒ `distance_code - 120`; else table lookup.
 pub(crate) fn distance_to_pixels(width: u32, distance_code: u32) -> Result<usize> {
     if distance_code > 120 {
@@ -131,6 +154,67 @@ pub(crate) fn distance_to_pixels(width: u32, distance_code: u32) -> Result<usize
     let (xi, yi) = DISTANCE_MAP[(distance_code - 1) as usize];
     let distance = i64::from(xi) + i64::from(yi) * i64::from(width);
     Ok(distance.max(1) as usize)
+}
+
+/// Precomputed distance-to-code table for the first 120 distance codes.
+///
+/// Built once per tokenizer instead of scanning all 120 codes for every copy
+/// token. Only distances 1..=120 are kept; larger distances use the direct code
+/// `d + 120` (all table distances above 120 are legal as direct codes too).
+pub(crate) struct DistanceCodes {
+    small: [Option<u32>; 121],
+}
+
+impl DistanceCodes {
+    pub(crate) fn new(width: u32) -> Self {
+        let mut small = [None; 121];
+        for code in 1..=120u32 {
+            if let Ok(distance) = distance_to_pixels(width, code) {
+                if let Some(slot) = small.get_mut(distance) {
+                    if slot.is_none() {
+                        *slot = Some(code);
+                    }
+                }
+            }
+        }
+        DistanceCodes { small }
+    }
+
+    pub(crate) fn code_for(&self, distance: usize) -> Option<u32> {
+        if distance == 0 {
+            return None;
+        }
+        if let Some(Some(code)) = self.small.get(distance) {
+            return Some(*code);
+        }
+        if distance <= 1_048_456 {
+            Some(distance as u32 + 120)
+        } else {
+            None
+        }
+    }
+}
+
+/// Test-only reference for `DistanceCodes`: the first distance code 1..=120 that
+/// maps to `distance`, else the direct code `distance + 120`. `None` above
+/// 1 048 456, the largest direct distance the 40-symbol alphabet can express.
+#[cfg(test)]
+pub(crate) fn distance_code_for(width: u32, distance: usize) -> Option<u32> {
+    if distance == 0 {
+        return None;
+    }
+    if distance <= 120 {
+        for code in 1..=120u32 {
+            if matches!(distance_to_pixels(width, code), Ok(mapped) if mapped == distance) {
+                return Some(code);
+            }
+        }
+    }
+    if distance <= 1_048_456 {
+        Some(distance as u32 + 120)
+    } else {
+        None
+    }
 }
 
 pub(crate) fn div_round_up(value: u32, divisor: u32) -> u32 {
@@ -536,6 +620,42 @@ mod tests {
         assert_eq!(read_prefix_value(&mut br, 23).unwrap(), 4096);
     }
 
+    fn read_prefix_bits(code: u32, extra_bits: u32, extra: u32) -> u32 {
+        let mut bytes = [0u8; 3];
+        for bit in 0..extra_bits {
+            if (extra >> bit) & 1 == 1 {
+                bytes[(bit / 8) as usize] |= 1 << (bit % 8);
+            }
+        }
+        let len = extra_bits.div_ceil(8) as usize;
+        let mut reader = BitReader::new(&bytes[..len]);
+        let value = read_prefix_value(&mut reader, code).unwrap();
+        assert_eq!(reader.bit_position(), extra_bits as usize);
+        value
+    }
+
+    #[test]
+    fn prefix_code_inverts_read_prefix_value_exhaustively() {
+        for value in 1u32..=1_048_576 {
+            let (code, extra_bits, extra) = prefix_code_for(value);
+            assert!(code < 40, "value {value} has out-of-range code {code}");
+            assert!(
+                extra < 1u32 << extra_bits,
+                "value {value} extra {extra} does not fit {extra_bits} bits"
+            );
+            assert_eq!(
+                read_prefix_bits(code, extra_bits, extra),
+                value,
+                "round-trip for value {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn prefix_code_for_4096_is_the_last_length_code() {
+        assert_eq!(prefix_code_for(4096), (23, 10, 1023));
+    }
+
     #[test]
     fn distance_code_below_120_maps_by_table() {
         assert_eq!(distance_to_pixels(10, 1).unwrap(), 10);
@@ -552,6 +672,36 @@ mod tests {
         assert_eq!(distance_to_pixels(10, 200).unwrap(), 80);
         let err = distance_to_pixels(10, 0).unwrap_err();
         assert!(matches!(err, Error::Corrupt("webp: zero distance code")));
+    }
+
+    #[test]
+    fn distance_code_for_round_trips_exhaustively() {
+        for width in [1u32, 10, 16_384] {
+            let codes = DistanceCodes::new(width);
+            for distance in 1usize..=1_048_456 {
+                let code = distance_code_for(width, distance).expect("reachable distance");
+                assert_eq!(
+                    codes.code_for(distance),
+                    Some(code),
+                    "width {width}, distance {distance}"
+                );
+                assert_eq!(
+                    distance_to_pixels(width, code).unwrap(),
+                    distance,
+                    "width {width}, distance {distance}"
+                );
+            }
+            assert_eq!(distance_code_for(width, 0), None);
+            assert_eq!(codes.code_for(0), None);
+            assert_eq!(distance_code_for(width, 1_048_457), None);
+            assert_eq!(codes.code_for(1_048_457), None);
+        }
+    }
+
+    #[test]
+    fn distance_code_for_prefers_the_first_table_code() {
+        assert_eq!(distance_code_for(10, 10), Some(1));
+        assert_eq!(distance_code_for(10, 1), Some(2));
     }
 
     #[test]

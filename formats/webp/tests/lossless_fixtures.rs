@@ -2,7 +2,7 @@
 
 use midas_core::{Decoder, EncodeOptions, Encoder, Limits};
 use midas_format_png::PngEncoder;
-use midas_format_webp::WebpDecoder;
+use midas_format_webp::{WebpDecoder, WebpEncoder};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = format!(
@@ -80,4 +80,30 @@ fn png_roundtrip_matches_oracle() {
         .expect("oracle decodes the webp")
         .to_rgba8();
     assert_eq!(from_png.as_raw(), from_webp.as_raw());
+}
+
+#[test]
+fn our_encoder_round_trips_the_fixtures() {
+    for name in ["lossless.webp", "palette.webp"] {
+        let bytes = fixture(name);
+        let decoded = WebpDecoder
+            .decode(&bytes, &Limits::default())
+            .expect("decode fixture");
+
+        let webp = WebpEncoder
+            .encode(&decoded, &EncodeOptions::default())
+            .expect("encode webp");
+        let redecoded = WebpDecoder
+            .decode(&webp, &Limits::default())
+            .expect("decode our webp");
+        assert_eq!(decoded, redecoded, "{name} changed on a re-encode");
+
+        let image = redecoded.as_image().expect("image object");
+        let oracle = image::load_from_memory(&webp)
+            .expect("oracle decodes our webp")
+            .to_rgba8();
+        assert_eq!(image.buffer.width, oracle.width(), "{name}");
+        assert_eq!(image.buffer.height, oracle.height(), "{name}");
+        assert_eq!(image.buffer.data, oracle.as_raw().as_slice(), "{name}");
+    }
 }

@@ -1,0 +1,483 @@
+//! VP8L (lossless) encoder: literals + LZ77 + colour cache, no transforms.
+
+use midas_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
+
+use crate::bitwriter::BitWriter;
+use crate::decoder::{prefix_code_for, ColorCache, DistanceCodes};
+use crate::huffman_writer::{canonical_codes, huffman_lengths, write_huffman_code};
+use crate::matcher::Matcher;
+
+/// Colour-cache size written in the 4-bit field (the decoder accepts 1..=11).
+const CACHE_BITS: u8 = 8;
+const CACHE_SIZE: usize = 1 << CACHE_BITS;
+/// 256 literals + 24 length codes + `CACHE_SIZE` cache codes.
+const GREEN_ALPHABET: usize = 256 + 24 + CACHE_SIZE;
+const DISTANCE_ALPHABET: usize = 40;
+const MAX_DIMENSION: u32 = 16_384;
+
+/// Writes `Object::Image` as a lossless VP8L WebP.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct WebpEncoder;
+
+impl Encoder for WebpEncoder {
+    fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
+        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let buffer = &image.buffer;
+        if buffer.width == 0 || buffer.height == 0 {
+            return Err(Error::Corrupt("webp: zero dimension"));
+        }
+        if buffer.width > MAX_DIMENSION || buffer.height > MAX_DIMENSION {
+            return Err(Error::LimitExceeded("webp: dimension"));
+        }
+        let expected = ImageBuffer::expected_len(buffer.width, buffer.height, buffer.format)
+            .ok_or(Error::Corrupt("webp: pixel data size mismatch"))?;
+        if buffer.data.len() != expected {
+            return Err(Error::Corrupt("webp: pixel data size mismatch"));
+        }
+
+        let pixels = pack_argb(buffer.format, &buffer.data);
+        let alpha_is_used = pixels.iter().any(|pixel| pixel >> 24 != 255);
+        let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, &pixels);
+        container(payload)
+    }
+}
+
+/// Packs any supported format into the ARGB pixels the VP8L stream codes.
+fn pack_argb(format: PixelFormat, data: &[u8]) -> Vec<u32> {
+    let pack = |r: u8, g: u8, b: u8, a: u8| {
+        (u32::from(a) << 24) | (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
+    };
+    match format {
+        PixelFormat::Rgba8 => data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|pixel| pack(pixel[0], pixel[1], pixel[2], pixel[3]))
+            .collect(),
+        PixelFormat::Rgb8 => data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|pixel| pack(pixel[0], pixel[1], pixel[2], 255))
+            .collect(),
+        PixelFormat::Gray8 => data.iter().map(|&v| pack(v, v, v, 255)).collect(),
+        PixelFormat::GrayAlpha8 => data
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pixel| pack(pixel[0], pixel[0], pixel[0], pixel[1]))
+            .collect(),
+    }
+}
+
+/// One encoding decision: a literal, an LZ77 copy, or a colour-cache hit.
+enum Token {
+    Literal(u32),
+    Copy { len: usize, distance_code: u32 },
+    Cache(usize),
+}
+
+/// The deterministic greedy tokenizer both passes replay. It owns the match finder
+/// and colour cache so pass 1 and pass 2 see byte-identical decisions.
+struct Tokenizer<'a> {
+    pixels: &'a [u32],
+    pos: usize,
+    matcher: Matcher,
+    cache: ColorCache,
+    distance_codes: DistanceCodes,
+}
+
+impl<'a> Tokenizer<'a> {
+    fn new(pixels: &'a [u32], width: u32) -> Self {
+        Tokenizer {
+            pixels,
+            pos: 0,
+            matcher: Matcher::new(),
+            cache: ColorCache::new(CACHE_BITS),
+            distance_codes: DistanceCodes::new(width),
+        }
+    }
+
+    fn next_token(&mut self) -> Option<Token> {
+        if self.pos >= self.pixels.len() {
+            return None;
+        }
+        let pixel = self.pixels[self.pos];
+        let index = self.cache.index(pixel);
+
+        // The decoder does not re-insert on a cache hit, so neither do we.
+        if self.cache.lookup(index) == pixel {
+            self.matcher.insert(self.pos, pixel);
+            self.pos += 1;
+            return Some(Token::Cache(index));
+        }
+
+        if let Some((len, distance)) = self.matcher.find(self.pixels, self.pos) {
+            if let Some(distance_code) = self.distance_codes.code_for(distance) {
+                for offset in 0..len {
+                    let copy_pos = self.pos + offset;
+                    let copy_pixel = self.pixels[copy_pos];
+                    self.cache.insert(copy_pixel);
+                    self.matcher.insert(copy_pos, copy_pixel);
+                }
+                self.pos += len;
+                return Some(Token::Copy { len, distance_code });
+            }
+        }
+
+        self.cache.insert(pixel);
+        self.matcher.insert(self.pos, pixel);
+        self.pos += 1;
+        Some(Token::Literal(pixel))
+    }
+}
+
+struct Histograms {
+    green: Vec<u32>,
+    red: Vec<u32>,
+    blue: Vec<u32>,
+    alpha: Vec<u32>,
+    distance: Vec<u32>,
+}
+
+fn build_histograms(width: u32, pixels: &[u32]) -> Histograms {
+    let mut histograms = Histograms {
+        green: vec![0; GREEN_ALPHABET],
+        red: vec![0; 256],
+        blue: vec![0; 256],
+        alpha: vec![0; 256],
+        distance: vec![0; DISTANCE_ALPHABET],
+    };
+
+    let mut tokenizer = Tokenizer::new(pixels, width);
+    while let Some(token) = tokenizer.next_token() {
+        match token {
+            Token::Literal(pixel) => {
+                histograms.green[((pixel >> 8) & 0xff) as usize] += 1;
+                histograms.red[((pixel >> 16) & 0xff) as usize] += 1;
+                histograms.blue[(pixel & 0xff) as usize] += 1;
+                histograms.alpha[((pixel >> 24) & 0xff) as usize] += 1;
+            }
+            Token::Copy { len, distance_code } => {
+                let (length_code, _, _) = prefix_code_for(len as u32);
+                histograms.green[256 + length_code as usize] += 1;
+                let (code, _, _) = prefix_code_for(distance_code);
+                histograms.distance[code as usize] += 1;
+            }
+            Token::Cache(index) => histograms.green[280 + index] += 1,
+        }
+    }
+    histograms
+}
+
+/// A built Huffman alphabet. `single` means the decoder consumes no bits for it.
+struct Alphabet {
+    codes: Vec<u32>,
+    lengths: Vec<u8>,
+    single: bool,
+}
+
+impl Alphabet {
+    fn build(freqs: &[u32]) -> Self {
+        let lengths = huffman_lengths(freqs, 15);
+        let codes = canonical_codes(&lengths);
+        let single = lengths.iter().filter(|&&length| length != 0).count() == 1;
+        Alphabet {
+            codes,
+            lengths,
+            single,
+        }
+    }
+
+    fn write_symbol(&self, writer: &mut BitWriter, symbol: usize) {
+        if self.single {
+            return;
+        }
+        if let (Some(&code), Some(&length)) = (self.codes.get(symbol), self.lengths.get(symbol)) {
+            writer.write_code(code, length);
+        }
+    }
+
+    fn write_definition(&self, writer: &mut BitWriter) {
+        write_huffman_code(writer, &self.lengths);
+    }
+}
+
+fn encode_vp8l(width: u32, height: u32, alpha_is_used: bool, pixels: &[u32]) -> Vec<u8> {
+    let histograms = build_histograms(width, pixels);
+    let alphabets = Alphabets {
+        green: Alphabet::build(&histograms.green),
+        red: Alphabet::build(&histograms.red),
+        blue: Alphabet::build(&histograms.blue),
+        alpha: Alphabet::build(&histograms.alpha),
+        distance: Alphabet::build(&histograms.distance),
+    };
+
+    let mut writer = BitWriter::new();
+    writer.push_bits(0x2f, 8);
+    writer.push_bits(width - 1, 14);
+    writer.push_bits(height - 1, 14);
+    writer.push_bits(u32::from(alpha_is_used), 1);
+    writer.push_bits(0, 3); // version
+    writer.push_bits(0, 1); // no transform
+    writer.push_bits(1, 1); // colour cache present
+    writer.push_bits(u32::from(CACHE_BITS), 4);
+    writer.push_bits(0, 1); // one meta-group
+
+    alphabets.green.write_definition(&mut writer);
+    alphabets.red.write_definition(&mut writer);
+    alphabets.blue.write_definition(&mut writer);
+    alphabets.alpha.write_definition(&mut writer);
+    alphabets.distance.write_definition(&mut writer);
+
+    emit_tokens(&mut writer, width, pixels, &alphabets);
+    writer.finish()
+}
+
+struct Alphabets {
+    green: Alphabet,
+    red: Alphabet,
+    blue: Alphabet,
+    alpha: Alphabet,
+    distance: Alphabet,
+}
+
+fn emit_tokens(writer: &mut BitWriter, width: u32, pixels: &[u32], alphabets: &Alphabets) {
+    let mut tokenizer = Tokenizer::new(pixels, width);
+    while let Some(token) = tokenizer.next_token() {
+        match token {
+            Token::Literal(pixel) => {
+                alphabets
+                    .green
+                    .write_symbol(writer, ((pixel >> 8) & 0xff) as usize);
+                alphabets
+                    .red
+                    .write_symbol(writer, ((pixel >> 16) & 0xff) as usize);
+                alphabets.blue.write_symbol(writer, (pixel & 0xff) as usize);
+                alphabets
+                    .alpha
+                    .write_symbol(writer, ((pixel >> 24) & 0xff) as usize);
+            }
+            Token::Copy { len, distance_code } => {
+                let (length_code, extra_bits, extra) = prefix_code_for(len as u32);
+                alphabets
+                    .green
+                    .write_symbol(writer, 256 + length_code as usize);
+                writer.push_bits(extra, extra_bits);
+                let (code, extra_bits, extra) = prefix_code_for(distance_code);
+                alphabets.distance.write_symbol(writer, code as usize);
+                writer.push_bits(extra, extra_bits);
+            }
+            Token::Cache(index) => alphabets.green.write_symbol(writer, 280 + index),
+        }
+    }
+}
+
+/// Wraps a VP8L payload in `RIFF | size | WEBP | VP8L | length | payload | pad`.
+fn container(payload: Vec<u8>) -> Result<Vec<u8>> {
+    let payload_len = u32::try_from(payload.len())
+        .map_err(|_| Error::LimitExceeded("webp: payload too large"))?;
+    let padding = u32::from(!payload.len().is_multiple_of(2));
+    let riff_size = payload_len
+        .checked_add(12)
+        .and_then(|size| size.checked_add(padding))
+        .ok_or(Error::LimitExceeded("webp: payload too large"))?;
+
+    let mut out = Vec::with_capacity(12 + 8 + payload.len() + padding as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&riff_size.to_le_bytes());
+    out.extend_from_slice(b"WEBP");
+    out.extend_from_slice(b"VP8L");
+    out.extend_from_slice(&payload_len.to_le_bytes());
+    out.extend_from_slice(&payload);
+    if padding != 0 {
+        out.push(0);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decoder::WebpDecoder;
+    use midas_core::{
+        ColorSpace, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Metadata, Object,
+        PixelFormat,
+    };
+
+    fn object(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Object {
+        let buffer = ImageBuffer::new(width, height, format, data).expect("buffer");
+        Object::Image(Image::new(buffer))
+    }
+
+    fn encode(obj: &Object) -> Vec<u8> {
+        WebpEncoder
+            .encode(obj, &EncodeOptions::default())
+            .expect("encode")
+    }
+
+    fn decode_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+        let object = WebpDecoder
+            .decode(bytes, &Limits::default())
+            .expect("decode");
+        let image = object.as_image().expect("image object");
+        (
+            image.buffer.width,
+            image.buffer.height,
+            image.buffer.data.clone(),
+        )
+    }
+
+    fn assert_roundtrip(obj: &Object, width: u32, height: u32, expected: &[u8]) {
+        let bytes = encode(obj);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WEBP");
+        assert_eq!(&bytes[12..16], b"VP8L");
+        assert_eq!(
+            decode_rgba(&bytes),
+            (width, height, expected.to_vec()),
+            "decoder round-trip"
+        );
+        assert_eq!(encode(obj), bytes, "encoding is deterministic");
+    }
+
+    #[test]
+    fn encodes_one_by_one() {
+        let obj = object(1, 1, PixelFormat::Rgba8, vec![10, 20, 30, 40]);
+        assert_roundtrip(&obj, 1, 1, &[10, 20, 30, 40]);
+    }
+
+    #[test]
+    fn encodes_two_by_two() {
+        let data = vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+        let obj = object(2, 2, PixelFormat::Rgba8, data.clone());
+        assert_roundtrip(&obj, 2, 2, &data);
+    }
+
+    #[test]
+    fn encodes_a_gradient() {
+        let (width, height) = (17u32, 13u32);
+        let mut data = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                data.extend_from_slice(&[
+                    (x * 7) as u8,
+                    (y * 11) as u8,
+                    ((x + y) * 3) as u8,
+                    (255 - (x * y)) as u8,
+                ]);
+            }
+        }
+        let obj = object(width, height, PixelFormat::Rgba8, data.clone());
+        assert_roundtrip(&obj, width, height, &data);
+    }
+
+    #[test]
+    fn encodes_one_flat_colour() {
+        let (width, height) = (8u32, 8u32);
+        let mut data = Vec::new();
+        for _ in 0..width * height {
+            data.extend_from_slice(&[200, 30, 40, 255]);
+        }
+        let obj = object(width, height, PixelFormat::Rgba8, data.clone());
+        assert_roundtrip(&obj, width, height, &data);
+    }
+
+    #[test]
+    fn encodes_transparent_black() {
+        // The cache starts zeroed, so the very first pixel is a cache hit.
+        let (width, height) = (4u32, 4u32);
+        let data = vec![0u8; (width * height * 4) as usize];
+        let obj = object(width, height, PixelFormat::Rgba8, data.clone());
+        assert_roundtrip(&obj, width, height, &data);
+    }
+
+    #[test]
+    fn encodes_an_alpha_ramp() {
+        let (width, height) = (16u32, 1u32);
+        let mut data = Vec::new();
+        for x in 0..width {
+            data.extend_from_slice(&[x as u8, (255 - x) as u8, 128, (x * 16) as u8]);
+        }
+        let obj = object(width, height, PixelFormat::Rgba8, data.clone());
+        assert_roundtrip(&obj, width, height, &data);
+    }
+
+    #[test]
+    fn all_pixel_formats_round_trip_to_expected_rgba() {
+        let cases = [
+            (
+                PixelFormat::Rgba8,
+                vec![1, 2, 3, 4, 5, 6, 7, 8],
+                vec![1, 2, 3, 4, 5, 6, 7, 8],
+            ),
+            (
+                PixelFormat::Rgb8,
+                vec![1, 2, 3, 4, 5, 6],
+                vec![1, 2, 3, 255, 4, 5, 6, 255],
+            ),
+            (
+                PixelFormat::Gray8,
+                vec![7, 9],
+                vec![7, 7, 7, 255, 9, 9, 9, 255],
+            ),
+            (
+                PixelFormat::GrayAlpha8,
+                vec![7, 4, 9, 8],
+                vec![7, 7, 7, 4, 9, 9, 9, 8],
+            ),
+        ];
+        for (format, data, expected) in cases {
+            let obj = object(2, 1, format, data);
+            assert_roundtrip(&obj, 2, 1, &expected);
+        }
+    }
+
+    #[test]
+    fn too_wide_is_limit_exceeded() {
+        let obj = object(16_385, 1, PixelFormat::Gray8, vec![0; 16_385]);
+        let err = WebpEncoder
+            .encode(&obj, &EncodeOptions::default())
+            .unwrap_err();
+        assert!(matches!(err, Error::LimitExceeded("webp: dimension")));
+    }
+
+    #[test]
+    fn pixel_data_size_mismatch_is_corrupt() {
+        let obj = Object::Image(Image {
+            buffer: ImageBuffer {
+                width: 2,
+                height: 2,
+                format: PixelFormat::Rgba8,
+                data: vec![0; 15],
+            },
+            color: ColorSpace::Srgb,
+            meta: Metadata::default(),
+        });
+        let err = WebpEncoder
+            .encode(&obj, &EncodeOptions::default())
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            Error::Corrupt("webp: pixel data size mismatch")
+        ));
+    }
+
+    #[test]
+    fn zero_dimension_is_corrupt() {
+        let obj = Object::Image(Image {
+            buffer: ImageBuffer {
+                width: 0,
+                height: 1,
+                format: PixelFormat::Rgba8,
+                data: Vec::new(),
+            },
+            color: ColorSpace::Srgb,
+            meta: Metadata::default(),
+        });
+        let err = WebpEncoder
+            .encode(&obj, &EncodeOptions::default())
+            .unwrap_err();
+        assert!(matches!(err, Error::Corrupt("webp: zero dimension")));
+    }
+}
