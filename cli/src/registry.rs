@@ -71,5 +71,22 @@ pub(crate) fn build() -> Registry {
             );
     }
 
+    #[cfg(feature = "gif")]
+    {
+        registry
+            .register_probe(
+                midas_core::FormatId::Gif,
+                Box::new(midas_format_gif::GifProbe),
+            )
+            .register_decoder(
+                midas_core::FormatId::Gif,
+                Box::new(midas_format_gif::GifDecoder),
+            )
+            .register_encoder(
+                midas_core::FormatId::Gif,
+                Box::new(midas_format_gif::GifEncoder),
+            );
+    }
+
     registry
 }
