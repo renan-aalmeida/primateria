@@ -1,0 +1,83 @@
+//! Oracle differential tests on the committed VP8L fixtures.
+
+use midas_core::{Decoder, EncodeOptions, Encoder, Limits};
+use midas_format_png::PngEncoder;
+use midas_format_webp::WebpDecoder;
+
+fn fixture(name: &str) -> Vec<u8> {
+    let path = format!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/{}"),
+        name
+    );
+    std::fs::read(&path).expect("read fixture")
+}
+
+fn our_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+    let object = WebpDecoder
+        .decode(bytes, &Limits::default())
+        .expect("decode");
+    let image = object.as_image().expect("image object");
+    (
+        image.buffer.width,
+        image.buffer.height,
+        image.buffer.data.clone(),
+    )
+}
+
+fn assert_matches_oracle(bytes: &[u8]) {
+    let (width, height, data) = our_rgba(bytes);
+    let oracle = image::load_from_memory(bytes)
+        .expect("oracle decode")
+        .to_rgba8();
+    assert_eq!(width, oracle.width());
+    assert_eq!(height, oracle.height());
+    let oracle_data = oracle.as_raw();
+    assert_eq!(data.len(), oracle_data.len());
+    if data != *oracle_data {
+        let first = data
+            .iter()
+            .zip(oracle_data.iter())
+            .position(|(a, b)| a != b)
+            .unwrap_or(0);
+        panic!(
+            "first differing byte at index {first}: ours={} oracle={}",
+            data[first], oracle_data[first]
+        );
+    }
+}
+
+#[test]
+fn fixture_has_vp8l_fourcc() {
+    let lossless = fixture("lossless.webp");
+    assert_eq!(&lossless[0..4], b"RIFF");
+    assert_eq!(&lossless[8..12], b"WEBP");
+    assert_eq!(&lossless[12..16], b"VP8L");
+}
+
+#[test]
+fn lossless_fixture_matches_oracle() {
+    assert_matches_oracle(&fixture("lossless.webp"));
+}
+
+#[test]
+fn palette_fixture_matches_oracle() {
+    assert_matches_oracle(&fixture("palette.webp"));
+}
+
+#[test]
+fn png_roundtrip_matches_oracle() {
+    let bytes = fixture("lossless.webp");
+    let object = WebpDecoder
+        .decode(&bytes, &Limits::default())
+        .expect("decode");
+    let png = PngEncoder
+        .encode(&object, &EncodeOptions::default())
+        .expect("encode png");
+    let from_png = image::load_from_memory(&png)
+        .expect("oracle decodes our png")
+        .to_rgba8();
+    let from_webp = image::load_from_memory(&bytes)
+        .expect("oracle decodes the webp")
+        .to_rgba8();
+    assert_eq!(from_png.as_raw(), from_webp.as_raw());
+}
