@@ -33,6 +33,20 @@ fn gif_fixture() -> PathBuf {
     ))
 }
 
+fn tiff_fixture() -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/tiff-rgb8-none.tif"
+    ))
+}
+
+fn bigtiff_fixture() -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/tiff-bigtiff.tif"
+    ))
+}
+
 fn run(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().expect("spawn midas")
 }
@@ -308,7 +322,7 @@ fn convert_lossy_webp_exits_1() {
 fn formats_lists_compiled_formats() {
     let output = run(&["formats"]);
     assert_eq!(code(&output), 0);
-    assert_eq!(stdout(&output), "png\nwebp\njpeg\nbmp\ngif\n");
+    assert_eq!(stdout(&output), "png\nwebp\njpeg\nbmp\ngif\ntiff\n");
 }
 
 #[test]
@@ -540,6 +554,35 @@ fn convert_gif_to_png_matches_oracle() {
 }
 
 #[test]
+fn probe_prints_tiff() {
+    let output = run(&["probe", tiff_fixture().to_str().unwrap()]);
+    assert_eq!(code(&output), 0);
+    assert_eq!(stdout(&output), "tiff\n");
+}
+
+#[test]
+fn convert_tiff_to_png_matches_oracle() {
+    let output_path = TempPath::new("from-tiff.png");
+    let output = run(&[
+        "convert",
+        tiff_fixture().to_str().unwrap(),
+        output_path.as_str(),
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let png = std::fs::read(output_path.path()).expect("read converted png");
+    let tiff = std::fs::read(tiff_fixture()).expect("read tiff fixture");
+    let from_png = image::load_from_memory(&png)
+        .expect("oracle decodes png")
+        .to_rgba8();
+    let from_tiff = image::load_from_memory(&tiff)
+        .expect("oracle decodes tiff")
+        .to_rgba8();
+    assert_eq!(from_png.width(), from_tiff.width());
+    assert_eq!(from_png.height(), from_tiff.height());
+    assert_eq!(from_png.as_raw(), from_tiff.as_raw());
+}
+
+#[test]
 fn convert_png_to_gif_decodes_with_oracle() {
     let (width, height, rgba) = sample_rgba(); // 30 distinct opaque colours
     let input = TempPath::new("source-to-gif.png");
@@ -568,6 +611,47 @@ fn convert_png_to_gif_decodes_with_oracle() {
         pixel[3] = 255;
     }
     assert_eq!(decoded.as_raw().as_slice(), expected.as_slice());
+}
+
+#[test]
+fn convert_png_to_tiff_preserves_alpha() {
+    let (width, height, rgba) = sample_rgba();
+    let input = TempPath::new("source-to-tiff.png");
+    std::fs::write(input.path(), png_bytes(width, height, &rgba)).unwrap();
+
+    let output_path = TempPath::new("converted-to.bin");
+    let output = run(&[
+        "convert",
+        input.as_str(),
+        output_path.as_str(),
+        "--to",
+        "tiff",
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+
+    let tiff = std::fs::read(output_path.path()).expect("read converted tiff");
+    assert_eq!(&tiff[..2], b"II");
+    assert_eq!(u32::from_le_bytes(tiff[4..8].try_into().unwrap()), 8);
+    let decoded = image::load_from_memory(&tiff)
+        .expect("oracle decodes our tiff")
+        .to_rgba8();
+    assert_eq!(decoded.width(), width);
+    assert_eq!(decoded.height(), height);
+    assert_eq!(decoded.as_raw().as_slice(), rgba.as_slice());
+}
+
+#[test]
+fn convert_bigtiff_exits_1_with_unsupported_feature() {
+    let input = TempPath::new("copy-bigtiff.tif");
+    std::fs::copy(bigtiff_fixture(), input.path()).expect("copy bigtiff fixture");
+    let output_path = TempPath::new("from-bigtiff.png");
+    let output = run(&["convert", input.as_str(), output_path.as_str()]);
+    assert_eq!(code(&output), 1);
+    assert!(
+        stderr(&output).contains("unsupported feature: tiff: BigTIFF"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]
