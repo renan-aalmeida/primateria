@@ -99,6 +99,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "midas-core",
+ "midas-format-bmp",
  "midas-format-jpeg",
  "midas-format-png",
  "midas-format-webp",
@@ -109,6 +110,14 @@ name = "midas-core"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "midas-format-bmp"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "midas-core",
 ]
 
 [[package]]
