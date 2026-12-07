@@ -1,0 +1,16 @@
+[package]
+name = "midas-format-webp"
+description = "Midas WebP format crate (VP8L lossless decoder)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+midas-core.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+# Needed by tests/lossless_fixtures.rs (`png_roundtrip_matches_oracle`), which the
+# plan places in this crate: the WebP decoder's output must survive our PNG encoder.
+midas-format-png.workspace = true
