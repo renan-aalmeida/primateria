@@ -88,5 +88,22 @@ pub(crate) fn build() -> Registry {
             );
     }
 
+    #[cfg(feature = "tiff")]
+    {
+        registry
+            .register_probe(
+                midas_core::FormatId::Tiff,
+                Box::new(midas_format_tiff::TiffProbe),
+            )
+            .register_decoder(
+                midas_core::FormatId::Tiff,
+                Box::new(midas_format_tiff::TiffDecoder),
+            )
+            .register_encoder(
+                midas_core::FormatId::Tiff,
+                Box::new(midas_format_tiff::TiffEncoder),
+            );
+    }
+
     registry
 }
