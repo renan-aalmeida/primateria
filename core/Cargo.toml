@@ -1,0 +1,10 @@
+[package]
+name = "midas-core"
+description = "Midas core: canonical image IR, format traits, registry and limits"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
