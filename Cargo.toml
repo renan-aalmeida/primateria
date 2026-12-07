@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["core", "formats/png", "formats/webp", "cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+midas-core = { path = "core", version = "0.1.0" }
+midas-format-png = { path = "formats/png", version = "0.1.0" }
+midas-format-webp = { path = "formats/webp", version = "0.1.0" }
+miniz_oxide = "0.9"
+thiserror = "2"
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
