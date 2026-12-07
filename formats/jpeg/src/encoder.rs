@@ -1,0 +1,584 @@
+//! Baseline JPEG encoder: `Rgba8` in, 4:4:4 `SOF0` at quality 90 out.
+//!
+//! The pipeline is RGB -> YCbCr, level shift, integer FDCT, Annex K
+//! quantisation, zig-zag, Annex K Huffman coding, `0xFF00` stuffing, and
+//! one-bit padding of the final byte. Right and bottom edges are replicated
+//! so partial blocks hold real edge pixels. The result is deterministic.
+
+use midas_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
+
+use crate::colour;
+use crate::fdct::fdct_islow;
+use crate::huffman::{
+    EncodeTable, AC_CHROMA_BITS, AC_CHROMA_VALS, AC_LUMA_BITS, AC_LUMA_VALS, DC_CHROMA_BITS,
+    DC_CHROMA_VALS, DC_LUMA_BITS, DC_LUMA_VALS,
+};
+use crate::quant::{scaled_table, ANNEX_K_CHROMA, ANNEX_K_LUMA, ZIGZAG};
+
+/// Fixed encoder quality, matching libjpeg's curve at `-quality 90`.
+pub(crate) const QUALITY: u32 = 90;
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct JpegEncoder;
+
+impl Encoder for JpegEncoder {
+    /// `UnsupportedFeature("jpeg: only Rgba8 input is supported")` for any other
+    /// `PixelFormat`; `Corrupt("jpeg: pixel data size mismatch")` when the buffer
+    /// length is not `width * height * 4`; `LimitExceeded("dimension")` when
+    /// width or height exceeds 65535, the largest value the 16-bit `SOF0`
+    /// fields can hold.
+    fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
+        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let buffer = &image.buffer;
+        if buffer.format != PixelFormat::Rgba8 {
+            return Err(Error::UnsupportedFeature(
+                "jpeg: only Rgba8 input is supported",
+            ));
+        }
+        let expected = ImageBuffer::expected_len(buffer.width, buffer.height, PixelFormat::Rgba8)
+            .ok_or(Error::Corrupt("jpeg: pixel data size mismatch"))?;
+        if buffer.data.len() != expected || buffer.width == 0 || buffer.height == 0 {
+            return Err(Error::Corrupt("jpeg: pixel data size mismatch"));
+        }
+        let width = u16::try_from(buffer.width).map_err(|_| Error::LimitExceeded("dimension"))?;
+        let height = u16::try_from(buffer.height).map_err(|_| Error::LimitExceeded("dimension"))?;
+        Ok(encode_rgba8(width, height, &buffer.data))
+    }
+}
+
+/// One component's sample plane and sampling factors for the entropy coder.
+pub(crate) struct EncComponent<'a> {
+    pub h: u8,
+    pub v: u8,
+    pub samples: &'a [u8],
+    pub sample_width: usize,
+    pub sample_height: usize,
+    pub quant_table: u8,
+}
+
+fn encode_rgba8(width: u16, height: u16, rgba: &[u8]) -> Vec<u8> {
+    let pixels = usize::from(width) * usize::from(height);
+    let mut y = vec![0u8; pixels];
+    let mut cb = vec![0u8; pixels];
+    let mut cr = vec![0u8; pixels];
+    for index in 0..pixels {
+        let offset = index * 4;
+        let (luma, blue, red) =
+            colour::rgb_to_ycbcr(rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+        y[index] = luma;
+        cb[index] = blue;
+        cr[index] = red;
+    }
+
+    let sample_width = usize::from(width);
+    let sample_height = usize::from(height);
+    let components = [
+        EncComponent {
+            h: 1,
+            v: 1,
+            samples: &y,
+            sample_width,
+            sample_height,
+            quant_table: 0,
+        },
+        EncComponent {
+            h: 1,
+            v: 1,
+            samples: &cb,
+            sample_width,
+            sample_height,
+            quant_table: 1,
+        },
+        EncComponent {
+            h: 1,
+            v: 1,
+            samples: &cr,
+            sample_width,
+            sample_height,
+            quant_table: 1,
+        },
+    ];
+    write_jpeg(width, height, &components)
+}
+
+/// Writes a complete baseline JPEG for the supplied component planes.
+pub(crate) fn write_jpeg(width: u16, height: u16, components: &[EncComponent<'_>]) -> Vec<u8> {
+    let luma_quant = scaled_table(&ANNEX_K_LUMA, QUALITY);
+    let chroma_quant = scaled_table(&ANNEX_K_CHROMA, QUALITY);
+
+    let mut out = Vec::new();
+    out.extend_from_slice(&[0xFF, 0xD8]); // SOI
+    write_app0(&mut out);
+    write_dqt(&mut out, 0, &luma_quant);
+    write_dqt(&mut out, 1, &chroma_quant);
+    write_sof0(&mut out, width, height, components);
+    write_dht(&mut out, 0x00, &DC_LUMA_BITS, &DC_LUMA_VALS);
+    write_dht(&mut out, 0x10, &AC_LUMA_BITS, &AC_LUMA_VALS);
+    write_dht(&mut out, 0x01, &DC_CHROMA_BITS, &DC_CHROMA_VALS);
+    write_dht(&mut out, 0x11, &AC_CHROMA_BITS, &AC_CHROMA_VALS);
+    write_sos(&mut out, components);
+    out.extend_from_slice(&encode_entropy(
+        width,
+        height,
+        components,
+        &luma_quant,
+        &chroma_quant,
+    ));
+    out.extend_from_slice(&[0xFF, 0xD9]); // EOI
+    out
+}
+
+fn write_app0(out: &mut Vec<u8>) {
+    out.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x10]);
+    out.extend_from_slice(b"JFIF\0");
+    out.extend_from_slice(&[0x01, 0x02, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
+}
+
+fn write_dqt(out: &mut Vec<u8>, table_id: u8, table: &[u16; 64]) {
+    out.extend_from_slice(&[0xFF, 0xDB]);
+    out.extend_from_slice(&(2u16 + 1 + 64).to_be_bytes());
+    out.push(table_id & 0x0F); // Pq = 0 (8-bit), Tq = table_id
+    for &natural in &ZIGZAG {
+        out.push(table[natural] as u8);
+    }
+}
+
+fn write_sof0(out: &mut Vec<u8>, width: u16, height: u16, components: &[EncComponent<'_>]) {
+    out.extend_from_slice(&[0xFF, 0xC0]);
+    let length = 2 + 6 + 3 * components.len() as u16;
+    out.extend_from_slice(&length.to_be_bytes());
+    out.push(8); // precision
+    out.extend_from_slice(&height.to_be_bytes());
+    out.extend_from_slice(&width.to_be_bytes());
+    out.push(components.len() as u8);
+    for (index, component) in components.iter().enumerate() {
+        out.push((index + 1) as u8);
+        out.push((component.h << 4) | component.v);
+        out.push(component.quant_table);
+    }
+}
+
+fn write_dht(out: &mut Vec<u8>, selector: u8, counts: &[u8; 16], symbols: &[u8]) {
+    out.extend_from_slice(&[0xFF, 0xC4]);
+    let length = 2 + 1 + 16 + symbols.len() as u16;
+    out.extend_from_slice(&length.to_be_bytes());
+    out.push(selector);
+    out.extend_from_slice(counts);
+    out.extend_from_slice(symbols);
+}
+
+fn write_sos(out: &mut Vec<u8>, components: &[EncComponent<'_>]) {
+    out.extend_from_slice(&[0xFF, 0xDA]);
+    let length = 2 + 1 + 2 * components.len() as u16 + 3;
+    out.extend_from_slice(&length.to_be_bytes());
+    out.push(components.len() as u8);
+    for (index, component) in components.iter().enumerate() {
+        out.push((index + 1) as u8);
+        let table = if component.quant_table == 0 { 0u8 } else { 1u8 };
+        out.push((table << 4) | table);
+    }
+    out.extend_from_slice(&[0, 63, 0]); // Ss = 0, Se = 63, Ah = Al = 0
+}
+
+fn encode_entropy(
+    width: u16,
+    height: u16,
+    components: &[EncComponent<'_>],
+    luma_quant: &[u16; 64],
+    chroma_quant: &[u16; 64],
+) -> Vec<u8> {
+    let max_h = u32::from(
+        components
+            .iter()
+            .map(|component| component.h)
+            .max()
+            .unwrap_or(1),
+    );
+    let max_v = u32::from(
+        components
+            .iter()
+            .map(|component| component.v)
+            .max()
+            .unwrap_or(1),
+    );
+    let mcu_cols = u32::from(width).div_ceil(max_h * 8);
+    let mcu_rows = u32::from(height).div_ceil(max_v * 8);
+
+    let dc_luma = EncodeTable::from_spec(&DC_LUMA_BITS, &DC_LUMA_VALS);
+    let ac_luma = EncodeTable::from_spec(&AC_LUMA_BITS, &AC_LUMA_VALS);
+    let dc_chroma = EncodeTable::from_spec(&DC_CHROMA_BITS, &DC_CHROMA_VALS);
+    let ac_chroma = EncodeTable::from_spec(&AC_CHROMA_BITS, &AC_CHROMA_VALS);
+
+    let mut writer = BitWriter::new();
+    let mut predictors = vec![0i32; components.len()];
+    for mcu_y in 0..mcu_rows {
+        for mcu_x in 0..mcu_cols {
+            for (index, component) in components.iter().enumerate() {
+                let (quant, dc_table, ac_table) = if component.quant_table == 0 {
+                    (luma_quant, &dc_luma, &ac_luma)
+                } else {
+                    (chroma_quant, &dc_chroma, &ac_chroma)
+                };
+                for block_y in 0..u32::from(component.v) {
+                    for block_x in 0..u32::from(component.h) {
+                        let block = fetch_block(
+                            component,
+                            mcu_x * u32::from(component.h) + block_x,
+                            mcu_y * u32::from(component.v) + block_y,
+                        );
+                        let mut transformed = [0i32; 64];
+                        fdct_islow(&block, &mut transformed);
+                        let mut coefficients = [0i32; 64];
+                        for (index, &value) in transformed.iter().enumerate() {
+                            coefficients[index] = quantize_at(value, index, quant);
+                        }
+                        encode_block(
+                            &mut writer,
+                            &coefficients,
+                            dc_table,
+                            ac_table,
+                            &mut predictors[index],
+                        );
+                    }
+                }
+            }
+        }
+    }
+    writer.finish()
+}
+
+fn fetch_block(component: &EncComponent<'_>, block_x: u32, block_y: u32) -> [i32; 64] {
+    let mut block = [0i32; 64];
+    let last_x = component.sample_width.saturating_sub(1);
+    let last_y = component.sample_height.saturating_sub(1);
+    for y in 0..8 {
+        let source_y = (block_y as usize * 8 + y).min(last_y);
+        for x in 0..8 {
+            let source_x = (block_x as usize * 8 + x).min(last_x);
+            let sample = component
+                .samples
+                .get(source_y * component.sample_width + source_x)
+                .copied()
+                .unwrap_or(0);
+            block[y * 8 + x] = i32::from(sample) - 128;
+        }
+    }
+    block
+}
+
+/// Quantises one coefficient with the table entry for `index`.
+fn quantize_at(coefficient: i32, index: usize, quant: &[u16; 64]) -> i32 {
+    // jfdctint output is 8x the normalised DCT, so the divisor is 8 * quantval.
+    let divisor = i64::from(quant[index]) * 8;
+    let value = i64::from(coefficient);
+    let rounded = if value < 0 {
+        -((-value + divisor / 2) / divisor)
+    } else {
+        (value + divisor / 2) / divisor
+    };
+    (rounded as i32).clamp(-1023, 1023)
+}
+
+fn encode_block(
+    writer: &mut BitWriter,
+    coefficients: &[i32; 64],
+    dc_table: &EncodeTable,
+    ac_table: &EncodeTable,
+    predictor: &mut i32,
+) {
+    let dc = coefficients[0];
+    let diff = dc - *predictor;
+    *predictor = dc;
+    let (category, bits) = magnitude(diff);
+    write_huffman(writer, dc_table, category as u8);
+    writer.write_bits(bits, category);
+
+    let mut run = 0u32;
+    for k in 1..64 {
+        let value = coefficients[ZIGZAG[k]];
+        if value == 0 {
+            run += 1;
+            continue;
+        }
+        while run >= 16 {
+            write_huffman(writer, ac_table, 0xF0);
+            run -= 16;
+        }
+        let (category, bits) = magnitude(value);
+        let symbol = ((run as u8) << 4) | category as u8;
+        write_huffman(writer, ac_table, symbol);
+        writer.write_bits(bits, category);
+        run = 0;
+    }
+    if run > 0 {
+        write_huffman(writer, ac_table, 0x00); // EOB
+    }
+}
+
+fn magnitude(value: i32) -> (u32, u32) {
+    if value == 0 {
+        return (0, 0);
+    }
+    let absolute = value.unsigned_abs();
+    let category = 32 - absolute.leading_zeros();
+    let bits = if value < 0 {
+        value.wrapping_sub(1) as u32 & ((1u32 << category) - 1)
+    } else {
+        absolute
+    };
+    (category, bits)
+}
+
+fn write_huffman(writer: &mut BitWriter, table: &EncodeTable, symbol: u8) {
+    let (code, length) = table.code(symbol);
+    debug_assert!(length > 0, "symbol {symbol} has no Huffman code");
+    writer.write_bits(u32::from(code), u32::from(length));
+}
+
+struct BitWriter {
+    out: Vec<u8>,
+    accumulator: u32,
+    bits: u32,
+}
+
+impl BitWriter {
+    fn new() -> Self {
+        BitWriter {
+            out: Vec::new(),
+            accumulator: 0,
+            bits: 0,
+        }
+    }
+
+    fn write_bits(&mut self, value: u32, count: u32) {
+        let mut remaining = count;
+        while remaining > 0 {
+            remaining -= 1;
+            let bit = (value >> remaining) & 1;
+            self.accumulator = (self.accumulator << 1) | bit;
+            self.bits += 1;
+            if self.bits == 8 {
+                self.emit();
+            }
+        }
+    }
+
+    fn emit(&mut self) {
+        let byte = (self.accumulator & 0xFF) as u8;
+        self.out.push(byte);
+        if byte == 0xFF {
+            self.out.push(0x00);
+        }
+        self.accumulator = 0;
+        self.bits = 0;
+    }
+
+    fn finish(mut self) -> Vec<u8> {
+        if self.bits > 0 {
+            let padding = 8 - self.bits;
+            self.accumulator = (self.accumulator << padding) | ((1u32 << padding) - 1);
+            self.bits = 8;
+            self.emit();
+        }
+        self.out
+    }
+}
+
+/// Test-only 4:2:0 encoder used to generate `baseline-420.jpg`.
+#[cfg(test)]
+pub(crate) fn encode_420_fixture(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+    let w = width as usize;
+    let h = height as usize;
+    let mut y = vec![0u8; w * h];
+    let chroma_w = w.div_ceil(2);
+    let chroma_h = h.div_ceil(2);
+    let mut cb_sum = vec![0u32; chroma_w * chroma_h];
+    let mut cr_sum = vec![0u32; chroma_w * chroma_h];
+    let mut samples = vec![0u32; chroma_w * chroma_h];
+    for row in 0..h {
+        for column in 0..w {
+            let offset = (row * w + column) * 4;
+            let (luma, cb, cr) =
+                colour::rgb_to_ycbcr(rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+            y[row * w + column] = luma;
+            let index = (row / 2) * chroma_w + column / 2;
+            cb_sum[index] += u32::from(cb);
+            cr_sum[index] += u32::from(cr);
+            samples[index] += 1;
+        }
+    }
+    let round = |sum: u32, count: u32| ((sum + count / 2) / count) as u8;
+    let cb: Vec<u8> = cb_sum
+        .iter()
+        .zip(samples.iter())
+        .map(|(&sum, &count)| round(sum, count))
+        .collect();
+    let cr: Vec<u8> = cr_sum
+        .iter()
+        .zip(samples.iter())
+        .map(|(&sum, &count)| round(sum, count))
+        .collect();
+
+    let components = [
+        EncComponent {
+            h: 2,
+            v: 2,
+            samples: &y,
+            sample_width: w,
+            sample_height: h,
+            quant_table: 0,
+        },
+        EncComponent {
+            h: 1,
+            v: 1,
+            samples: &cb,
+            sample_width: chroma_w,
+            sample_height: chroma_h,
+            quant_table: 1,
+        },
+        EncComponent {
+            h: 1,
+            v: 1,
+            samples: &cr,
+            sample_width: chroma_w,
+            sample_height: chroma_h,
+            quant_table: 1,
+        },
+    ];
+    write_jpeg(width as u16, height as u16, &components)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use midas_core::{Decoder, Image, ImageBuffer};
+
+    fn gradient(width: u32, height: u32) -> Vec<u8> {
+        let mut data = Vec::with_capacity((width * height * 4) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                let r = (x * 255 / width.max(1)) as u8;
+                let g = (y * 255 / height.max(1)) as u8;
+                let b = (((x + y) * 255) / (width + height).max(1)) as u8;
+                data.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+        data
+    }
+
+    fn encode_rgba(width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
+        let buffer = ImageBuffer::rgba8(width, height, data).unwrap();
+        let object = Object::Image(Image::new(buffer));
+        JpegEncoder
+            .encode(&object, &EncodeOptions::default())
+            .unwrap()
+    }
+
+    #[test]
+    fn header_fields_are_baseline_444() {
+        let jpeg = encode_rgba(8, 8, gradient(8, 8));
+        assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
+        // APP0 is the first marker after SOI.
+        assert_eq!(&jpeg[2..4], &[0xFF, 0xE0]);
+        // SOF0: 3 components, all 1x1, quant tables 0/1/1.
+        let sof = jpeg
+            .windows(2)
+            .position(|window| window == [0xFF, 0xC0])
+            .unwrap();
+        assert_eq!(jpeg[sof + 4], 8, "precision");
+        assert_eq!(jpeg[sof + 9], 3, "component count");
+        assert_eq!(
+            &jpeg[sof + 10..sof + 19],
+            &[1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1]
+        );
+        // SOS selectors: Y 0/0, Cb 1/1, Cr 1/1.
+        let sos = jpeg
+            .windows(2)
+            .position(|window| window == [0xFF, 0xDA])
+            .unwrap();
+        assert_eq!(&jpeg[sos + 5..sos + 11], &[1, 0x00, 2, 0x11, 3, 0x11]);
+        assert_eq!(&jpeg[jpeg.len() - 2..], &[0xFF, 0xD9]);
+    }
+
+    #[test]
+    fn rejects_non_rgba8_input() {
+        let buffer = ImageBuffer::new(1, 1, PixelFormat::Rgb8, vec![1, 2, 3]).unwrap();
+        let object = Object::Image(Image::new(buffer));
+        let err = JpegEncoder
+            .encode(&object, &EncodeOptions::default())
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            Error::UnsupportedFeature("jpeg: only Rgba8 input is supported")
+        ));
+    }
+
+    #[test]
+    fn rejects_pixel_data_size_mismatch() {
+        let buffer = ImageBuffer {
+            width: 2,
+            height: 2,
+            format: PixelFormat::Rgba8,
+            data: vec![0; 3],
+        };
+        let object = Object::Image(Image::new(buffer));
+        let err = JpegEncoder
+            .encode(&object, &EncodeOptions::default())
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            Error::Corrupt("jpeg: pixel data size mismatch")
+        ));
+    }
+
+    #[test]
+    fn rejects_width_above_the_sof0_limit() {
+        let data = vec![0u8; 65_536 * 4];
+        let buffer = ImageBuffer::rgba8(65_536, 1, data).unwrap();
+        let object = Object::Image(Image::new(buffer));
+        let err = JpegEncoder
+            .encode(&object, &EncodeOptions::default())
+            .unwrap_err();
+        assert!(matches!(err, Error::LimitExceeded("dimension")));
+    }
+
+    #[test]
+    fn encode_is_deterministic() {
+        let first = encode_rgba(7, 5, gradient(7, 5));
+        let second = encode_rgba(7, 5, gradient(7, 5));
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn self_round_trip_is_close() {
+        let (width, height) = (16u32, 12u32);
+        let source = gradient(width, height);
+        let jpeg = encode_rgba(width, height, source.clone());
+        let object = crate::decoder::JpegDecoder
+            .decode(&jpeg, &midas_core::Limits::default())
+            .unwrap();
+        let decoded = object.as_image().unwrap();
+        assert_eq!(decoded.buffer.width, width);
+        assert_eq!(decoded.buffer.height, height);
+        let mut total = 0u64;
+        for (ours, theirs) in source
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(decoded.buffer.data.as_chunks::<4>().0.iter())
+        {
+            for channel in 0..3 {
+                total += u64::from(ours[channel].abs_diff(theirs[channel]));
+            }
+        }
+        let mean = total as f64 / f64::from(width * height * 3);
+        assert!(mean <= 5.0, "mean abs error {mean}");
+    }
+
+    #[test]
+    fn final_byte_is_padded_with_one_bits() {
+        let mut writer = BitWriter::new();
+        writer.write_bits(0b101, 3);
+        assert_eq!(writer.finish(), vec![0b1011_1111]);
+    }
+}
