@@ -82,6 +82,122 @@ fn lossy_container() -> Vec<u8> {
     out
 }
 
+fn sample_rgba() -> (u32, u32, Vec<u8>) {
+    let (width, height) = (6u32, 5u32);
+    let mut rgba = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            rgba.extend_from_slice(&[
+                (x * 40) as u8,
+                (y * 40) as u8,
+                ((x + y) * 20) as u8,
+                255 - (x * y) as u8,
+            ]);
+        }
+    }
+    (width, height, rgba)
+}
+
+fn png_bytes(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+    use image::ImageEncoder;
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(rgba, width, height, image::ExtendedColorType::Rgba8)
+        .expect("image writes png");
+    png
+}
+
+fn assert_webp_matches(width: u32, height: u32, rgba: &[u8], bytes: &[u8]) {
+    assert_eq!(&bytes[0..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WEBP");
+    assert_eq!(&bytes[12..16], b"VP8L");
+    let decoded = image::load_from_memory(bytes)
+        .expect("oracle decodes our webp")
+        .to_rgba8();
+    assert_eq!(decoded.width(), width);
+    assert_eq!(decoded.height(), height);
+    assert_eq!(decoded.as_raw().as_slice(), rgba);
+}
+
+#[test]
+fn probe_prints_png() {
+    let (width, height, rgba) = sample_rgba();
+    let input = TempPath::new("probe.png");
+    std::fs::write(input.path(), png_bytes(width, height, &rgba)).unwrap();
+    let output = run(&["probe", input.as_str()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    assert_eq!(stdout(&output), "png\n");
+}
+
+#[test]
+fn convert_png_to_webp_by_extension() {
+    let (width, height, rgba) = sample_rgba();
+    let input = TempPath::new("source-by-extension.png");
+    std::fs::write(input.path(), png_bytes(width, height, &rgba)).unwrap();
+
+    let output_path = TempPath::new("converted-by-extension.webp");
+    let output = run(&["convert", input.as_str(), output_path.as_str()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+
+    let bytes = std::fs::read(output_path.path()).expect("output exists");
+    assert_webp_matches(width, height, &rgba, &bytes);
+}
+
+#[test]
+fn convert_png_to_webp_with_to_flag() {
+    let (width, height, rgba) = sample_rgba();
+    let input = TempPath::new("source-with-to.png");
+    std::fs::write(input.path(), png_bytes(width, height, &rgba)).unwrap();
+
+    let output_path = TempPath::new("converted-with-to.bin");
+    let output = run(&[
+        "convert",
+        input.as_str(),
+        output_path.as_str(),
+        "--to",
+        "webp",
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+
+    let bytes = std::fs::read(output_path.path()).expect("output exists");
+    assert_webp_matches(width, height, &rgba, &bytes);
+}
+
+#[test]
+fn webp_png_webp_roundtrip() {
+    let png_path = TempPath::new("roundtrip.png");
+    let webp_path = TempPath::new("roundtrip.webp");
+
+    let to_png = run(&["convert", fixture().to_str().unwrap(), png_path.as_str()]);
+    assert_eq!(code(&to_png), 0, "{}", stderr(&to_png));
+    let to_webp = run(&["convert", png_path.as_str(), webp_path.as_str()]);
+    assert_eq!(code(&to_webp), 0, "{}", stderr(&to_webp));
+
+    let fixture_bytes = std::fs::read(fixture()).expect("read fixture");
+    let from_fixture = image::load_from_memory(&fixture_bytes)
+        .expect("oracle decodes the fixture")
+        .to_rgba8();
+    for path in [png_path.path(), webp_path.path()] {
+        let bytes = std::fs::read(path).expect("converted file exists");
+        let decoded = image::load_from_memory(&bytes)
+            .expect("oracle decodes the converted file")
+            .to_rgba8();
+        assert_eq!(decoded.width(), from_fixture.width(), "{}", path.display());
+        assert_eq!(
+            decoded.height(),
+            from_fixture.height(),
+            "{}",
+            path.display()
+        );
+        assert_eq!(
+            decoded.as_raw(),
+            from_fixture.as_raw(),
+            "{}",
+            path.display()
+        );
+    }
+}
+
 #[test]
 fn probe_prints_webp() {
     let output = run(&["probe", fixture().to_str().unwrap()]);

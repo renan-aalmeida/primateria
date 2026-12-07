@@ -13,6 +13,10 @@ pub(crate) fn build() -> Registry {
             .register_decoder(
                 midas_core::FormatId::Webp,
                 Box::new(midas_format_webp::WebpDecoder),
+            )
+            .register_encoder(
+                midas_core::FormatId::Webp,
+                Box::new(midas_format_webp::WebpEncoder),
             );
     }
 
@@ -22,6 +26,10 @@ pub(crate) fn build() -> Registry {
             .register_probe(
                 midas_core::FormatId::Png,
                 Box::new(midas_format_png::PngProbe),
+            )
+            .register_decoder(
+                midas_core::FormatId::Png,
+                Box::new(midas_format_png::PngDecoder),
             )
             .register_encoder(
                 midas_core::FormatId::Png,
