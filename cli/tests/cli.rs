@@ -19,6 +19,13 @@ fn jpeg_fixture() -> PathBuf {
     ))
 }
 
+fn bmp_fixture() -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/bmp-rgba32.bmp"
+    ))
+}
+
 fn run(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().expect("spawn midas")
 }
@@ -291,10 +298,10 @@ fn convert_lossy_webp_exits_1() {
 }
 
 #[test]
-fn formats_lists_png_webp_and_jpeg() {
+fn formats_lists_compiled_formats() {
     let output = run(&["formats"]);
     assert_eq!(code(&output), 0);
-    assert_eq!(stdout(&output), "png\nwebp\njpeg\n");
+    assert_eq!(stdout(&output), "png\nwebp\njpeg\nbmp\n");
 }
 
 #[test]
@@ -394,6 +401,106 @@ fn convert_with_jpg_alias_writes_jpeg() {
     assert_eq!(code(&output), 0, "{}", stderr(&output));
     let bytes = std::fs::read(output_path.path()).expect("read converted jpeg");
     assert_eq!(&bytes[..2], &[0xFF, 0xD8]);
+}
+
+#[test]
+fn probe_prints_bmp() {
+    let output = run(&["probe", bmp_fixture().to_str().unwrap()]);
+    assert_eq!(code(&output), 0);
+    assert_eq!(stdout(&output), "bmp\n");
+}
+
+#[test]
+fn convert_bmp_to_png_matches_oracle() {
+    let output_path = TempPath::new("from-bmp.png");
+    let output = run(&[
+        "convert",
+        bmp_fixture().to_str().unwrap(),
+        output_path.as_str(),
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let png = std::fs::read(output_path.path()).expect("read converted png");
+    let bmp = std::fs::read(bmp_fixture()).expect("read bmp fixture");
+    let from_png = image::load_from_memory(&png)
+        .expect("oracle decodes png")
+        .to_rgba8();
+    let from_bmp = image::load_from_memory(&bmp)
+        .expect("oracle decodes bmp")
+        .to_rgba8();
+    assert_eq!(from_png.width(), from_bmp.width());
+    assert_eq!(from_png.height(), from_bmp.height());
+    assert_eq!(from_png.as_raw(), from_bmp.as_raw());
+}
+
+#[test]
+fn convert_webp_to_bmp_preserves_alpha() {
+    let output_path = TempPath::new("from-webp.bmp");
+    let output = run(&["convert", fixture().to_str().unwrap(), output_path.as_str()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let bmp = std::fs::read(output_path.path()).expect("read converted bmp");
+    assert_eq!(&bmp[..2], b"BM");
+    assert_eq!(u32::from_le_bytes(bmp[10..14].try_into().unwrap()), 134);
+    let decoded = image::load_from_memory(&bmp)
+        .expect("oracle decodes our bmp")
+        .to_rgba8();
+    let webp = image::load_from_memory(&std::fs::read(fixture()).expect("read webp"))
+        .expect("oracle decodes webp")
+        .to_rgba8();
+    assert_eq!(decoded.width(), webp.width());
+    assert_eq!(decoded.height(), webp.height());
+    assert_eq!(decoded.as_raw(), webp.as_raw());
+}
+
+#[test]
+fn convert_png_to_bmp_with_to_flag() {
+    let (width, height, rgba) = sample_rgba();
+    let input = TempPath::new("source-to-bmp.png");
+    std::fs::write(input.path(), png_bytes(width, height, &rgba)).unwrap();
+
+    let output_path = TempPath::new("converted-to.bmp");
+    let output = run(&[
+        "convert",
+        input.as_str(),
+        output_path.as_str(),
+        "--to",
+        "bmp",
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+
+    let bmp = std::fs::read(output_path.path()).expect("read converted bmp");
+    assert_eq!(&bmp[..2], b"BM");
+    let decoded = image::load_from_memory(&bmp)
+        .expect("oracle decodes our bmp")
+        .to_rgba8();
+    assert_eq!(decoded.width(), width);
+    assert_eq!(decoded.height(), height);
+    assert_eq!(decoded.as_raw().as_slice(), rgba.as_slice());
+}
+
+#[test]
+fn convert_palette_bmp_to_png() {
+    let palette_fixture = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/bmp-palette8.bmp"
+    ));
+    let output_path = TempPath::new("from-palette-bmp.png");
+    let output = run(&[
+        "convert",
+        palette_fixture.to_str().unwrap(),
+        output_path.as_str(),
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let png = std::fs::read(output_path.path()).expect("read converted png");
+    let bmp = std::fs::read(&palette_fixture).expect("read bmp fixture");
+    let from_png = image::load_from_memory(&png)
+        .expect("oracle decodes png")
+        .to_rgba8();
+    let from_bmp = image::load_from_memory(&bmp)
+        .expect("oracle decodes bmp")
+        .to_rgba8();
+    assert_eq!(from_png.width(), from_bmp.width());
+    assert_eq!(from_png.height(), from_bmp.height());
+    assert_eq!(from_png.as_raw(), from_bmp.as_raw());
 }
 
 #[test]

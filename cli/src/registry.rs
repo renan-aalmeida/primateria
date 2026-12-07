@@ -54,5 +54,22 @@ pub(crate) fn build() -> Registry {
             );
     }
 
+    #[cfg(feature = "bmp")]
+    {
+        registry
+            .register_probe(
+                midas_core::FormatId::Bmp,
+                Box::new(midas_format_bmp::BmpProbe),
+            )
+            .register_decoder(
+                midas_core::FormatId::Bmp,
+                Box::new(midas_format_bmp::BmpDecoder),
+            )
+            .register_encoder(
+                midas_core::FormatId::Bmp,
+                Box::new(midas_format_bmp::BmpEncoder),
+            );
+    }
+
     registry
 }
