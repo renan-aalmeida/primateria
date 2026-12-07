@@ -550,6 +550,31 @@ mod tests {
     }
 
     #[test]
+    fn odd_dimensions_decode_with_the_oracle() {
+        let (width, height) = (7u32, 5u32);
+        let source = gradient(width, height);
+        let jpeg = encode_rgba(width, height, source.clone());
+        let oracle = image::load_from_memory(&jpeg)
+            .expect("oracle decodes our jpeg")
+            .to_rgba8();
+        assert_eq!(oracle.width(), width);
+        assert_eq!(oracle.height(), height);
+        let mut total = 0u64;
+        for (ours, theirs) in source
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(oracle.as_raw().as_chunks::<4>().0.iter())
+        {
+            for channel in 0..3 {
+                total += u64::from(ours[channel].abs_diff(theirs[channel]));
+            }
+        }
+        let mean = total as f64 / f64::from(width * height * 3);
+        assert!(mean <= 3.0, "mean abs error {mean}");
+    }
+
+    #[test]
     fn self_round_trip_is_close() {
         let (width, height) = (16u32, 12u32);
         let source = gradient(width, height);

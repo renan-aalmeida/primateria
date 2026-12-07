@@ -261,6 +261,7 @@ fn decode_block(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::encoder::{write_jpeg, EncComponent};
     use crate::marker::{Component, Frame};
 
     fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
@@ -412,6 +413,102 @@ mod tests {
                 "{name} total block count"
             );
         }
+    }
+
+    #[test]
+    fn luma_below_max_sampling_covers_the_full_frame() {
+        // Legal layout (sum 9) where luma is 1x1 while chroma is 2x2, so the
+        // luma plane is half the frame size and must be scaled like chroma.
+        let (width, height) = (16u32, 16u32);
+        let y = vec![140u8; 8 * 8];
+        let cb = vec![128u8; 16 * 16];
+        let cr = vec![128u8; 16 * 16];
+        let components = [
+            EncComponent {
+                h: 1,
+                v: 1,
+                samples: &y,
+                sample_width: 8,
+                sample_height: 8,
+                quant_table: 0,
+            },
+            EncComponent {
+                h: 2,
+                v: 2,
+                samples: &cb,
+                sample_width: 16,
+                sample_height: 16,
+                quant_table: 1,
+            },
+            EncComponent {
+                h: 2,
+                v: 2,
+                samples: &cr,
+                sample_width: 16,
+                sample_height: 16,
+                quant_table: 1,
+            },
+        ];
+        let stream = write_jpeg(width as u16, height as u16, &components);
+        let (decoded_width, decoded_height, data) = decode_rgba(&stream);
+        assert_eq!((decoded_width, decoded_height), (width, height));
+        for pixel in data.as_chunks::<4>().0 {
+            assert!(pixel[0] > 120, "luma was read past its plane: {pixel:?}");
+        }
+    }
+
+    #[test]
+    fn synthetic_422_stream_decodes_end_to_end() {
+        // 4:2:2 at an odd size: luma is full resolution, chroma is halved
+        // horizontally. Luma carries a gentle ramp, chroma is neutral.
+        let (width, height) = (17u32, 13u32);
+        let mut y = Vec::with_capacity((width * height) as usize);
+        for _ in 0..height {
+            for x in 0..width {
+                y.push(32 + x as u8 * 4);
+            }
+        }
+        let chroma_width = width.div_ceil(2) as usize;
+        let cb = vec![128u8; chroma_width * height as usize];
+        let cr = vec![128u8; chroma_width * height as usize];
+        let components = [
+            EncComponent {
+                h: 2,
+                v: 1,
+                samples: &y,
+                sample_width: width as usize,
+                sample_height: height as usize,
+                quant_table: 0,
+            },
+            EncComponent {
+                h: 1,
+                v: 1,
+                samples: &cb,
+                sample_width: chroma_width,
+                sample_height: height as usize,
+                quant_table: 1,
+            },
+            EncComponent {
+                h: 1,
+                v: 1,
+                samples: &cr,
+                sample_width: chroma_width,
+                sample_height: height as usize,
+                quant_table: 1,
+            },
+        ];
+        let stream = write_jpeg(width as u16, height as u16, &components);
+        let (decoded_width, decoded_height, data) = decode_rgba(&stream);
+        assert_eq!((decoded_width, decoded_height), (width, height));
+
+        let mut max_error = 0u32;
+        for (index, pixel) in data.as_chunks::<4>().0.iter().enumerate() {
+            let expected = y[index];
+            for &channel in &pixel[..3] {
+                max_error = max_error.max(u32::from(channel.abs_diff(expected)));
+            }
+        }
+        assert!(max_error <= 4, "max luma error {max_error}");
     }
 
     #[test]
