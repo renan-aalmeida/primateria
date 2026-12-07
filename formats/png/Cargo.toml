@@ -1,6 +1,6 @@
 [package]
 name = "midas-format-png"
-description = "Midas PNG format crate (encoder: Rgba8, non-interlaced, filter 0)"
+description = "decoder: 8-bit all colour types; encoder: Rgba8, non-interlaced, filter 0"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
