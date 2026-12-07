@@ -26,6 +26,13 @@ fn bmp_fixture() -> PathBuf {
     ))
 }
 
+fn gif_fixture() -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/gif87a-static.gif"
+    ))
+}
+
 fn run(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().expect("spawn midas")
 }
@@ -301,7 +308,7 @@ fn convert_lossy_webp_exits_1() {
 fn formats_lists_compiled_formats() {
     let output = run(&["formats"]);
     assert_eq!(code(&output), 0);
-    assert_eq!(stdout(&output), "png\nwebp\njpeg\nbmp\n");
+    assert_eq!(stdout(&output), "png\nwebp\njpeg\nbmp\ngif\n");
 }
 
 #[test]
@@ -501,6 +508,66 @@ fn convert_palette_bmp_to_png() {
     assert_eq!(from_png.width(), from_bmp.width());
     assert_eq!(from_png.height(), from_bmp.height());
     assert_eq!(from_png.as_raw(), from_bmp.as_raw());
+}
+
+#[test]
+fn probe_prints_gif() {
+    let output = run(&["probe", gif_fixture().to_str().unwrap()]);
+    assert_eq!(code(&output), 0);
+    assert_eq!(stdout(&output), "gif\n");
+}
+
+#[test]
+fn convert_gif_to_png_matches_oracle() {
+    let output_path = TempPath::new("from-gif.png");
+    let output = run(&[
+        "convert",
+        gif_fixture().to_str().unwrap(),
+        output_path.as_str(),
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let png = std::fs::read(output_path.path()).expect("read converted png");
+    let gif = std::fs::read(gif_fixture()).expect("read gif fixture");
+    let from_png = image::load_from_memory(&png)
+        .expect("oracle decodes png")
+        .to_rgba8();
+    let from_gif = image::load_from_memory(&gif)
+        .expect("oracle decodes gif")
+        .to_rgba8();
+    assert_eq!(from_png.width(), from_gif.width());
+    assert_eq!(from_png.height(), from_gif.height());
+    assert_eq!(from_png.as_raw(), from_gif.as_raw());
+}
+
+#[test]
+fn convert_png_to_gif_decodes_with_oracle() {
+    let (width, height, rgba) = sample_rgba(); // 30 distinct opaque colours
+    let input = TempPath::new("source-to-gif.png");
+    std::fs::write(input.path(), png_bytes(width, height, &rgba)).unwrap();
+
+    let output_path = TempPath::new("converted.gif");
+    let output = run(&[
+        "convert",
+        input.as_str(),
+        output_path.as_str(),
+        "--to",
+        "gif",
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+
+    let gif = std::fs::read(output_path.path()).expect("read converted gif");
+    assert_eq!(&gif[..6], b"GIF89a");
+    let decoded = image::load_from_memory(&gif)
+        .expect("oracle decodes our gif")
+        .to_rgba8();
+    assert_eq!(decoded.width(), width);
+    assert_eq!(decoded.height(), height);
+    // GIF has 1-bit alpha: every opaque sample pixel decodes as alpha 255.
+    let mut expected = rgba.clone();
+    for pixel in expected.as_chunks_mut::<4>().0 {
+        pixel[3] = 255;
+    }
+    assert_eq!(decoded.as_raw().as_slice(), expected.as_slice());
 }
 
 #[test]
