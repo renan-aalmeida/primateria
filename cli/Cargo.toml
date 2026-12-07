@@ -11,14 +11,16 @@ name = "midas"
 path = "src/main.rs"
 
 [features]
-default = ["png", "webp"]
+default = ["png", "webp", "jpeg"]
 png = ["dep:midas-format-png"]
 webp = ["dep:midas-format-webp"]
+jpeg = ["dep:midas-format-jpeg"]
 
 [dependencies]
 midas-core.workspace = true
 midas-format-png = { workspace = true, optional = true }
 midas-format-webp = { workspace = true, optional = true }
+midas-format-jpeg = { workspace = true, optional = true }
 
 [dev-dependencies]
 image.workspace = true
