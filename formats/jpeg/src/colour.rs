@@ -1,7 +1,9 @@
-//! Fixed-point YCbCr -> RGB conversion.
+//! Fixed-point YCbCr <-> RGB conversion.
 //!
 //! Decoding uses libjpeg's precomputed 256-entry chroma tables with
-//! `SCALEBITS = 16`.
+//! `SCALEBITS = 16`. Encoding copies the forward constants used by the
+//! `image` crate's encoder so the luma plane matches the oracle's before the
+//! DCT.
 
 pub(crate) const SCALEBITS: u32 = 16;
 const ONE_HALF: i32 = 1 << (SCALEBITS - 1);
@@ -10,6 +12,17 @@ const FIX_0_34414: i32 = 22554;
 const FIX_0_71414: i32 = 46802;
 const FIX_1_40200: i32 = 91881;
 const FIX_1_77200: i32 = 116130;
+
+// Forward constants, copied from the `image` crate's JPEG encoder.
+const C_YR: i32 = 19595;
+const C_YG: i32 = 38469;
+const C_YB: i32 = 7471;
+const C_UR: i32 = 11059;
+const C_UG: i32 = 21709;
+const C_UB: i32 = 32768;
+const C_VR: i32 = 32768;
+const C_VG: i32 = 27439;
+const C_VB: i32 = 5329;
 
 fn clamp8(value: i32) -> u8 {
     value.clamp(0, 255) as u8
@@ -52,9 +65,46 @@ impl DecodeTables {
     }
 }
 
+/// RGB -> YCbCr with the same fixed-point constants as `image`'s encoder.
+pub(crate) fn rgb_to_ycbcr(r: u8, g: u8, b: u8) -> (u8, u8, u8) {
+    let r = i32::from(r);
+    let g = i32::from(g);
+    let b = i32::from(b);
+    let y = ((C_YR * r + C_YG * g + C_YB * b + ONE_HALF) >> SCALEBITS) as u8;
+    let cb = clamp8(((-C_UR * r - C_UG * g + C_UB * b + ONE_HALF) >> SCALEBITS) + 128);
+    let cr = clamp8(((C_VR * r - C_VG * g - C_VB * b + ONE_HALF) >> SCALEBITS) + 128);
+    (y, cb, cr)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn round_trip_is_within_one() {
+        let tables = DecodeTables::new();
+        for r in [0u8, 1, 17, 64, 128, 200, 254, 255] {
+            for g in [0u8, 33, 128, 255] {
+                for b in [0u8, 7, 128, 255] {
+                    let (y, cb, cr) = rgb_to_ycbcr(r, g, b);
+                    let [rr, gg, bb] = tables.ycbcr_to_rgb(y, cb, cr);
+                    for (got, want) in [(rr, r), (gg, g), (bb, b)] {
+                        let diff = i32::from(got) - i32::from(want);
+                        assert!(diff.abs() <= 1, "{got} vs {want} from ({r},{g},{b})");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn grey_stays_grey() {
+        let tables = DecodeTables::new();
+        for value in [0u8, 1, 128, 254, 255] {
+            let (y, cb, cr) = rgb_to_ycbcr(value, value, value);
+            assert_eq!([tables.ycbcr_to_rgb(y, cb, cr)], [[value; 3]]);
+        }
+    }
 
     #[test]
     fn decode_clamps_out_of_range_chroma() {
