@@ -1,0 +1,554 @@
+//! Test-only fixture regeneration. Run with:
+//!
+//! ```text
+//! cargo test -p midas-format-tiff --lib -- --ignored regenerate_fixtures
+//! ```
+//!
+//! This is the only place in the crate that touches the filesystem. The pixel
+//! content and the container layout are pinned so the committed fixture sizes
+//! are reproducible.
+
+use std::path::PathBuf;
+
+use crate::header::ByteOrder;
+use crate::tags::{
+    BITS_PER_SAMPLE, COLOR_MAP, COMPRESSION, EXTRA_SAMPLES, IMAGE_LENGTH, IMAGE_WIDTH, PHOTOMETRIC,
+    PLANAR_CONFIGURATION, ROWS_PER_STRIP, SAMPLES_PER_PIXEL, STRIP_BYTE_COUNTS, STRIP_OFFSETS,
+    TYPE_LONG, TYPE_SHORT,
+};
+
+pub(crate) fn fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures")
+}
+
+pub(crate) fn rgb_gradient(width: u32, height: u32) -> Vec<u8> {
+    let mut data = Vec::with_capacity((width * height * 3) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            data.push((x * 255 / (width - 1)) as u8);
+            data.push((y * 255 / (height - 1)) as u8);
+            data.push(((x + y) * 255 / (width + height - 2)) as u8);
+        }
+    }
+    data
+}
+
+pub(crate) fn rgba_gradient(width: u32, height: u32) -> Vec<u8> {
+    let mut data = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            data.push((x * 255 / (width - 1)) as u8);
+            data.push((y * 255 / (height - 1)) as u8);
+            data.push(((x + y) * 255 / (width + height - 2)) as u8);
+            data.push(((x * 7 + y * 3) % 256) as u8);
+        }
+    }
+    data
+}
+
+pub(crate) fn gray_ramp(width: u32, height: u32) -> Vec<u8> {
+    let mut data = Vec::with_capacity((width * height) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            data.push((((x * 255 / (width - 1)) + (y * 255 / (height - 1))) / 2) as u8);
+        }
+    }
+    data
+}
+
+/// MSB-first, one code per input byte, early change identical to the decoder.
+pub(crate) fn lzw_literal_encode(input: &[u8]) -> Vec<u8> {
+    let mut writer = BitWriter::new();
+    writer.write(256, 9);
+    let mut width = 9u8;
+    let mut next_code = 258u32;
+    let mut seen = false;
+    for &byte in input {
+        writer.write(u16::from(byte), width);
+        if seen {
+            next_code += 1;
+            if next_code == (1 << width) - 1 && width < 12 {
+                width += 1;
+            }
+        }
+        seen = true;
+    }
+    writer.write(257, width);
+    writer.finish()
+}
+
+pub(crate) fn packbits_encode(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut position = 0usize;
+    while position < input.len() {
+        let value = input[position];
+        let mut run = 1usize;
+        while position + run < input.len() && input[position + run] == value && run < 128 {
+            run += 1;
+        }
+        if run >= 3 {
+            out.push((257 - run) as u8);
+            out.push(value);
+            position += run;
+        } else {
+            let start = position;
+            let mut end = position;
+            while end < input.len() && end - start < 128 {
+                let mut lookahead = 1usize;
+                while end + lookahead < input.len()
+                    && input[end + lookahead] == input[end]
+                    && lookahead < 3
+                {
+                    lookahead += 1;
+                }
+                if lookahead >= 3 {
+                    break;
+                }
+                end += 1;
+            }
+            out.push((end - start - 1) as u8);
+            out.extend_from_slice(&input[start..end]);
+            position = end;
+        }
+    }
+    out
+}
+
+pub(crate) struct Tag {
+    pub tag: u16,
+    pub field_type: u16,
+    pub values: Vec<u32>,
+}
+
+impl Tag {
+    pub(crate) fn short(tag: u16, values: &[u32]) -> Self {
+        Tag {
+            tag,
+            field_type: TYPE_SHORT,
+            values: values.to_vec(),
+        }
+    }
+
+    pub(crate) fn long(tag: u16, values: &[u32]) -> Self {
+        Tag {
+            tag,
+            field_type: TYPE_LONG,
+            values: values.to_vec(),
+        }
+    }
+
+    fn type_size(&self) -> usize {
+        crate::tags::type_size(self.field_type).unwrap_or(1) as usize
+    }
+
+    fn byte_len(&self) -> usize {
+        self.values.len() * self.type_size()
+    }
+}
+
+fn push_u16(out: &mut Vec<u8>, order: ByteOrder, value: u16) {
+    out.extend_from_slice(&match order {
+        ByteOrder::Little => value.to_le_bytes(),
+        ByteOrder::Big => value.to_be_bytes(),
+    });
+}
+
+fn push_u32(out: &mut Vec<u8>, order: ByteOrder, value: u32) {
+    out.extend_from_slice(&match order {
+        ByteOrder::Little => value.to_le_bytes(),
+        ByteOrder::Big => value.to_be_bytes(),
+    });
+}
+
+fn encode_values(out: &mut Vec<u8>, order: ByteOrder, field_type: u16, values: &[u32]) {
+    for &value in values {
+        match field_type {
+            TYPE_SHORT => push_u16(out, order, value as u16),
+            TYPE_LONG => push_u32(out, order, value),
+            _ => {}
+        }
+    }
+}
+
+fn resolved_values(tag: &Tag, strips: &[Vec<u8>], strip_offsets: &[u32]) -> Vec<u32> {
+    match tag.tag {
+        STRIP_OFFSETS => strip_offsets.to_vec(),
+        STRIP_BYTE_COUNTS => strips.iter().map(|strip| strip.len() as u32).collect(),
+        _ => tag.values.clone(),
+    }
+}
+
+/// Lays an IFD at `ifd_offset`: header gap is the caller's job. Out-of-line
+/// tag blocks follow in ascending tag order, then the strips back to back.
+pub(crate) fn build_ifd(
+    order: ByteOrder,
+    tags: &[Tag],
+    strips: &[Vec<u8>],
+    ifd_offset: u32,
+    next_ifd: u32,
+) -> Vec<u8> {
+    let ifd_size = 2 + tags.len() * 12 + 4;
+    let mut cursor = ifd_offset + ifd_size as u32;
+    let mut block_offsets = vec![None; tags.len()];
+    let mut ascending: Vec<usize> = (0..tags.len()).collect();
+    ascending.sort_by_key(|&index| tags[index].tag);
+    for &index in &ascending {
+        if tags[index].byte_len() > 4 {
+            block_offsets[index] = Some(cursor);
+            cursor += tags[index].byte_len() as u32;
+        }
+    }
+    let strips_base = cursor;
+
+    let mut strip_offsets = Vec::with_capacity(strips.len());
+    let mut strip_cursor = strips_base;
+    for strip in strips {
+        strip_offsets.push(strip_cursor);
+        strip_cursor += strip.len() as u32;
+    }
+
+    let mut out = Vec::new();
+    push_u16(&mut out, order, tags.len() as u16);
+    for (index, tag) in tags.iter().enumerate() {
+        let values = resolved_values(tag, strips, &strip_offsets);
+        let mut data = Vec::new();
+        encode_values(&mut data, order, tag.field_type, &values);
+        push_u16(&mut out, order, tag.tag);
+        push_u16(&mut out, order, tag.field_type);
+        push_u32(&mut out, order, values.len() as u32);
+        let mut value_field = [0u8; 4];
+        if data.len() <= 4 {
+            if let Some(target) = value_field.get_mut(..data.len()) {
+                target.copy_from_slice(&data);
+            }
+        } else if let Some(offset) = block_offsets[index] {
+            value_field = match order {
+                ByteOrder::Little => offset.to_le_bytes(),
+                ByteOrder::Big => offset.to_be_bytes(),
+            };
+        }
+        out.extend_from_slice(&value_field);
+    }
+    push_u32(&mut out, order, next_ifd);
+    for &index in &ascending {
+        if block_offsets[index].is_some() {
+            let tag = &tags[index];
+            let values = resolved_values(tag, strips, &strip_offsets);
+            encode_values(&mut out, order, tag.field_type, &values);
+        }
+    }
+    for strip in strips {
+        out.extend_from_slice(strip);
+    }
+    debug_assert_eq!(out.len() as u32, strip_cursor - ifd_offset);
+    out
+}
+
+pub(crate) fn build_tiff(order: ByteOrder, tags: &[Tag], strips: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    match order {
+        ByteOrder::Little => out.extend_from_slice(b"II"),
+        ByteOrder::Big => out.extend_from_slice(b"MM"),
+    }
+    push_u16(&mut out, order, 42);
+    push_u32(&mut out, order, 8);
+    out.extend(build_ifd(order, tags, strips, 8, 0));
+    out
+}
+
+fn rgb_tags(width: u32, height: u32, rows_per_strip: u32, strip_count: usize) -> Vec<Tag> {
+    vec![
+        Tag::short(IMAGE_WIDTH, &[width]),
+        Tag::short(IMAGE_LENGTH, &[height]),
+        Tag::short(BITS_PER_SAMPLE, &[8, 8, 8]),
+        Tag::short(COMPRESSION, &[1]),
+        Tag::short(PHOTOMETRIC, &[2]),
+        Tag::long(STRIP_OFFSETS, &vec![0; strip_count]),
+        Tag::short(SAMPLES_PER_PIXEL, &[3]),
+        Tag::short(ROWS_PER_STRIP, &[rows_per_strip]),
+        Tag::long(STRIP_BYTE_COUNTS, &vec![0; strip_count]),
+        Tag::short(PLANAR_CONFIGURATION, &[1]),
+    ]
+}
+
+#[test]
+#[ignore]
+fn regenerate_fixtures() {
+    let dir = fixtures_dir();
+    std::fs::create_dir_all(&dir).expect("create fixtures dir");
+
+    let write = |name: &str, bytes: &[u8], expected: usize| {
+        assert_eq!(bytes.len(), expected, "{name}: fixture length");
+        std::fs::write(dir.join(name), bytes).expect("write fixture");
+    };
+
+    // 1: uncompressed RGB, three strips.
+    let pixels = rgb_gradient(8, 6);
+    let strips: Vec<Vec<u8>> = pixels.chunks(2 * 8 * 3).map(<[u8]>::to_vec).collect();
+    let tags = rgb_tags(8, 6, 2, strips.len());
+    write(
+        "tiff-rgb8-none.tif",
+        &build_tiff(ByteOrder::Little, &tags, &strips),
+        308,
+    );
+
+    // 2: unassociated alpha, one strip.
+    let pixels = rgba_gradient(8, 6);
+    let mut tags = rgb_tags(8, 6, 6, 1);
+    for tag in &mut tags {
+        if tag.tag == BITS_PER_SAMPLE {
+            tag.values = vec![8, 8, 8, 8];
+        } else if tag.tag == SAMPLES_PER_PIXEL {
+            tag.values = vec![4];
+        }
+    }
+    tags.push(Tag::short(EXTRA_SAMPLES, &[2]));
+    write(
+        "tiff-rgba8-none.tif",
+        &build_tiff(ByteOrder::Little, &tags, &[pixels]),
+        346,
+    );
+
+    // 3 and 4: BlackIsZero and WhiteIsZero gray.
+    for (name, photometric) in [
+        ("tiff-gray8-none.tif", 1u32),
+        ("tiff-gray8-white-is-zero.tif", 0u32),
+    ] {
+        let pixels = gray_ramp(8, 6);
+        let tags = vec![
+            Tag::short(IMAGE_WIDTH, &[8]),
+            Tag::short(IMAGE_LENGTH, &[6]),
+            Tag::short(BITS_PER_SAMPLE, &[8]),
+            Tag::short(COMPRESSION, &[1]),
+            Tag::short(PHOTOMETRIC, &[photometric]),
+            Tag::long(STRIP_OFFSETS, &[0]),
+            Tag::short(SAMPLES_PER_PIXEL, &[1]),
+            Tag::short(ROWS_PER_STRIP, &[6]),
+            Tag::long(STRIP_BYTE_COUNTS, &[0]),
+            Tag::short(PLANAR_CONFIGURATION, &[1]),
+        ];
+        write(name, &build_tiff(ByteOrder::Little, &tags, &[pixels]), 182);
+    }
+
+    // 5: palette; the ColorMap is the only out-of-line tag.
+    let mut pixels = Vec::with_capacity(8 * 6);
+    for y in 0..6u32 {
+        for x in 0..8u32 {
+            pixels.push(((x * 17 + y * 31) % 256) as u8);
+        }
+    }
+    let mut colormap = Vec::with_capacity(768);
+    for _channel in 0..3 {
+        for index in 0..256u32 {
+            colormap.push((index << 8) | (255 - index));
+        }
+    }
+    let tags = vec![
+        Tag::short(IMAGE_WIDTH, &[8]),
+        Tag::short(IMAGE_LENGTH, &[6]),
+        Tag::short(BITS_PER_SAMPLE, &[8]),
+        Tag::short(COMPRESSION, &[1]),
+        Tag::short(PHOTOMETRIC, &[3]),
+        Tag::long(STRIP_OFFSETS, &[0]),
+        Tag::short(SAMPLES_PER_PIXEL, &[1]),
+        Tag::short(ROWS_PER_STRIP, &[6]),
+        Tag::long(STRIP_BYTE_COUNTS, &[0]),
+        Tag::short(COLOR_MAP, &colormap),
+    ];
+    write(
+        "tiff-palette8-none.tif",
+        &build_tiff(ByteOrder::Little, &tags, &[pixels]),
+        1718,
+    );
+
+    // 6: gray plus alpha with an inline four-byte BitsPerSample array.
+    let mut pixels = Vec::with_capacity(8 * 6 * 2);
+    for y in 0..6u32 {
+        for x in 0..8u32 {
+            pixels.push((((x * 255 / 7) + (y * 255 / 5)) / 2) as u8);
+            pixels.push(((x * 13 + y * 29) % 256) as u8);
+        }
+    }
+    let tags = vec![
+        Tag::short(IMAGE_WIDTH, &[8]),
+        Tag::short(IMAGE_LENGTH, &[6]),
+        Tag::short(BITS_PER_SAMPLE, &[8, 8]),
+        Tag::short(COMPRESSION, &[1]),
+        Tag::short(PHOTOMETRIC, &[1]),
+        Tag::long(STRIP_OFFSETS, &[0]),
+        Tag::short(SAMPLES_PER_PIXEL, &[2]),
+        Tag::short(ROWS_PER_STRIP, &[6]),
+        Tag::long(STRIP_BYTE_COUNTS, &[0]),
+        Tag::short(PLANAR_CONFIGURATION, &[1]),
+    ];
+    write(
+        "tiff-gray8-alpha.tif",
+        &build_tiff(ByteOrder::Little, &tags, &[pixels]),
+        230,
+    );
+
+    // 7: LZW over a 40x20 gradient (2400 bytes) so code widths cross
+    // 10->11 and 11->12.
+    let pixels = rgb_gradient(40, 20);
+    let strip = lzw_literal_encode(&pixels);
+    assert_eq!(strip.len(), 3252);
+    let mut tags = rgb_tags(40, 20, 20, 1);
+    for tag in &mut tags {
+        if tag.tag == COMPRESSION {
+            tag.values = vec![5];
+        }
+    }
+    write(
+        "tiff-rgb8-lzw.tif",
+        &build_tiff(ByteOrder::Little, &tags, &[strip]),
+        3392,
+    );
+
+    // 8: PackBits, replicate then literal.
+    let mut pixels = vec![0x40u8; 72];
+    pixels.extend((0..72u8).collect::<Vec<u8>>());
+    let strip = packbits_encode(&pixels);
+    assert_eq!(strip, {
+        let mut expected = vec![185u8, 0x40, 71];
+        expected.extend(0..72u8);
+        expected
+    });
+    let mut tags = rgb_tags(8, 6, 6, 1);
+    for tag in &mut tags {
+        if tag.tag == COMPRESSION {
+            tag.values = vec![32773];
+        }
+    }
+    write(
+        "tiff-rgb8-packbits.tif",
+        &build_tiff(ByteOrder::Little, &tags, &[strip]),
+        215,
+    );
+
+    // 9: Deflate; the total is 140 + the compressor's strip length.
+    let pixels = rgb_gradient(8, 6);
+    let strip = miniz_oxide::deflate::compress_to_vec_zlib(&pixels, 6);
+    let mut tags = rgb_tags(8, 6, 6, 1);
+    for tag in &mut tags {
+        if tag.tag == COMPRESSION {
+            tag.values = vec![8];
+        }
+    }
+    let bytes = build_tiff(ByteOrder::Little, &tags, std::slice::from_ref(&strip));
+    write("tiff-rgb8-deflate.tif", &bytes, 140 + strip.len());
+
+    // 10: big-endian, one strip.
+    let pixels = rgb_gradient(8, 6);
+    let tags = rgb_tags(8, 6, 6, 1);
+    write(
+        "tiff-rgb8-big-endian.tif",
+        &build_tiff(ByteOrder::Big, &tags, &[pixels]),
+        284,
+    );
+
+    // 11: two pages; the first page is 284 bytes and page two follows at 284.
+    let page_one = build_tiff(
+        ByteOrder::Little,
+        &rgb_tags(8, 6, 6, 1),
+        &[rgb_gradient(8, 6)],
+    );
+    assert_eq!(page_one.len(), 284);
+    let mut multipage = page_one;
+    multipage[130..134].copy_from_slice(&284u32.to_le_bytes());
+    let page_two_tags = vec![
+        Tag::short(IMAGE_WIDTH, &[2]),
+        Tag::short(IMAGE_LENGTH, &[2]),
+        Tag::short(BITS_PER_SAMPLE, &[8]),
+        Tag::short(COMPRESSION, &[1]),
+        Tag::short(PHOTOMETRIC, &[1]),
+        Tag::long(STRIP_OFFSETS, &[0]),
+        Tag::short(SAMPLES_PER_PIXEL, &[1]),
+        Tag::short(ROWS_PER_STRIP, &[2]),
+        Tag::long(STRIP_BYTE_COUNTS, &[0]),
+        Tag::short(PLANAR_CONFIGURATION, &[1]),
+    ];
+    multipage.extend(build_ifd(
+        ByteOrder::Little,
+        &page_two_tags,
+        &[vec![1, 2, 3, 4]],
+        284,
+        0,
+    ));
+    write("tiff-multipage.tif", &multipage, 414);
+
+    // 12: BigTIFF header only; probing matches, decoding is unsupported.
+    let mut bigtiff = b"II".to_vec();
+    bigtiff.extend_from_slice(&43u16.to_le_bytes());
+    bigtiff.extend_from_slice(&8u16.to_le_bytes());
+    bigtiff.extend_from_slice(&0u16.to_le_bytes());
+    bigtiff.extend_from_slice(&16u64.to_le_bytes());
+    write("tiff-bigtiff.tif", &bigtiff, 16);
+}
+
+struct BitWriter {
+    out: Vec<u8>,
+    current: u8,
+    bits: u8,
+}
+
+impl BitWriter {
+    fn new() -> Self {
+        BitWriter {
+            out: Vec::new(),
+            current: 0,
+            bits: 0,
+        }
+    }
+
+    fn write(&mut self, value: u16, width: u8) {
+        for shift in (0..width).rev() {
+            let bit = ((value >> shift) & 1) as u8;
+            self.current = (self.current << 1) | bit;
+            self.bits += 1;
+            if self.bits == 8 {
+                self.out.push(self.current);
+                self.current = 0;
+                self.bits = 0;
+            }
+        }
+    }
+
+    fn finish(mut self) -> Vec<u8> {
+        if self.bits > 0 {
+            self.current <<= 8 - self.bits;
+            self.out.push(self.current);
+        }
+        self.out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lzw_literal_writer_round_trips() {
+        for length in [128usize, 300] {
+            let input: Vec<u8> = (0..length).map(|value| (value % 251) as u8).collect();
+            let encoded = lzw_literal_encode(&input);
+            assert_eq!(
+                crate::lzw::decode(&encoded, input.len()).expect("decode"),
+                input
+            );
+        }
+    }
+
+    #[test]
+    fn packbits_writer_round_trips() {
+        let input = {
+            let mut bytes = vec![0x40u8; 72];
+            bytes.extend((0..72u8).collect::<Vec<u8>>());
+            bytes
+        };
+        let encoded = packbits_encode(&input);
+        assert_eq!(
+            crate::packbits::decode(&encoded, input.len()).expect("decode"),
+            input
+        );
+    }
+}
