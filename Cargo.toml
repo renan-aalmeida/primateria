@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "formats/png", "formats/webp", "formats/jpeg", "formats/bmp", "cli"]
+members = ["core", "formats/png", "formats/webp", "formats/jpeg", "formats/bmp", "formats/gif", "cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,7 @@ midas-format-png = { path = "formats/png", version = "0.1.0" }
 midas-format-webp = { path = "formats/webp", version = "0.1.0" }
 midas-format-jpeg = { path = "formats/jpeg", version = "0.1.0" }
 midas-format-bmp = { path = "formats/bmp", version = "0.1.0" }
+midas-format-gif = { path = "formats/gif", version = "0.1.0" }
 miniz_oxide = "0.9"
 thiserror = "2"
-image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg", "bmp"] }
+image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg", "bmp", "gif"] }
