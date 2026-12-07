@@ -75,6 +75,7 @@ flowchart TB
     WEBP["midas-format-webp<br/>VP8L decode &amp; encode"]
     JPEG["midas-format-jpeg<br/>baseline decode &amp; encode"]
     BMP["midas-format-bmp<br/>BMP decode &amp; 32-bpp encode"]
+    GIF["midas-format-gif<br/>first-frame decode · GIF89a encode"]
 
     APP --> CORE
     SVC --> CORE
@@ -84,10 +85,12 @@ flowchart TB
     CLI --> WEBP
     CLI --> JPEG
     CLI --> BMP
+    CLI --> GIF
     PNG --> CORE
     WEBP --> CORE
     JPEG --> CORE
     BMP --> CORE
+    GIF --> CORE
 ```
 
 - Format crates depend **only** on `midas-core` — never on each other.
@@ -108,9 +111,11 @@ The working conversions are:
 | Baseline JPEG | PNG (`RGBA8`) | ✅ works |
 | PNG (8-bit), lossless WebP, baseline JPEG | BMP (32-bpp V4) | ✅ works |
 | BMP (1/4/8/16/24/32-bpp) | PNG (`RGBA8`) | ✅ works |
+| GIF (GIF87a/GIF89a, first frame) | PNG (`RGBA8`) | ✅ works |
+| PNG (8-bit), lossless WebP, baseline JPEG, BMP | GIF (GIF89a, ≤256 colours) | ✅ works |
 | any | any with metadata preserved | ❌ not yet |
 
-**Workspace facts:** six crates, `0.1.0`, edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
+**Workspace facts:** seven crates, `0.1.0`, edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
 
 ### `midas-core` — `core/`
 
@@ -199,6 +204,16 @@ Decode **and** encode.
 - `BmpEncoder` accepts `Rgba8` only and writes a deterministic 32-bpp `BITMAPV4HEADER` `BI_BITFIELDS` file: `bfOffBits = 134`, the RGBA masks both inside the header and in the 12-byte block after it, `biCompression = 3`, `biSizeImage = width * height * 4`, and BGRA rows bottom-up. Alpha is preserved.
 - `BI_JPEG`, `BI_PNG`, `BI_ALPHABITFIELDS`, CMYK (`BI_CMYK*`), the OS/2 v2 64-byte header and 2-bpp images are rejected; there is no encoder shape other than 32-bpp V4.
 
+### `midas-format-gif` — `formats/gif/`
+
+Decode **and** encode.
+
+- `GifProbe` matches the six-byte `GIF87a` and `GIF89a` signatures.
+- `GifDecoder` reads the logical screen, a global or local colour table, LZW image data, interlace pass ordering and Graphic Control Extension transparency, and returns `Rgba8` with `ColorSpace::Srgb` at the logical-screen size. Pixels outside the first frame's rectangle stay transparent black, matching `image`.
+- **Only the first frame is decoded.** Animated GIFs yield their first frame; later frames are ignored.
+- `GifEncoder` accepts any `PixelFormat`, expands `Rgb8`, `Gray8` and `GrayAlpha8` to RGBA, uses the exact palette at 256 or fewer distinct colours and a deterministic median cut above that, maps alpha below 128 to one transparent index, and writes exactly one GIF89a frame with a global colour table.
+- GIF animation output is not supported.
+
 ### `midas-cli` — `cli/`
 
 Binary `midas`, with `convert`, `probe`, `formats` and `help`.
@@ -209,27 +224,28 @@ Binary `midas`, with `convert`, `probe`, `formats` and `help`.
 | `1` | any runtime error (I/O, decode, encode, or an unknown `probe` input) |
 | `2` | usage |
 
-The target format comes from `--to` or the output file extension. The argument parser is hand-written. `cli/src/registry.rs` wires the format crates behind the `png`, `webp`, `jpeg` and `bmp` cargo features (all on by default).
+The target format comes from `--to` or the output file extension. The argument parser is hand-written. `cli/src/registry.rs` wires the format crates behind the `png`, `webp`, `jpeg`, `bmp` and `gif` cargo features (all on by default).
 
 ### 🧪 Tests
 
-**428 `#[test]` cases** across unit and integration tests:
+**511 `#[test]` cases** across unit and integration tests:
 
-- Unit tests in each of the six crates
+- Unit tests in each of the seven crates
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode
 - `formats/png/tests/{oracle,decode_oracle}.rs`
 - `formats/webp/tests/{lossless_fixtures,synthetic,unsupported,encode_oracle}.rs` — differential oracles, hand-built VP8L bitstreams, hostile input
 - `formats/jpeg/tests/{oracle}.rs`
 - `formats/bmp/tests/{oracle}.rs`
+- `formats/gif/tests/oracle.rs` — differential decode/encode/round-trip/hostile tests against `image`
 - `cli/tests/cli.rs` — spawns the built binary
 
-Committed fixtures are `tests/fixtures/lossless.webp`, `tests/fixtures/palette.webp`, `tests/fixtures/baseline-444.jpg`, `tests/fixtures/gray.jpg`, `tests/fixtures/baseline-420.jpg`, `tests/fixtures/bmp-rgba32.bmp`, `tests/fixtures/bmp-rgb24.bmp` and `tests/fixtures/bmp-palette8.bmp`. WebP fixtures come from `formats/webp/examples/gen_fixtures.rs`; JPEG and BMP fixtures from `cargo test -p midas-format-jpeg --lib -- --ignored regenerate_fixtures` and `cargo test -p midas-format-bmp --lib -- --ignored regenerate_fixtures`.
+Committed fixtures are `tests/fixtures/lossless.webp`, `tests/fixtures/palette.webp`, `tests/fixtures/baseline-444.jpg`, `tests/fixtures/gray.jpg`, `tests/fixtures/baseline-420.jpg`, `tests/fixtures/bmp-rgba32.bmp`, `tests/fixtures/bmp-rgb24.bmp`, `tests/fixtures/bmp-palette8.bmp`, `tests/fixtures/gif87a-static.gif`, `tests/fixtures/gif89a-transparent.gif`, `tests/fixtures/gif89a-interlaced.gif`, `tests/fixtures/gif89a-local-table.gif`, `tests/fixtures/gif-subrect.gif` and `tests/fixtures/gif-animated.gif`. WebP fixtures come from `formats/webp/examples/gen_fixtures.rs`; JPEG and BMP fixtures from `cargo test -p midas-format-jpeg --lib -- --ignored regenerate_fixtures` and `cargo test -p midas-format-bmp --lib -- --ignored regenerate_fixtures`; GIF fixtures from `cargo test -p midas-format-gif --lib -- --ignored regenerate_fixtures`.
 
 `midas-core`, `midas-format-png` and `midas-format-webp` also build for `wasm32-unknown-unknown`.
 
 ### ❌ Not present yet
 
-No progressive JPEG, GIF or TIFF; no lossy WebP; no BMP output other than 32-bpp V4 and no embedded JPEG/PNG BMP payloads; no 16-bit or interlaced PNG; no `midas` facade crate; no `midas-wasm` crate; no `info` command; no fuzzing; no benchmarks; no ICC or EXIF handling.
+No progressive JPEG or TIFF; no GIF animation (first frame only); no lossy WebP; no BMP output other than 32-bpp V4 and no embedded JPEG/PNG BMP payloads; no 16-bit or interlaced PNG; no `midas` facade crate; no `midas-wasm` crate; no `info` command; no fuzzing; no benchmarks; no ICC or EXIF handling.
 
 <a id="workspace"></a>
 
@@ -244,7 +260,7 @@ Target workspace layout for v1. The status column says whether the crate exists 
 | `midas-format-webp` | `formats/webp/` | ✅ now | VP8L decode and encode; VP8 lossy in v1 |
 | `midas-format-jpeg` | `formats/jpeg/` | ✅ now | baseline decode and encode |
 | `midas-format-bmp` | `formats/bmp/` | ✅ now | 1/4/8/16/24/32-bpp decode; 32-bpp V4 encode |
-| `midas-format-gif` | `formats/gif/` | 🚧 v1 | LZW decode |
+| `midas-format-gif` | `formats/gif/` | ✅ now | First-frame GIF87a/GIF89a decode; single-frame GIF89a encode |
 | `midas-format-tiff` | `formats/tiff/` | 🚧 v1 | subset |
 | `midas-cli` | `cli/` | ✅ now | `convert`, `probe`, `formats`, `help` |
 | `midas` | `midas/` | 🚧 v1 | facade: default format set |
@@ -272,11 +288,14 @@ cargo run -p midas-cli -- convert tests/fixtures/lossless.webp out.png
 # PNG → lossless WebP
 cargo run -p midas-cli -- convert photo.png photo.webp
 
+# GIF (first frame) → PNG
+cargo run -p midas-cli -- convert tests/fixtures/gif87a-static.gif frame.png
+
 # identify a format
 cargo run -p midas-cli -- probe tests/fixtures/lossless.webp   # prints: webp
 
 # list compiled-in formats
-cargo run -p midas-cli -- formats                              # prints: png, webp, jpeg, bmp
+cargo run -p midas-cli -- formats                              # prints: png, webp, jpeg, bmp, gif
 ```
 
 ### CLI shape
@@ -334,7 +353,7 @@ These hold for the current code and are **not to be traded away later**.
 | Phase | Focus | Contents |
 |---|---|---|
 | **0** | First slice | ✅ Workspace, core IR/registry/pipeline, WebP (VP8L) → PNG, CLI, tests |
-| **1** | **Breadth** | PNG full (all colour types, 16-bit, interlace, alpha — decode and encode); BMP, PPM, TGA, ICO; GIF (LZW); JPEG baseline + progressive decode and JPEG encode; TIFF subset; WebP VP8 lossy |
+| **1** | **Breadth** | PNG full (all colour types, 16-bit, interlace, alpha — decode and encode); BMP, PPM, TGA, ICO; JPEG baseline + progressive decode and JPEG encode; TIFF subset; WebP VP8 lossy |
 | **2** | **Fidelity** | ICC passthrough, EXIF orientation, metadata preservation, streaming/tiled decode, criterion benchmarks against libvips |
 | **3** | **Modern** | AVIF/JXL decision (skip vs FFI), animation |
 | **1.0** | **Solid** | Six formats — **PNG, JPEG, BMP, GIF, WebP, TIFF** — with library, CLI and WASM, fuzzed and benchmarked |
