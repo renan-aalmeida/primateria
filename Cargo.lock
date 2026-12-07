@@ -109,6 +109,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas-format-jpeg"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-png"
 version = "0.1.0"
 dependencies = [
