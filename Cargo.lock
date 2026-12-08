@@ -306,7 +306,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "midas"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "midas-core",
  "midas-format-bmp",
@@ -319,7 +319,7 @@ dependencies = [
 
 [[package]]
 name = "midas-benches"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "midas-core",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "midas-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
@@ -347,14 +347,14 @@ dependencies = [
 
 [[package]]
 name = "midas-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "midas-format-bmp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
@@ -362,7 +362,7 @@ dependencies = [
 
 [[package]]
 name = "midas-format-gif"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "midas-format-jpeg"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "midas-format-png"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
@@ -387,7 +387,7 @@ dependencies = [
 
 [[package]]
 name = "midas-format-tiff"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
@@ -396,7 +396,7 @@ dependencies = [
 
 [[package]]
 name = "midas-format-webp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "midas-wasm"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "midas",
  "wasm-bindgen",

@@ -16,20 +16,21 @@ members = [
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
+readme = "README.md"
 
 [workspace.dependencies]
-midas-core = { path = "core", version = "0.1.0" }
-midas-format-png = { path = "formats/png", version = "0.1.0" }
-midas-format-webp = { path = "formats/webp", version = "0.1.0" }
-midas-format-jpeg = { path = "formats/jpeg", version = "0.1.0" }
-midas-format-bmp = { path = "formats/bmp", version = "0.1.0" }
-midas-format-gif = { path = "formats/gif", version = "0.1.0" }
-midas-format-tiff = { path = "formats/tiff", version = "0.1.0" }
-midas = { path = "midas", version = "0.1.0", default-features = false }
+midas-core = { path = "core", version = "1.0.0" }
+midas-format-png = { path = "formats/png", version = "1.0.0" }
+midas-format-webp = { path = "formats/webp", version = "1.0.0" }
+midas-format-jpeg = { path = "formats/jpeg", version = "1.0.0" }
+midas-format-bmp = { path = "formats/bmp", version = "1.0.0" }
+midas-format-gif = { path = "formats/gif", version = "1.0.0" }
+midas-format-tiff = { path = "formats/tiff", version = "1.0.0" }
+midas = { path = "midas", version = "1.0.0", default-features = false }
 miniz_oxide = "0.9"
 thiserror = "2"
 image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg", "bmp", "gif", "tiff"] }
