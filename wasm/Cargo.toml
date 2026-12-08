@@ -1,0 +1,24 @@
+[package]
+name = "midas-wasm"
+description = "Midas WebAssembly bindings (wasm-bindgen)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff"]
+png = ["midas/png"]
+webp = ["midas/webp"]
+jpeg = ["midas/jpeg"]
+bmp = ["midas/bmp"]
+gif = ["midas/gif"]
+tiff = ["midas/tiff"]
+
+[dependencies]
+midas = { workspace = true }
+wasm-bindgen = "0.2.130"
