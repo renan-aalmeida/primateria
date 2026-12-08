@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <sub>Version <code>0.1.0</code> · Rust <code>1.88+</code> · no C libraries · <code>#![deny(unsafe_code)]</code></sub>
+  <sub>Version <code>1.0.0</code> · Rust <code>1.88+</code> · no C libraries · <code>#![deny(unsafe_code)]</code></sub>
 </p>
 
 ---
@@ -21,7 +21,9 @@
 - [✅ What works today](#works)
 - [📁 Workspace layout](#workspace)
 - [🚀 Quick start](#quick-start)
+- [📦 Install](#install)
 - [🛡️ Guarantees](#guarantees)
+- [📜 Licensing](#licensing)
 - [🗺️ Roadmap](#roadmap)
 
 <a id="why"></a>
@@ -97,7 +99,7 @@ flowchart TB
 ```
 
 - Format crates depend **only** on `midas-core` — never on each other.
-- The registry is populated by the caller. There is no `with_defaults()` and no facade crate yet.
+- The registry is populated by the caller, or by `midas::registry()` in the facade crate, which registers every format compiled into the build.
 - I/O lives in the CLI; every other crate is byte-oriented.
 
 <a id="works"></a>
@@ -120,7 +122,7 @@ The working conversions are:
 | PNG (8-bit), lossless WebP, baseline JPEG, BMP, TIFF | TIFF (baseline, uncompressed) | ✅ works |
 | any | any with metadata preserved | ❌ not yet |
 
-**Workspace facts:** eight crates, `0.1.0`, edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
+**Workspace facts:** eleven crates, `1.0.0`, edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
 
 ### `midas-core` — `core/`
 
@@ -242,9 +244,9 @@ The target format comes from `--to` or the output file extension. The argument p
 
 ### 🧪 Tests
 
-**624 `#[test]` cases** across unit and integration tests:
+**645 `#[test]` cases** across unit and integration tests:
 
-- Unit tests in each of the eight crates
+- Unit and integration tests in every crate
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode
 - `formats/png/tests/{oracle,decode_oracle}.rs`
 - `formats/webp/tests/{lossless_fixtures,synthetic,unsupported,encode_oracle}.rs` — differential oracles, hand-built VP8L bitstreams, hostile input
@@ -256,17 +258,17 @@ The target format comes from `--to` or the output file extension. The argument p
 
 Committed fixtures are `tests/fixtures/lossless.webp`, `tests/fixtures/palette.webp`, `tests/fixtures/baseline-444.jpg`, `tests/fixtures/gray.jpg`, `tests/fixtures/baseline-420.jpg`, `tests/fixtures/bmp-rgba32.bmp`, `tests/fixtures/bmp-rgb24.bmp`, `tests/fixtures/bmp-palette8.bmp`, the six GIF fixtures (`tests/fixtures/gif87a-static.gif`, `tests/fixtures/gif89a-transparent.gif`, `tests/fixtures/gif89a-interlaced.gif`, `tests/fixtures/gif89a-local-table.gif`, `tests/fixtures/gif-subrect.gif` and `tests/fixtures/gif-animated.gif`) and the twelve `tests/fixtures/tiff-*.tif` files. WebP fixtures come from `formats/webp/examples/gen_fixtures.rs`; JPEG and BMP fixtures from `cargo test -p midas-format-jpeg --lib -- --ignored regenerate_fixtures` and `cargo test -p midas-format-bmp --lib -- --ignored regenerate_fixtures`; GIF fixtures from `cargo test -p midas-format-gif --lib -- --ignored regenerate_fixtures`; TIFF fixtures from `cargo test -p midas-format-tiff --lib -- --ignored regenerate_fixtures`.
 
-`midas-core`, `midas-format-png` and `midas-format-webp` also build for `wasm32-unknown-unknown`.
+Every library crate also builds for `wasm32-unknown-unknown`; `midas-wasm` targets it exclusively.
 
 ### ❌ Not present yet
 
-No progressive JPEG or BigTIFF; no GIF animation (first frame only); no lossy WebP; no BMP output other than 32-bpp V4 and no embedded JPEG/PNG BMP payloads; no 16-bit or interlaced PNG; no `midas` facade crate; no `midas-wasm` crate; no `info` command; no fuzzing; no benchmarks; no ICC or EXIF handling.
+No progressive JPEG or BigTIFF; no GIF animation (first frame only); no lossy WebP; no BMP output other than 32-bpp V4 and no embedded JPEG/PNG BMP payloads; no 16-bit or interlaced PNG; no `info` command; no ICC or EXIF handling.
 
 <a id="workspace"></a>
 
 ## 📁 Workspace layout
 
-Target workspace layout for v1. The status column says whether the crate exists now.
+Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
@@ -278,8 +280,9 @@ Target workspace layout for v1. The status column says whether the crate exists 
 | `midas-format-gif` | `formats/gif/` | ✅ now | First-frame GIF87a/GIF89a decode; single-frame GIF89a encode |
 | `midas-format-tiff` | `formats/tiff/` | ✅ now | baseline strips: LZW/PackBits/Deflate, 8-bit, palette; baseline LE encoder |
 | `midas-cli` | `cli/` | ✅ now | `convert`, `probe`, `formats`, `help` |
-| `midas` | `midas/` | 🚧 v1 | facade: default format set |
-| `midas-wasm` | `wasm/` | 🚧 v1 | `convert(bytes, to) -> bytes` |
+| `midas` | `midas/` | ✅ now | facade: `registry()` + re-exports (all six formats by default) |
+| `midas-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert`, `probe`, `formats` |
+| `midas-benches` | `benches/` | ✅ now | criterion decode/encode throughput |
 
 <a id="quick-start"></a>
 
@@ -293,6 +296,37 @@ cargo test  --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 ```
+
+<a id="install"></a>
+
+## 📦 Install
+
+Add the facade crate; it re-exports `midas-core` and registers every format compiled into the build:
+
+```bash
+cargo add midas
+```
+
+```rust
+let registry = midas::registry();
+let png: Vec<u8> = registry.convert(&bytes, midas::FormatId::Png)?;
+```
+
+For WASM, build the bindings with `wasm-pack`:
+
+```bash
+wasm-pack build wasm --target web --release
+```
+
+```js
+import init, { convert, probe, formats } from './pkg/midas_wasm.js';
+
+await init();
+
+const out = convert(bytes, 'png'); // 'webp' | undefined from probe
+```
+
+An unknown target format throws `midas:unknown_format`.
 
 ### Convert something
 
@@ -345,6 +379,12 @@ let bytes: Vec<u8> = std::fs::read("tests/fixtures/lossless.webp")?;
 let png: Vec<u8> = registry.convert(&bytes, FormatId::Png)?;
 ```
 
+<a id="licensing"></a>
+
+## 📜 Licensing
+
+MIT OR Apache-2.0. See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE); pick either at your option.
+
 <a id="guarantees"></a>
 
 ## 🛡️ Guarantees
@@ -371,6 +411,6 @@ These hold for the current code and are **not to be traded away later**.
 | **1** | **Breadth** | PNG full (all colour types, 16-bit, interlace, alpha — decode and encode); BMP, PPM, TGA, ICO; JPEG baseline + progressive decode and JPEG encode; TIFF subset; WebP VP8 lossy |
 | **2** | **Fidelity** | ICC passthrough, EXIF orientation, metadata preservation, streaming/tiled decode, criterion benchmarks against libvips |
 | **3** | **Modern** | AVIF/JXL decision (skip vs FFI), animation |
-| **1.0** | **Solid** | Six formats — **PNG, JPEG, BMP, GIF, WebP, TIFF** — with library, CLI and WASM, fuzzed and benchmarked |
+| **1.0** | **Solid** ✅ shipped | Six formats — **PNG, JPEG, BMP, GIF, WebP, TIFF** — with library, CLI and WASM, fuzzed and benchmarked |
 
 > ⚠️ Phases may move: this is a roadmap, not a promise.
