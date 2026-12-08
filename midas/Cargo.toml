@@ -1,0 +1,25 @@
+[package]
+name = "midas"
+description = "Midas facade: core API re-export and the default format registry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff"]
+png = ["dep:midas-format-png"]
+webp = ["dep:midas-format-webp"]
+jpeg = ["dep:midas-format-jpeg"]
+bmp = ["dep:midas-format-bmp"]
+gif = ["dep:midas-format-gif"]
+tiff = ["dep:midas-format-tiff"]
+
+[dependencies]
+midas-core.workspace = true
+midas-format-png = { workspace = true, optional = true }
+midas-format-webp = { workspace = true, optional = true }
+midas-format-jpeg = { workspace = true, optional = true }
+midas-format-bmp = { workspace = true, optional = true }
+midas-format-gif = { workspace = true, optional = true }
+midas-format-tiff = { workspace = true, optional = true }

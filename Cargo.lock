@@ -136,6 +136,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas"
+version = "0.1.0"
+dependencies = [
+ "midas-core",
+ "midas-format-bmp",
+ "midas-format-gif",
+ "midas-format-jpeg",
+ "midas-format-png",
+ "midas-format-tiff",
+ "midas-format-webp",
+]
+
+[[package]]
 name = "midas-cli"
 version = "0.1.0"
 dependencies = [
