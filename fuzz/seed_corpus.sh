@@ -1,0 +1,28 @@
+#!/bin/sh
+# Seed cargo-fuzz corpora from committed fixtures. Run from the repo root.
+# Idempotent; safe to re-run. Corpora are gitignored build inputs.
+set -eu
+
+copy_fixtures() {
+    target=$1
+    pattern=$2
+    dest="fuzz/corpus/$target"
+    mkdir -p "$dest"
+    for file in tests/fixtures/$pattern; do
+        [ -e "$file" ] || continue
+        cp -f "$file" "$dest/"
+    done
+}
+
+copy_fixtures webp '*.webp'
+copy_fixtures jpeg '*.jpg'
+copy_fixtures bmp  '*.bmp'
+copy_fixtures gif  '*.gif'
+copy_fixtures tiff '*.tif'
+
+# No PNG fixture is committed (tests/fixtures has none), so derive three seeds
+# through the existing CLI: RGB, palette and alpha-bearing sources.
+mkdir -p fuzz/corpus/png
+cargo run --quiet -p midas-cli -- convert tests/fixtures/bmp-rgb24.bmp     fuzz/corpus/png/from-bmp-rgb24.png
+cargo run --quiet -p midas-cli -- convert tests/fixtures/bmp-palette8.bmp  fuzz/corpus/png/from-bmp-palette8.png
+cargo run --quiet -p midas-cli -- convert tests/fixtures/gif89a-transparent.gif fuzz/corpus/png/from-gif-transparent.png

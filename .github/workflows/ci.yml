@@ -28,3 +28,49 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --workspace --all-targets
       - run: cargo test --workspace
+
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: check
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned dated nightly: bump deliberately, only after re-running all six targets.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-07
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      # Pinned: the --locked flag only locks cargo-fuzz's deps, so bump this version deliberately.
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+      - name: Record toolchain
+        run: |
+          rustc --version
+          cargo fuzz --version
+      - name: Format check (detached fuzz workspace)
+        run: cargo fmt --manifest-path fuzz/Cargo.toml -- --check
+      - name: Clippy (detached fuzz workspace)
+        run: cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
+      - name: Build fuzz targets
+        run: cargo fuzz build
+      - name: Seed corpora
+        run: sh fuzz/seed_corpus.sh
+      - name: Fuzz each decoder
+        run: |
+          for target in png webp jpeg bmp gif tiff; do
+            echo "::group::fuzz $target"
+            cargo fuzz run "$target" -- \
+              -runs=20000 -max_total_time=90 -timeout=10 -rss_limit_mb=2048 -seed=1
+            echo "::endgroup::"
+          done
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
