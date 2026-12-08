@@ -11,6 +11,7 @@ members = [
     "cli",
     "benches",
     "midas",
+    "wasm",
 ]
 exclude = ["fuzz"]
 
@@ -28,6 +29,7 @@ midas-format-jpeg = { path = "formats/jpeg", version = "0.1.0" }
 midas-format-bmp = { path = "formats/bmp", version = "0.1.0" }
 midas-format-gif = { path = "formats/gif", version = "0.1.0" }
 midas-format-tiff = { path = "formats/tiff", version = "0.1.0" }
+midas = { path = "midas", version = "0.1.0", default-features = false }
 miniz_oxide = "0.9"
 thiserror = "2"
 image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg", "bmp", "gif", "tiff"] }
