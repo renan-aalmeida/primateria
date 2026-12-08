@@ -1,0 +1,69 @@
+[package]
+name = "midas-fuzz"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Detach from the root workspace: fuzz targets need nightly + sanitizer flags,
+# which must never leak into `cargo build --workspace` or `cargo test --workspace`.
+[workspace]
+resolver = "2"
+
+[dependencies]
+# Pinned exactly: bump deliberately, together with the cargo-fuzz pin in CI.
+libfuzzer-sys = "=0.4.13"
+midas-core = { path = "../core" }
+midas-format-png = { path = "../formats/png" }
+midas-format-webp = { path = "../formats/webp" }
+midas-format-jpeg = { path = "../formats/jpeg" }
+midas-format-bmp = { path = "../formats/bmp" }
+midas-format-gif = { path = "../formats/gif" }
+midas-format-tiff = { path = "../formats/tiff" }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "png"
+path = "fuzz_targets/png.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "webp"
+path = "fuzz_targets/webp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jpeg"
+path = "fuzz_targets/jpeg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bmp"
+path = "fuzz_targets/bmp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gif"
+path = "fuzz_targets/gif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tiff"
+path = "fuzz_targets/tiff.rs"
+test = false
+doc = false
+bench = false
