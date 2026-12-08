@@ -1,0 +1,31 @@
+[package]
+name = "midas-benches"
+description = "Criterion throughput benchmarks for the Midas codecs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+bench = false
+
+[[bench]]
+name = "decode"
+harness = false
+
+[[bench]]
+name = "encode"
+harness = false
+
+[dependencies]
+midas-core.workspace = true
+
+[dev-dependencies]
+midas-format-png.workspace = true
+midas-format-webp.workspace = true
+midas-format-jpeg.workspace = true
+midas-format-bmp.workspace = true
+midas-format-gif.workspace = true
+midas-format-tiff.workspace = true
+criterion.workspace = true
