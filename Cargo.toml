@@ -9,6 +9,7 @@ members = [
     "formats/gif",
     "formats/tiff",
     "cli",
+    "midas",
 ]
 
 [workspace.package]

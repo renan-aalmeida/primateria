@@ -1,0 +1,217 @@
+//! Facade integration tests. Every assertion is driven by the crate's own
+//! feature set, so the file compiles and passes under any combination.
+
+use midas::FormatId;
+
+/// Committed fixture bytes; same convention as `cli/tests/cli.rs`.
+fn fixture(name: &str) -> Vec<u8> {
+    let path = format!(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/{}"),
+        name
+    );
+    std::fs::read(&path).expect("read fixture")
+}
+
+/// Ids the enabled features must produce, in `FormatId` declaration order so it
+/// matches `Registry::formats()`, which sorts.
+#[allow(unused_mut, clippy::vec_init_then_push)]
+fn enabled_formats() -> Vec<FormatId> {
+    let mut ids = Vec::new();
+    #[cfg(feature = "png")]
+    ids.push(FormatId::Png);
+    #[cfg(feature = "webp")]
+    ids.push(FormatId::Webp);
+    #[cfg(feature = "jpeg")]
+    ids.push(FormatId::Jpeg);
+    #[cfg(feature = "bmp")]
+    ids.push(FormatId::Bmp);
+    #[cfg(feature = "gif")]
+    ids.push(FormatId::Gif);
+    #[cfg(feature = "tiff")]
+    ids.push(FormatId::Tiff);
+    ids
+}
+
+#[test]
+fn registry_lists_every_enabled_format() {
+    assert_eq!(midas::registry().formats(), enabled_formats());
+}
+
+#[cfg(all(
+    feature = "png",
+    feature = "webp",
+    feature = "jpeg",
+    feature = "bmp",
+    feature = "gif",
+    feature = "tiff"
+))]
+#[test]
+fn default_features_register_all_six_formats() {
+    let registry = midas::registry();
+    assert_eq!(registry.formats(), FormatId::ALL.to_vec());
+    for id in FormatId::ALL {
+        assert!(registry.decoder(id).is_some(), "decoder missing for {id}");
+        assert!(registry.encoder(id).is_some(), "encoder missing for {id}");
+    }
+}
+
+#[cfg(not(any(
+    feature = "png",
+    feature = "webp",
+    feature = "jpeg",
+    feature = "bmp",
+    feature = "gif",
+    feature = "tiff"
+)))]
+#[test]
+fn no_features_registers_nothing() {
+    assert!(midas::registry().formats().is_empty());
+    let err = midas::registry().convert(&[], FormatId::Png).unwrap_err();
+    assert!(matches!(err, midas::Error::UnsupportedFormat));
+}
+
+#[test]
+fn empty_input_is_unsupported_format() {
+    let err = midas::registry().convert(&[], FormatId::Png).unwrap_err();
+    assert!(matches!(err, midas::Error::UnsupportedFormat));
+}
+
+#[cfg(not(feature = "webp"))]
+#[test]
+fn webp_fixture_without_webp_feature_is_unsupported_format() {
+    let err = midas::registry()
+        .convert(&fixture("lossless.webp"), FormatId::Png)
+        .unwrap_err();
+    assert!(matches!(err, midas::Error::UnsupportedFormat));
+}
+
+#[cfg(all(feature = "webp", not(feature = "tiff")))]
+#[test]
+fn target_format_feature_off_is_unsupported_format() {
+    let err = midas::registry()
+        .convert(&fixture("lossless.webp"), FormatId::Tiff)
+        .unwrap_err();
+    assert!(matches!(err, midas::Error::UnsupportedFormat));
+}
+
+/// One committed fixture per format that has one; PNG has no committed fixture
+/// and is covered by `converts_lossless_webp_to_png`.
+#[allow(unused_mut, clippy::vec_init_then_push)]
+fn known_fixtures() -> Vec<(&'static str, FormatId)> {
+    let mut cases = Vec::new();
+    #[cfg(feature = "webp")]
+    cases.push(("lossless.webp", FormatId::Webp));
+    #[cfg(feature = "jpeg")]
+    cases.push(("baseline-444.jpg", FormatId::Jpeg));
+    #[cfg(feature = "bmp")]
+    cases.push(("bmp-rgb24.bmp", FormatId::Bmp));
+    #[cfg(feature = "gif")]
+    cases.push(("gif87a-static.gif", FormatId::Gif));
+    #[cfg(feature = "tiff")]
+    cases.push(("tiff-rgb8-none.tif", FormatId::Tiff));
+    cases
+}
+
+#[test]
+fn probes_committed_fixtures() {
+    let registry = midas::registry();
+    for (name, id) in known_fixtures() {
+        assert_eq!(registry.probe(&fixture(name)), Some(id), "{name}");
+    }
+}
+
+/// Unused when neither `png` nor `webp` is enabled; kept unconditional so the
+/// file has one signature source of truth.
+#[allow(dead_code)]
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+#[cfg(all(feature = "webp", feature = "png"))]
+#[test]
+fn converts_lossless_webp_to_png() {
+    let input = fixture("lossless.webp");
+    let out = midas::registry()
+        .convert(&input, FormatId::Png)
+        .expect("convert to png");
+    assert_eq!(out[..8], PNG_SIGNATURE);
+    assert_eq!(midas::registry().probe(&out), Some(FormatId::Png));
+}
+
+#[cfg(all(feature = "webp", feature = "bmp"))]
+#[test]
+fn converts_lossless_webp_to_bmp() {
+    let input = fixture("lossless.webp");
+    let out = midas::registry()
+        .convert(&input, FormatId::Bmp)
+        .expect("convert to bmp");
+    assert_eq!(&out[..2], b"BM");
+    // BmpEncoder always writes a 32-bpp BITMAPV4HEADER with bfOffBits = 134.
+    assert_eq!(
+        u32::from_le_bytes([out[10], out[11], out[12], out[13]]),
+        134
+    );
+    assert!(out.len() > 134);
+}
+
+#[cfg(all(feature = "webp", feature = "png"))]
+#[test]
+fn output_is_deterministic() {
+    let input = fixture("lossless.webp");
+    let first = midas::registry().convert(&input, FormatId::Png).unwrap();
+    let second = midas::registry().convert(&input, FormatId::Png).unwrap();
+    assert_eq!(
+        first, second,
+        "two registry() instances must agree byte for byte"
+    );
+
+    // Same facade call chain, a second target format, same guarantee.
+    #[cfg(feature = "bmp")]
+    {
+        let a = midas::registry().convert(&input, FormatId::Bmp).unwrap();
+        let b = midas::registry().convert(&input, FormatId::Bmp).unwrap();
+        assert_eq!(a, b);
+    }
+}
+
+struct StubProbe;
+
+impl midas::Probe for StubProbe {
+    fn probe(&self, _head: &[u8]) -> Option<FormatId> {
+        None
+    }
+}
+
+struct StubDecoder;
+
+impl midas::Decoder for StubDecoder {
+    fn decode(&self, _input: &[u8], _limits: &midas::Limits) -> midas::Result<midas::Object> {
+        Err(midas::Error::UnsupportedFormat)
+    }
+}
+
+struct StubEncoder;
+
+impl midas::Encoder for StubEncoder {
+    fn encode(&self, _obj: &midas::Object, _opts: &midas::EncodeOptions) -> midas::Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn core_api_is_re_exported() {
+    fn assert_traits<P: midas::Probe, D: midas::Decoder, E: midas::Encoder>() {}
+    assert_traits::<StubProbe, StubDecoder, StubEncoder>();
+
+    let buffer = midas::ImageBuffer::rgba8(1, 1, vec![1, 2, 3, 4]).unwrap();
+    let image = midas::Image::new(buffer);
+    let object = midas::Object::Image(image);
+    let _pixels: &midas::ImageBuffer = &object.as_image().unwrap().buffer;
+    let _color = midas::ColorSpace::Srgb;
+    let _format = midas::PixelFormat::Rgba8;
+    let _meta = midas::Metadata::default();
+    let _limits = midas::Limits::default();
+    let _opts = midas::EncodeOptions::default();
+    let _id = midas::FormatId::Png;
+    let _registry = midas::Registry::new();
+    let _result: midas::Result<()> = Ok(());
+    let _error = midas::Error::UnsupportedFormat;
+}
