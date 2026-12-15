@@ -9,8 +9,11 @@ pub use midas_core::{
 
 /// Builds a `Registry` containing every format compiled into this build.
 ///
-/// With default features that is every format: PNG, WebP, JPEG, BMP, GIF, TIFF,
-/// ICO, PNM, QOI and TGA.
+/// With default features that is every format:
+/// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
+/// - audio: WAV, AIFF, FLAC, and MP3 and Ogg Vorbis (decode only);
+/// - data: JSON, XML, TOML, CSV and YAML.
+///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
 pub fn registry() -> Registry {
@@ -122,6 +125,13 @@ pub fn registry() -> Registry {
             .register_probe(FormatId::Flac, Box::new(midas_format_flac::FlacProbe))
             .register_decoder(FormatId::Flac, Box::new(midas_format_flac::FlacDecoder))
             .register_encoder(FormatId::Flac, Box::new(midas_format_flac::FlacEncoder));
+    }
+
+    #[cfg(feature = "mp3")]
+    {
+        registry
+            .register_probe(FormatId::Mp3, Box::new(midas_format_mp3::Mp3Probe))
+            .register_decoder(FormatId::Mp3, Box::new(midas_format_mp3::Mp3Decoder));
     }
 
     #[cfg(feature = "vorbis")]

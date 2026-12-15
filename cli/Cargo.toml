@@ -12,7 +12,7 @@ name = "midas"
 path = "src/main.rs"
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "vorbis", "json", "yaml", "toml", "csv", "xml"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml"]
 png = ["midas/png"]
 webp = ["midas/webp"]
 jpeg = ["midas/jpeg"]
@@ -26,6 +26,7 @@ tga = ["midas/tga"]
 wav = ["midas/wav"]
 aiff = ["midas/aiff"]
 flac = ["midas/flac"]
+mp3 = ["midas/mp3"]
 vorbis = ["midas/vorbis"]
 json = ["midas/json"]
 yaml = ["midas/yaml"]
