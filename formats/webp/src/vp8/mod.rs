@@ -3,5 +3,6 @@
 mod bool_decoder;
 mod header;
 mod idct;
+mod loop_filter;
 mod predict;
 mod tables;
