@@ -102,15 +102,14 @@ pub(crate) fn decode(input: &[u8], expected: usize) -> Result<Vec<u8>> {
             let Some(previous) = prev else {
                 return Err(Error::Corrupt("tiff: lzw code"));
             };
+            // The stack is emitted in reverse, so the appended byte, which
+            // comes last in the output, goes on first.
+            let appended = first_byte[previous as usize];
+            stack[0] = appended;
+            sp = 1;
             if !expand(previous, &prefix, &suffix, &mut stack, &mut sp) {
                 return Err(Error::Corrupt("tiff: lzw code"));
             }
-            let appended = first_byte[previous as usize];
-            let Some(slot) = stack.get_mut(sp) else {
-                return Err(Error::Corrupt("tiff: lzw code"));
-            };
-            *slot = appended;
-            sp += 1;
             appended
         } else {
             if code > next_code {
@@ -214,6 +213,21 @@ mod tests {
         writer.write(EOI, 9);
         let stream = writer.finish();
         assert_eq!(decode(&stream, 4).expect("decode"), b"abab");
+    }
+
+    #[test]
+    fn decodes_code_equal_to_next_code_in_order() {
+        // "ABABABA": the last code is the one being defined (KwKwK), so its
+        // string is "AB" followed by the first byte of "AB".
+        let mut writer = BitWriter::new();
+        writer.write(CLEAR, 9);
+        writer.write(u16::from(b'A'), 9);
+        writer.write(u16::from(b'B'), 9);
+        writer.write(258, 9);
+        writer.write(260, 9);
+        writer.write(EOI, 9);
+        let stream = writer.finish();
+        assert_eq!(decode(&stream, 7).expect("decode"), b"ABABABA");
     }
 
     #[test]
