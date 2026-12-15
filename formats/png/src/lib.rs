@@ -7,6 +7,8 @@ mod chunk;
 mod crc;
 mod decoder;
 mod encoder;
+#[cfg(test)]
+mod fixture_gen;
 mod probe;
 mod reader;
 mod unfilter;

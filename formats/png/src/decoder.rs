@@ -61,7 +61,7 @@ impl Decoder for PngDecoder {
 }
 
 /// Adam7 passes as `(x0, y0, dx, dy)`: first pixel and step of each sub-image.
-const ADAM7: [(usize, usize, usize, usize); 7] = [
+pub(crate) const ADAM7: [(usize, usize, usize, usize); 7] = [
     (0, 0, 8, 8),
     (4, 0, 8, 8),
     (0, 4, 4, 8),
@@ -1050,6 +1050,16 @@ mod tests {
         assert!(matches!(
             error(&png),
             Error::Corrupt("png: unexpected decompressed size")
+        ));
+
+        // A valid IDAT chunk holding half of the deflate stream.
+        let raw = adam7_scanlines(5, 7, 4, &pixels);
+        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6);
+        let half = &compressed[..compressed.len() / 2];
+        let png = assemble(5, 7, 8, 6, 1, &[(b"IDAT", half), (b"IEND", &[])]);
+        assert!(matches!(
+            error(&png),
+            Error::Corrupt("png: corrupt deflate stream")
         ));
     }
 
