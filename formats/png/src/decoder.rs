@@ -1,7 +1,7 @@
 //! PNG decoder: every colour type and bit depth, plain or Adam7, into `Rgba8`.
 //! For APNG only the default image (IDAT) is decoded.
 
-use midas_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
+use midas_core::{exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
 
 use crate::encoder::PNG_SIGNATURE;
 use crate::reader::ChunkReader;
@@ -39,6 +39,10 @@ impl Decoder for PngDecoder {
                 b"PLTE" => state.set_palette(chunk.data)?,
                 b"tRNS" => state.set_transparency(chunk.data)?,
                 b"IDAT" => state.push_idat(chunk.data)?,
+                b"eXIf" => {
+                    state.end_idat();
+                    state.exif.get_or_insert_with(|| chunk.data.to_vec());
+                }
                 b"IEND" => {
                     if !chunk.data.is_empty() {
                         return Err(Error::Corrupt("png: non-empty IEND"));
@@ -145,6 +149,8 @@ struct State {
     palette: Option<Vec<u8>>,
     transparency: Option<Vec<u8>>,
     idat: Vec<u8>,
+    /// The first `eXIf` payload.
+    exif: Option<Vec<u8>>,
     saw_idat: bool,
     idat_ended: bool,
     saw_iend: bool,
@@ -157,6 +163,7 @@ impl State {
             palette: None,
             transparency: None,
             idat: Vec::new(),
+            exif: None,
             saw_idat: false,
             idat_ended: false,
             saw_iend: false,
@@ -304,7 +311,12 @@ impl State {
         }
 
         let buffer = ImageBuffer::rgba8(self.header.width, self.header.height, rgba)?;
-        Ok(Object::Image(Image::new(buffer)))
+        let mut image = Image::new(buffer);
+        if let Some(exif) = self.exif {
+            image.meta.orientation = exif::orientation(&exif);
+            image.meta.exif = Some(exif);
+        }
+        Ok(Object::Image(image))
     }
 
     /// Pixel `x` of an unfiltered row, as RGBA8.
@@ -742,6 +754,42 @@ mod tests {
         );
         assert!(matches!(
             error(&png),
+            Error::Corrupt("png: non-contiguous IDAT")
+        ));
+    }
+
+    #[test]
+    fn first_exif_chunk_fills_metadata() {
+        let raw = scanlines(1, 1, 4, 0, &[1, 2, 3, 4]);
+        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6);
+        // IFD0 with one entry: Orientation, SHORT, count 1, value 6.
+        let exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        let chunks: [(&[u8; 4], &[u8]); 4] = [
+            (b"eXIf", exif),
+            (b"eXIf", b"second"),
+            (b"IDAT", &compressed),
+            (b"IEND", &[]),
+        ];
+        let object = PngDecoder
+            .decode(
+                &assemble(1, 1, 8, 6, 0, &chunks),
+                &DecodeContext::new(&Limits::default()),
+            )
+            .unwrap();
+        let image = object.as_image().unwrap();
+        assert_eq!(image.meta.exif.as_deref(), Some(&exif[..]));
+        assert_eq!(image.meta.orientation, Some(6));
+        assert_eq!(image.buffer.data, [1, 2, 3, 4], "pixels stay as stored");
+
+        // Like any other chunk, eXIf between IDATs ends the image data.
+        let split: [(&[u8; 4], &[u8]); 4] = [
+            (b"IDAT", &compressed),
+            (b"eXIf", exif),
+            (b"IDAT", &compressed),
+            (b"IEND", &[]),
+        ];
+        assert!(matches!(
+            error(&assemble(1, 1, 8, 6, 0, &split)),
             Error::Corrupt("png: non-contiguous IDAT")
         ));
     }
