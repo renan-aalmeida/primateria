@@ -3,6 +3,7 @@
 
 mod context;
 mod error;
+pub mod exif;
 mod format;
 mod ir;
 mod limits;
