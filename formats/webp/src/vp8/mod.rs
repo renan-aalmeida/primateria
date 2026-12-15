@@ -1,4 +1,5 @@
 //! VP8 key-frame decoder (RFC 6386), the payload of a `VP8 ` chunk.
 
 mod bool_decoder;
-
+mod header;
+mod tables;
