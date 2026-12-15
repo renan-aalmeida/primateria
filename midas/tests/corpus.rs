@@ -21,6 +21,8 @@
     feature = "tga",
     feature = "wav",
     feature = "aiff",
+    feature = "flac",
+    feature = "json",
     feature = "yaml",
     feature = "toml",
     feature = "csv",

@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "yaml", "toml", "csv", "xml"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "json", "yaml", "toml", "csv", "xml"]
 png = ["dep:midas-format-png"]
 webp = ["dep:midas-format-webp"]
 jpeg = ["dep:midas-format-jpeg"]
@@ -21,6 +21,8 @@ qoi = ["dep:midas-format-qoi"]
 tga = ["dep:midas-format-tga"]
 wav = ["dep:midas-format-wav"]
 aiff = ["dep:midas-format-aiff"]
+flac = ["dep:midas-format-flac"]
+json = ["dep:midas-format-json"]
 yaml = ["dep:midas-format-yaml"]
 toml = ["dep:midas-format-toml"]
 csv = ["dep:midas-format-csv"]
@@ -40,6 +42,8 @@ midas-format-qoi = { workspace = true, optional = true }
 midas-format-tga = { workspace = true, optional = true }
 midas-format-wav = { workspace = true, optional = true }
 midas-format-aiff = { workspace = true, optional = true }
+midas-format-flac = { workspace = true, optional = true }
+midas-format-json = { workspace = true, optional = true }
 midas-format-yaml = { workspace = true, optional = true }
 midas-format-toml = { workspace = true, optional = true }
 midas-format-csv = { workspace = true, optional = true }

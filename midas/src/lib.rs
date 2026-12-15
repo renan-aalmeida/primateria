@@ -116,6 +116,22 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Aiff, Box::new(midas_format_aiff::AiffEncoder));
     }
 
+    #[cfg(feature = "flac")]
+    {
+        registry
+            .register_probe(FormatId::Flac, Box::new(midas_format_flac::FlacProbe))
+            .register_decoder(FormatId::Flac, Box::new(midas_format_flac::FlacDecoder))
+            .register_encoder(FormatId::Flac, Box::new(midas_format_flac::FlacEncoder));
+    }
+
+    #[cfg(feature = "json")]
+    {
+        registry
+            .register_probe(FormatId::Json, Box::new(midas_format_json::JsonProbe))
+            .register_decoder(FormatId::Json, Box::new(midas_format_json::JsonDecoder))
+            .register_encoder(FormatId::Json, Box::new(midas_format_json::JsonEncoder));
+    }
+
     #[cfg(feature = "xml")]
     {
         registry
