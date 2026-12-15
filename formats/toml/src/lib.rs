@@ -19,8 +19,10 @@
 
 mod datetime;
 mod decoder;
+mod encoder;
 mod numbers;
 mod strings;
 mod table;
 
 pub use decoder::TomlDecoder;
+pub use encoder::TomlEncoder;
