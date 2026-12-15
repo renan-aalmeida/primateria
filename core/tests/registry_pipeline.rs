@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use midas_core::{
-    Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Image,
+    Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Image,
     ImageBuffer, Limits, Object, Probe, Registry, Result,
 };
 
@@ -237,12 +237,143 @@ impl Probe for FixedProbe {
     }
 }
 
-fn probe_with(answers: &[(FormatId, Confidence)]) -> Option<FormatId> {
+fn fixed_probes(answers: &[(FormatId, Confidence)]) -> Registry {
     let mut registry = Registry::new();
     for &(id, confidence) in answers {
         registry.register_probe(id, Box::new(FixedProbe(confidence)));
     }
-    registry.probe(b"input")
+    registry
+}
+
+fn probe_with(answers: &[(FormatId, Confidence)]) -> Option<FormatId> {
+    fixed_probes(answers).probe(b"input")
+}
+
+fn detect_with(answers: &[(FormatId, Confidence)], hint: FormatId) -> Option<FormatId> {
+    fixed_probes(answers).detect(b"input", Some(hint))
+}
+
+#[test]
+fn detect_certain_beats_hint() {
+    use Confidence::{Certain, Weak};
+    assert_eq!(
+        detect_with(
+            &[(FormatId::Bmp, Weak), (FormatId::Png, Certain)],
+            FormatId::Bmp
+        ),
+        Some(FormatId::Png)
+    );
+    assert_eq!(
+        detect_with(
+            &[(FormatId::Png, Certain), (FormatId::Bmp, Weak)],
+            FormatId::Bmp
+        ),
+        Some(FormatId::Png)
+    );
+    // Among several Certain answers the hint takes the tie.
+    assert_eq!(
+        detect_with(
+            &[(FormatId::Png, Certain), (FormatId::Bmp, Certain)],
+            FormatId::Bmp
+        ),
+        Some(FormatId::Bmp)
+    );
+}
+
+#[test]
+fn detect_hint_beats_registration_order_among_weak() {
+    use Confidence::{No, Weak};
+    let answers = [
+        (FormatId::Bmp, Weak),
+        (FormatId::Tga, No),
+        (FormatId::Png, Weak),
+    ];
+    assert_eq!(detect_with(&answers, FormatId::Png), Some(FormatId::Png));
+    assert_eq!(
+        fixed_probes(&answers).detect(b"input", None),
+        Some(FormatId::Bmp)
+    );
+}
+
+#[test]
+fn detect_ignores_hint_whose_probe_says_no() {
+    use Confidence::{No, Weak};
+    let answers = [(FormatId::Bmp, Weak), (FormatId::Png, No)];
+    assert_eq!(detect_with(&answers, FormatId::Png), Some(FormatId::Bmp));
+    // A hint with no probe at all is ignored the same way.
+    assert_eq!(detect_with(&answers, FormatId::Gif), Some(FormatId::Bmp));
+}
+
+#[test]
+fn detect_none_when_all_no() {
+    use Confidence::No;
+    assert_eq!(
+        detect_with(&[(FormatId::Bmp, No), (FormatId::Png, No)], FormatId::Png),
+        None
+    );
+    assert_eq!(detect_with(&[], FormatId::Png), None);
+}
+
+#[test]
+fn convert_from_class_mismatch_before_decode() {
+    let (mut registry, _head, decode_calls, _enc, _w) =
+        registry_with(Confidence::Certain, Ok(one_pixel_image()));
+    let wav_called = Arc::new(AtomicBool::new(false));
+    registry.register_encoder(
+        FormatId::Wav,
+        Box::new(MockEncoder {
+            bytes: b"wav".to_vec(),
+            seen: wav_called.clone(),
+            seen_width: Arc::new(AtomicU64::new(0)),
+        }),
+    );
+    let (limits, opts) = (Limits::default(), EncodeOptions::default());
+
+    let forced = registry
+        .convert_from(&[1], FormatId::Webp, FormatId::Wav, &limits, &opts)
+        .unwrap_err();
+    let probed = registry.convert(&[1], FormatId::Wav).unwrap_err();
+    for err in [forced, probed] {
+        assert!(
+            matches!(
+                err,
+                Error::ClassMismatch {
+                    from: Class::Image,
+                    to: Class::Audio
+                }
+            ),
+            "{err:?}"
+        );
+    }
+    assert_eq!(decode_calls.load(Ordering::SeqCst), 0);
+    assert!(!wav_called.load(Ordering::SeqCst));
+}
+
+#[test]
+fn convert_from_forces_source_even_when_probe_says_no() {
+    let (registry, _head, decode_calls, encode_called, _w) =
+        registry_with(Confidence::No, Ok(one_pixel_image()));
+    let (limits, opts) = (Limits::default(), EncodeOptions::default());
+
+    let converted = registry
+        .convert_from(&[1], FormatId::Webp, FormatId::Png, &limits, &opts)
+        .unwrap();
+    assert_eq!(converted, b"png".to_vec());
+    assert_eq!(decode_calls.load(Ordering::SeqCst), 1);
+    assert!(encode_called.load(Ordering::SeqCst));
+    assert!(matches!(
+        registry.decode_from(&[1], FormatId::Png, &limits),
+        Err(Error::UnsupportedFormat)
+    ));
+    let no_bytes = Limits {
+        max_input_bytes: 0,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        registry.decode_from(&[1], FormatId::Webp, &no_bytes),
+        Err(Error::LimitExceeded("input bytes"))
+    ));
+    assert_eq!(decode_calls.load(Ordering::SeqCst), 1);
 }
 
 #[test]
