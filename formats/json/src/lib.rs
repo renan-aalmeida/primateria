@@ -8,11 +8,17 @@
 //! literal that fits `i64` gives `Value::Int`; every other number gives
 //! `Value::Float`. Duplicate keys are `Corrupt`. Nesting uses an explicit
 //! stack, so deep input never recurses.
+//!
+//! Encoding is byte-identical to Python's
+//! `json.dumps(value, indent=2, ensure_ascii=False)` plus a final `\n`, with
+//! floats written as Python's `repr`. `DateTime` is written as a string.
 
 mod decoder;
+mod encoder;
 mod probe;
 
 pub use decoder::JsonDecoder;
+pub use encoder::JsonEncoder;
 pub use probe::JsonProbe;
 
 const BOM: &[u8] = b"\xEF\xBB\xBF";
