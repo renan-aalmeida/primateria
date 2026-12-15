@@ -57,9 +57,9 @@ impl Registry {
             .map(|(_, encoder)| encoder.as_ref())
     }
 
-    /// `convert_with_limits(input, &Limits::default(), to)`.
+    /// `convert_with(input, to, &Limits::default(), &EncodeOptions::default())`.
     pub fn convert(&self, input: &[u8], to: FormatId) -> Result<Vec<u8>> {
-        self.convert_with_limits(input, &Limits::default(), to)
+        self.convert_with(input, to, &Limits::default(), &EncodeOptions::default())
     }
 
     /// 1. `limits.check_input_len(input.len())`
@@ -74,18 +74,31 @@ impl Registry {
         decoder.decode(input, &DecodeContext::with_registry(limits, self))
     }
 
-    /// 1. `decode(input, limits)`
-    /// 2. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
-    /// 3. `encoder.encode(&obj, &EncodeOptions::default())`
+    /// `convert_with(input, to, limits, &EncodeOptions::default())`.
     pub fn convert_with_limits(
         &self,
         input: &[u8],
         limits: &Limits,
         to: FormatId,
     ) -> Result<Vec<u8>> {
+        self.convert_with(input, to, limits, &EncodeOptions::default())
+    }
+
+    /// 1. `opts.validate()` → `Error::InvalidOption`, before any decoding
+    /// 2. `decode(input, limits)`
+    /// 3. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
+    /// 4. `encoder.encode(&obj, opts)`
+    pub fn convert_with(
+        &self,
+        input: &[u8],
+        to: FormatId,
+        limits: &Limits,
+        opts: &EncodeOptions,
+    ) -> Result<Vec<u8>> {
+        opts.validate()?;
         let object = self.decode(input, limits)?;
         let encoder = self.encoder(to).ok_or(Error::UnsupportedFormat)?;
-        encoder.encode(&object, &EncodeOptions::default())
+        encoder.encode(&object, opts)
     }
 
     /// Sorted, deduplicated ids that have a decoder or an encoder.
