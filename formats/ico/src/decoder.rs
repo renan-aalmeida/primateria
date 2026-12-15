@@ -18,7 +18,8 @@ const TRUNCATED: Error = Error::Corrupt("ico: truncated data");
 /// highest bit depth, then comes first. A cursor's hotspot is ignored. A PNG
 /// payload goes to the registered PNG decoder (`UnsupportedFeature("nested
 /// image")` without one); anything else is a `BI_RGB` DIB of 1, 4, 8, 24 or
-/// 32 bpp with an AND mask.
+/// 32 bpp with an AND mask, which a 32-bpp DIB whose alpha channel is not all
+/// 0 may leave out or cut short.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct IcoDecoder;
 
@@ -110,7 +111,8 @@ fn decode_dib(dib: &[u8], limits: &Limits) -> Result<Object> {
     let mut rest = dib.get(header_len as usize..).ok_or(TRUNCATED)?;
     let palette = take(&mut rest, Some(palette_len * 4))?;
     let xor = take(&mut rest, xor_stride.checked_mul(h))?;
-    let mask = take(&mut rest, mask_stride.checked_mul(h))?;
+    // Checked only where it is used: 32-bpp alpha can stand in for it.
+    let mask = take(&mut rest, mask_stride.checked_mul(h));
 
     let total = ImageBuffer::expected_len(width, height, PixelFormat::Rgba8).ok_or(TRUNCATED)?;
     let mut rgba = vec![0u8; total];
@@ -139,6 +141,7 @@ fn decode_dib(dib: &[u8], limits: &Limits) -> Result<Object> {
 
     // A 32-bpp DIB with an all-zero alpha channel predates alpha: use the mask.
     if bit_count != 32 || rgba.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
+        let mask = mask?;
         for (dest, bits) in rgba
             .chunks_exact_mut(w * 4)
             .rev()
@@ -363,21 +366,54 @@ mod tests {
         ));
     }
 
+    /// `two_pixels` with pixel 0 masked, its 4-byte AND mask row cut to `kept`
+    /// bytes inside the payload, so the directory still matches.
+    fn short_mask(bit_count: u16, alpha: [u32; 2], kept: usize) -> Vec<u8> {
+        let pixel = |x: u32, _| alpha[x as usize] << 24 | 0x102030;
+        let mut payload = dib(2, 1, bit_count, &[], pixel, |x, _| x == 0);
+        payload.truncate(payload.len() - 4 + kept);
+        container(1, &[(2, 1, [1, bit_count], &payload)])
+    }
+
+    fn is_truncated(bytes: &[u8]) -> bool {
+        matches!(decode(bytes), Err(Error::Corrupt("ico: truncated data")))
+    }
+
     #[test]
-    fn missing_mask_or_pixels_is_truncated() {
-        // The 2x1 mask is one 4-byte row; drop one byte of it, then a pixel.
-        for cut in [1, 5] {
-            let bytes = patched(32, |dib| dib.truncate(dib.len() - cut));
+    fn mask_is_optional_when_32_bpp_alpha_is_present() {
+        for kept in [0, 2, 4] {
+            let bytes = short_mask(32, [10, 200], kept);
+            assert_eq!(alphas(&bytes), [10, 200], "{kept} mask bytes");
+        }
+    }
+
+    #[test]
+    fn mask_is_required_when_32_bpp_alpha_is_all_zero() {
+        for kept in [0, 2] {
             assert!(
-                matches!(decode(&bytes), Err(Error::Corrupt("ico: truncated data"))),
-                "cut {cut}"
+                is_truncated(&short_mask(32, [0, 0], kept)),
+                "{kept} mask bytes"
             );
         }
-        let bytes = patched(32, |dib| dib.truncate(39));
-        assert!(matches!(
-            decode(&bytes),
-            Err(Error::Corrupt("ico: truncated data"))
-        ));
+        assert_eq!(alphas(&short_mask(32, [0, 0], 4)), [0, 255]);
+    }
+
+    #[test]
+    fn mask_is_required_below_32_bpp() {
+        for kept in [0, 2] {
+            assert!(
+                is_truncated(&short_mask(24, [0, 0], kept)),
+                "{kept} mask bytes"
+            );
+        }
+        assert_eq!(alphas(&short_mask(24, [0, 0], 4)), [0, 255]);
+    }
+
+    #[test]
+    fn missing_pixels_or_header_is_truncated() {
+        // Drop the 4-byte mask row and one pixel byte, then cut into the header.
+        assert!(is_truncated(&patched(32, |dib| dib.truncate(dib.len() - 5))));
+        assert!(is_truncated(&patched(32, |dib| dib.truncate(39))));
     }
 
     #[test]
