@@ -80,7 +80,12 @@ fn corpus() {
                 "{file}: PNG round trip changed size from {original:?}"
             ));
         }
-        for to in reg.formats() {
+        // Conversion stays within a class, so only same-class targets apply.
+        let class = reg
+            .probe(&bytes)
+            .expect("it converted, so it probes")
+            .class();
+        for to in reg.formats().into_iter().filter(|to| to.class() == class) {
             if let Err(e) = reg.convert(&bytes, to) {
                 failures.push(format!("{file}: convert to {to:?} failed: {e:?}"));
             }
