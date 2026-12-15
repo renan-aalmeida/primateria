@@ -8,6 +8,10 @@ members = [
     "formats/bmp",
     "formats/gif",
     "formats/tiff",
+    "formats/ico",
+    "formats/pnm",
+    "formats/qoi",
+    "formats/tga",
     "cli",
     "benches",
     "midas",
@@ -30,8 +34,12 @@ midas-format-jpeg = { path = "formats/jpeg", version = "1.0.0" }
 midas-format-bmp = { path = "formats/bmp", version = "1.0.0" }
 midas-format-gif = { path = "formats/gif", version = "1.0.0" }
 midas-format-tiff = { path = "formats/tiff", version = "1.0.0" }
+midas-format-ico = { path = "formats/ico", version = "1.0.0" }
+midas-format-pnm = { path = "formats/pnm", version = "1.0.0" }
+midas-format-qoi = { path = "formats/qoi", version = "1.0.0" }
+midas-format-tga = { path = "formats/tga", version = "1.0.0" }
 midas = { path = "midas", version = "1.0.0", default-features = false }
 miniz_oxide = "0.9"
 thiserror = "2"
-image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg", "bmp", "gif", "tiff"] }
+image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "tga"] }
 criterion = { version = "0.5.1", default-features = false, features = ["cargo_bench_support"] }

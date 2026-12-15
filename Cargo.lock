@@ -364,6 +364,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas-format-ico"
+version = "1.0.0"
+dependencies = [
+ "image",
+ "midas-core",
+ "midas-format-png",
+]
+
+[[package]]
 name = "midas-format-jpeg"
 version = "1.0.0"
 dependencies = [
@@ -378,6 +387,30 @@ dependencies = [
  "image",
  "midas-core",
  "miniz_oxide 0.9.1",
+]
+
+[[package]]
+name = "midas-format-pnm"
+version = "1.0.0"
+dependencies = [
+ "image",
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-qoi"
+version = "1.0.0"
+dependencies = [
+ "image",
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-tga"
+version = "1.0.0"
+dependencies = [
+ "image",
+ "midas-core",
 ]
 
 [[package]]

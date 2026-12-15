@@ -7,6 +7,10 @@ pub enum FormatId {
     Bmp,
     Gif,
     Tiff,
+    Ico,
+    Pnm,
+    Qoi,
+    Tga,
 }
 
 impl FormatId {
@@ -19,7 +23,7 @@ impl FormatId {
         FormatId::Tiff,
     ];
 
-    /// `"png" | "webp" | "jpeg" | "bmp" | "gif" | "tiff"`.
+    /// `"png" | "webp" | "jpeg" | "bmp" | "gif" | "tiff" | "ico" | "pnm" | "qoi" | "tga"`.
     pub const fn as_str(self) -> &'static str {
         match self {
             FormatId::Png => "png",
@@ -28,10 +32,15 @@ impl FormatId {
             FormatId::Bmp => "bmp",
             FormatId::Gif => "gif",
             FormatId::Tiff => "tiff",
+            FormatId::Ico => "ico",
+            FormatId::Pnm => "pnm",
+            FormatId::Qoi => "qoi",
+            FormatId::Tga => "tga",
         }
     }
 
-    /// Case-insensitive; also accepts `"jpg"` (= Jpeg) and `"tif"` (= Tiff).
+    /// Case-insensitive; also accepts `"jpg"` (= Jpeg), `"tif"` (= Tiff) and
+    /// the Netpbm extensions `"pbm"`, `"pgm"`, `"ppm"`, `"pam"` (= Pnm).
     pub fn from_name(name: &str) -> Option<FormatId> {
         let lower = name.to_ascii_lowercase();
         match lower.as_str() {
@@ -41,6 +50,10 @@ impl FormatId {
             "bmp" => Some(FormatId::Bmp),
             "gif" => Some(FormatId::Gif),
             "tiff" | "tif" => Some(FormatId::Tiff),
+            "ico" => Some(FormatId::Ico),
+            "pnm" | "pbm" | "pgm" | "ppm" | "pam" => Some(FormatId::Pnm),
+            "qoi" => Some(FormatId::Qoi),
+            "tga" => Some(FormatId::Tga),
             _ => None,
         }
     }
@@ -74,6 +87,17 @@ mod tests {
     fn from_name_accepts_short_aliases() {
         assert_eq!(FormatId::from_name("jpg"), Some(FormatId::Jpeg));
         assert_eq!(FormatId::from_name("tif"), Some(FormatId::Tiff));
+        for netpbm in ["pbm", "pgm", "ppm", "pam"] {
+            assert_eq!(FormatId::from_name(netpbm), Some(FormatId::Pnm));
+        }
+    }
+
+    #[test]
+    fn wave_three_names_roundtrip() {
+        // Not in `ALL` until each format is registered by the facade.
+        for id in [FormatId::Ico, FormatId::Pnm, FormatId::Qoi, FormatId::Tga] {
+            assert_eq!(FormatId::from_name(id.as_str()), Some(id));
+        }
     }
 
     #[test]
