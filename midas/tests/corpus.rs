@@ -1,6 +1,11 @@
 //! Synthetic corpus (`tests/corpus`, made by `generate.sh`) that tracks which
 //! real-world variants convert. When a format fix lands, the test names the
 //! file to `git mv` from `unsupported/` to `ok/`.
+//!
+//! Every `ok/` file must decode and convert to every same-class format with an
+//! encoder, keeping what that class promises: image size, audio samples, data
+//! values on a round trip through the source format. Audio and data targets may
+//! refuse with `WouldLoseData`; that is a refusal, not a loss.
 
 // The corpus holds every format, so it only runs with every format compiled in.
 #![cfg(all(
@@ -22,8 +27,10 @@
     feature = "xml"
 ))]
 
-use midas::{registry, Error, FormatId};
-use std::path::PathBuf;
+use midas::{
+    apply_orientation, registry, Class, EncodeOptions, Error, FormatId, Limits, Object, Registry,
+};
+use std::path::{Path, PathBuf};
 
 fn files(dir: &str) -> Vec<PathBuf> {
     let path = format!(
@@ -44,21 +51,78 @@ fn files(dir: &str) -> Vec<PathBuf> {
     out
 }
 
-fn name(path: &std::path::Path) -> String {
+fn name(path: &Path) -> String {
     path.file_name().unwrap().to_string_lossy().into_owned()
 }
 
-fn dimensions(bytes: &[u8]) -> (u32, u32) {
-    let object = registry()
-        .decode(bytes, &Default::default())
-        .expect("decode");
-    let buffer = &object.as_image().expect("image").buffer;
-    (buffer.width, buffer.height)
+/// The source format, with the file extension as the hint, as the CLI does.
+fn source(reg: &Registry, path: &Path, bytes: &[u8]) -> Option<FormatId> {
+    let hint = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .and_then(FormatId::from_name);
+    reg.detect(bytes, hint)
+}
+
+/// The target `generate.sh` classifies a file with.
+fn main_target(class: Class) -> FormatId {
+    match class {
+        Class::Image => FormatId::Png,
+        Class::Audio => FormatId::Wav,
+        _ => FormatId::Yaml,
+    }
+}
+
+/// What a conversion must keep, by class.
+fn survives(
+    reg: &Registry,
+    original: &Object,
+    from: FormatId,
+    to: FormatId,
+    out: &[u8],
+) -> Result<(), String> {
+    let decoded = reg
+        .decode_from(out, to, &Limits::default())
+        .map_err(|e| format!("output does not decode: {e:?}"))?;
+    match (original, &decoded) {
+        (Object::Image(original), Object::Image(decoded)) => {
+            let upright = apply_orientation(original.clone()).map_err(|e| format!("{e:?}"))?;
+            let size = |b: &midas::ImageBuffer| (b.width, b.height);
+            if size(&upright.buffer) != size(&decoded.buffer) {
+                return Err(format!(
+                    "size changed from {:?} to {:?}",
+                    size(&upright.buffer),
+                    size(&decoded.buffer)
+                ));
+            }
+        }
+        // Every audio encoder is lossless, so the samples come back exactly.
+        (Object::Audio(original), Object::Audio(decoded)) => {
+            if original.buffer != decoded.buffer {
+                let shape =
+                    |a: &midas::Audio| (a.buffer.sample_rate, a.buffer.channels, a.buffer.frames());
+                return Err(format!(
+                    "audio changed: {:?} -> {:?} (rate, channels, frames), or its samples",
+                    shape(original),
+                    shape(decoded)
+                ));
+            }
+        }
+        (Object::Data(original), Object::Data(decoded)) => {
+            if from == to && original != decoded {
+                return Err("value changed on a round trip".into());
+            }
+        }
+        _ => return Err(format!("decoded as {} instead", decoded.class())),
+    }
+    Ok(())
 }
 
 #[test]
 fn corpus() {
     let reg = registry();
+    let limits = Limits::default();
+    let opts = EncodeOptions::default();
     let mut failures = Vec::new();
     let (mut converted, mut total) = (0, 0);
 
@@ -66,8 +130,12 @@ fn corpus() {
         total += 1;
         let file = name(&path);
         let bytes = std::fs::read(&path).expect("read file");
-        let png = match reg.convert(&bytes, FormatId::Png) {
-            Ok(png) => png,
+        let Some(from) = source(&reg, &path, &bytes) else {
+            failures.push(format!("{file}: no format recognizes it"));
+            continue;
+        };
+        let original = match reg.decode_from(&bytes, from, &limits) {
+            Ok(object) => object,
             Err(Error::UnsupportedFeature(why)) => {
                 failures.push(format!(
                     "{file}: no longer converts ({why}); `git mv tests/corpus/ok/{file} tests/corpus/unsupported/`"
@@ -80,20 +148,20 @@ fn corpus() {
             }
         };
         converted += 1;
-        let original = dimensions(&bytes);
-        if dimensions(&png) != original {
-            failures.push(format!(
-                "{file}: PNG round trip changed size from {original:?}"
-            ));
-        }
-        // Conversion stays within a class, so only same-class targets apply.
-        let class = reg
-            .probe(&bytes)
-            .expect("it converted, so it probes")
-            .class();
-        for to in reg.formats().into_iter().filter(|to| to.class() == class) {
-            if let Err(e) = reg.convert(&bytes, to) {
-                failures.push(format!("{file}: convert to {to:?} failed: {e:?}"));
+        let class = from.class();
+        let targets = reg
+            .formats()
+            .into_iter()
+            .filter(|to| to.class() == class && reg.encoder(*to).is_some());
+        for to in targets {
+            match reg.convert_from(&bytes, from, to, &limits, &opts) {
+                Ok(out) => {
+                    if let Err(why) = survives(&reg, &original, from, to, &out) {
+                        failures.push(format!("{file} -> {to}: {why}"));
+                    }
+                }
+                Err(Error::WouldLoseData(_)) if class != Class::Image => {}
+                Err(e) => failures.push(format!("{file}: convert to {to} failed: {e:?}")),
             }
         }
     }
@@ -102,7 +170,11 @@ fn corpus() {
         total += 1;
         let file = name(&path);
         let bytes = std::fs::read(&path).expect("read file");
-        match reg.convert(&bytes, FormatId::Png) {
+        let Some(from) = source(&reg, &path, &bytes) else {
+            failures.push(format!("{file}: no format recognizes it"));
+            continue;
+        };
+        match reg.convert_from(&bytes, from, main_target(from.class()), &limits, &opts) {
             Err(Error::UnsupportedFeature(_)) => {}
             Ok(_) => {
                 converted += 1;
