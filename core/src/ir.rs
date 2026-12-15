@@ -84,10 +84,17 @@ impl ImageBuffer {
     ///
     /// Gray → RGB replicates the value; RGB → gray is BT.601 integer luma
     /// `(299 R + 587 G + 114 B + 500) / 1000`; added alpha is 255; removed alpha
-    /// is dropped. A trailing partial pixel in a malformed `data` is ignored.
-    pub fn to_format(&self, format: PixelFormat) -> Cow<'_, ImageBuffer> {
+    /// is dropped.
+    ///
+    /// `Corrupt("image buffer: size mismatch")` unless `data.len()` matches
+    /// `expected_len(width, height, self.format)`, even when nothing changes:
+    /// the fields are public, so a buffer may not have come from `new`.
+    pub fn to_format(&self, format: PixelFormat) -> Result<Cow<'_, ImageBuffer>> {
+        if Self::expected_len(self.width, self.height, self.format) != Some(self.data.len()) {
+            return Err(Error::Corrupt("image buffer: size mismatch"));
+        }
         if self.format == format {
-            return Cow::Borrowed(self);
+            return Ok(Cow::Borrowed(self));
         }
         let from = self.format.bytes_per_pixel();
         let mut data = Vec::with_capacity(self.data.len() / from * format.bytes_per_pixel());
@@ -105,12 +112,12 @@ impl ImageBuffer {
                 PixelFormat::GrayAlpha8 => data.extend_from_slice(&[luma(r, g, b), a]),
             }
         }
-        Cow::Owned(ImageBuffer {
+        Ok(Cow::Owned(ImageBuffer {
             width: self.width,
             height: self.height,
             format,
             data,
-        })
+        }))
     }
 }
 
@@ -285,7 +292,7 @@ mod tests {
         ];
         for (from, to, expected) in cases {
             let input = source(from);
-            let output = input.to_format(to);
+            let output = input.to_format(to).unwrap();
             assert_eq!(
                 matches!(output, std::borrow::Cow::Borrowed(_)),
                 from == to,
@@ -296,6 +303,28 @@ mod tests {
                 ImageBuffer::new(3, 1, to, expected).unwrap(),
                 "{from:?} -> {to:?}"
             );
+        }
+    }
+
+    #[test]
+    fn to_format_rejects_a_length_mismatch_for_any_target() {
+        // 3x1 Rgb8 needs 9 bytes.
+        for len in [8, 10] {
+            let buffer = ImageBuffer {
+                width: 3,
+                height: 1,
+                format: PixelFormat::Rgb8,
+                data: vec![0; len],
+            };
+            for target in [PixelFormat::Rgb8, PixelFormat::Rgba8] {
+                assert!(
+                    matches!(
+                        buffer.to_format(target),
+                        Err(Error::Corrupt("image buffer: size mismatch"))
+                    ),
+                    "{len} bytes to {target:?}"
+                );
+            }
         }
     }
 

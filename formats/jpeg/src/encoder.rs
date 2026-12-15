@@ -23,13 +23,14 @@ pub(crate) const QUALITY: u32 = 90;
 pub struct JpegEncoder;
 
 impl Encoder for JpegEncoder {
-    /// Converts the input to `Rgba8` first. `Corrupt("jpeg: pixel data size
+    /// Converts the input to `Rgba8` first. `Corrupt("image buffer: size
     /// mismatch")` when the buffer length does not match its dimensions;
+    /// `Corrupt("jpeg: pixel data size mismatch")` for a zero dimension;
     /// `LimitExceeded("dimension")` when width or height exceeds 65535, the
     /// largest value the 16-bit `SOF0` fields can hold.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
-        let buffer = image.buffer.to_format(PixelFormat::Rgba8);
+        let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
         let expected = ImageBuffer::expected_len(buffer.width, buffer.height, PixelFormat::Rgba8)
             .ok_or(Error::Corrupt("jpeg: pixel data size mismatch"))?;
         if buffer.data.len() != expected || buffer.width == 0 || buffer.height == 0 {
@@ -535,10 +536,7 @@ mod tests {
         let err = JpegEncoder
             .encode(&object, &EncodeOptions::default())
             .unwrap_err();
-        assert!(matches!(
-            err,
-            Error::Corrupt("jpeg: pixel data size mismatch")
-        ));
+        assert!(matches!(err, Error::Corrupt("image buffer: size mismatch")));
     }
 
     #[test]

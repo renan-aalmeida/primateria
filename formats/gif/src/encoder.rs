@@ -34,7 +34,7 @@ pub(crate) fn encode_image(buffer: &ImageBuffer) -> Result<Vec<u8>> {
         return Err(Error::Corrupt("gif: pixel data size mismatch"));
     }
 
-    let rgba = buffer.to_format(PixelFormat::Rgba8);
+    let rgba = buffer.to_format(PixelFormat::Rgba8)?;
     let indexed = palette::index_pixels(&rgba.data);
     debug_assert_eq!(
         indexed.table.entries.len(),

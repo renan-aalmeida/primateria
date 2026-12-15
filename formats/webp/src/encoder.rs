@@ -35,7 +35,7 @@ impl Encoder for WebpEncoder {
             return Err(Error::Corrupt("webp: pixel data size mismatch"));
         }
 
-        let pixels = pack_argb(&buffer.to_format(PixelFormat::Rgba8).data);
+        let pixels = pack_argb(&buffer.to_format(PixelFormat::Rgba8)?.data);
         let alpha_is_used = pixels.iter().any(|pixel| pixel >> 24 != 255);
         let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, &pixels);
         container(payload)
