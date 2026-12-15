@@ -61,6 +61,7 @@ impl Decoder for PngDecoder {
 struct Header {
     width: u32,
     height: u32,
+    bit_depth: u8,
     colour_type: u8,
 }
 
@@ -81,23 +82,39 @@ impl Header {
         if data[12] != 0 {
             return Err(Error::UnsupportedFeature("png: interlace"));
         }
-        match bit_depth {
-            8 => {}
-            16 => return Err(Error::UnsupportedFeature("png: bit depth 16")),
-            1 => return Err(Error::UnsupportedFeature("png: bit depth 1")),
-            2 => return Err(Error::UnsupportedFeature("png: bit depth 2")),
-            4 => return Err(Error::UnsupportedFeature("png: bit depth 4")),
-            _ => return Err(Error::Corrupt("png: invalid bit depth")),
+        if !matches!(bit_depth, 1 | 2 | 4 | 8 | 16) {
+            return Err(Error::Corrupt("png: invalid bit depth"));
         }
-        match colour_type {
-            0 | 2 | 3 | 4 | 6 => {}
-            _ => return Err(Error::Corrupt("png: invalid colour type")),
+        if !matches!(colour_type, 0 | 2 | 3 | 4 | 6) {
+            return Err(Error::Corrupt("png: invalid colour type"));
+        }
+        // Only gray and palette go below 8 bits; palette never reaches 16.
+        if (bit_depth < 8 && !matches!(colour_type, 0 | 3)) || (bit_depth == 16 && colour_type == 3)
+        {
+            return Err(Error::Corrupt("png: invalid colour type and bit depth"));
+        }
+        if bit_depth == 16 {
+            return Err(Error::UnsupportedFeature("png: bit depth 16"));
         }
         Ok(Header {
             width,
             height,
+            bit_depth,
             colour_type,
         })
+    }
+
+    /// Bytes in one unfiltered row of `width` pixels; sub-byte rows round up.
+    fn row_len(&self, width: usize) -> Result<usize> {
+        width
+            .checked_mul(self.channels() * usize::from(self.bit_depth))
+            .map(|bits| bits.div_ceil(8))
+            .ok_or(Error::Corrupt("png: image too large"))
+    }
+
+    /// The filter's byte distance to the "left" pixel: at least one byte.
+    fn filter_bpp(&self) -> usize {
+        (self.channels() * usize::from(self.bit_depth)).div_ceil(8)
     }
 
     fn channels(&self) -> usize {
@@ -212,10 +229,7 @@ impl State {
 
         let width = self.header.width as usize;
         let height = self.header.height as usize;
-        let channels = self.header.channels();
-        let row_len = width
-            .checked_mul(channels)
-            .ok_or(Error::Corrupt("png: image too large"))?;
+        let row_len = self.header.row_len(width)?;
         let expected = row_len
             .checked_add(1)
             .and_then(|stride| stride.checked_mul(height))
@@ -227,62 +241,100 @@ impl State {
             return Err(Error::Corrupt("png: unexpected decompressed size"));
         }
 
-        let pixels = unfilter(&raw, width, height, channels)?;
-        let pixel_count = width
-            .checked_mul(height)
+        let pixels = unfilter(&raw, row_len, height, self.header.filter_bpp())?;
+        let out_row = width
+            .checked_mul(4)
             .ok_or(Error::Corrupt("png: image too large"))?;
-        let rgba = self.expand(&pixels, channels, pixel_count)?;
+        let mut rgba = vec![
+            0u8;
+            out_row
+                .checked_mul(height)
+                .ok_or(Error::Corrupt("png: image too large"))?
+        ];
+        // `check_dimensions` guarantees width >= 1, so both chunk sizes are non-zero.
+        for (row, out) in pixels
+            .chunks_exact(row_len)
+            .zip(rgba.chunks_exact_mut(out_row))
+        {
+            for (x, pixel) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                *pixel = self.pixel(row, x)?;
+            }
+        }
 
         let buffer = ImageBuffer::rgba8(self.header.width, self.header.height, rgba)?;
         Ok(Object::Image(Image::new(buffer)))
     }
 
-    fn expand(&self, pixels: &[u8], channels: usize, pixel_count: usize) -> Result<Vec<u8>> {
-        let capacity = pixel_count
-            .checked_mul(4)
-            .ok_or(Error::Corrupt("png: image too large"))?;
-        let mut rgba = Vec::with_capacity(capacity);
-        let palette = self.palette.as_deref();
-        let transparency = self.transparency.as_deref();
-
-        for pixel in pixels.chunks_exact(channels) {
-            match self.header.colour_type {
-                0 => {
-                    let value = pixel[0];
-                    let alpha = if transparency.and_then(|t| t.get(1)).copied() == Some(value) {
-                        0
-                    } else {
-                        255
-                    };
-                    rgba.extend_from_slice(&[value, value, value, alpha]);
-                }
-                2 => {
-                    let matches_key = transparency.is_some_and(|t| {
-                        t.len() == 6 && t[1] == pixel[0] && t[3] == pixel[1] && t[5] == pixel[2]
-                    });
-                    let alpha = if matches_key { 0 } else { 255 };
-                    rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], alpha]);
-                }
-                3 => {
-                    let index = pixel[0] as usize;
-                    let palette = palette.ok_or(Error::Corrupt("png: missing palette"))?;
-                    let start = index * 3;
-                    let entry = palette
-                        .get(start..start + 3)
-                        .ok_or(Error::Corrupt("png: palette index out of range"))?;
-                    let alpha = transparency
-                        .and_then(|t| t.get(index))
-                        .copied()
-                        .unwrap_or(255);
-                    rgba.extend_from_slice(&[entry[0], entry[1], entry[2], alpha]);
-                }
-                4 => {
-                    rgba.extend_from_slice(&[pixel[0], pixel[0], pixel[0], pixel[1]]);
-                }
-                _ => rgba.extend_from_slice(pixel),
-            }
+    /// Pixel `x` of an unfiltered row, as RGBA8.
+    fn pixel(&self, row: &[u8], x: usize) -> Result<[u8; 4]> {
+        let depth = usize::from(self.header.bit_depth);
+        let channels = self.header.channels();
+        let mut samples = [0u16; 4];
+        for (channel, sample) in samples.iter_mut().enumerate().take(channels) {
+            // `row_len` was computed with checked arithmetic, so this cannot overflow.
+            let bit = (x * channels + channel) * depth;
+            let byte = row
+                .get(bit / 8)
+                .copied()
+                .ok_or(Error::Corrupt("png: unexpected decompressed size"))?;
+            // Samples are packed MSB first; at depth 8 this is the whole byte.
+            *sample = u16::from(byte >> (8 - depth - bit % 8)) & ((1 << depth) - 1);
         }
-        Ok(rgba)
+        // 1-bit ×255, 2-bit ×85, 4-bit ×17, 8-bit ×1.
+        let scale = |value: u16| (value * (255 / ((1 << depth) - 1))) as u8;
+        // tRNS keys are 16-bit big-endian samples, compared before any scaling.
+        let keyed = |n: usize| {
+            self.transparency.as_deref().is_some_and(|key| {
+                key.as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&k| u16::from_be_bytes(k))
+                    .eq(samples[..n].iter().copied())
+            })
+        };
+        Ok(match self.header.colour_type {
+            0 => {
+                let gray = scale(samples[0]);
+                let alpha = if keyed(1) { 0 } else { 255 };
+                [gray, gray, gray, alpha]
+            }
+            2 => {
+                let alpha = if keyed(3) { 0 } else { 255 };
+                [
+                    scale(samples[0]),
+                    scale(samples[1]),
+                    scale(samples[2]),
+                    alpha,
+                ]
+            }
+            3 => {
+                let index = usize::from(samples[0]);
+                let palette = self
+                    .palette
+                    .as_deref()
+                    .ok_or(Error::Corrupt("png: missing palette"))?;
+                let entry = palette
+                    .get(index * 3..index * 3 + 3)
+                    .ok_or(Error::Corrupt("png: palette index out of range"))?;
+                let alpha = self
+                    .transparency
+                    .as_deref()
+                    .and_then(|t| t.get(index))
+                    .copied()
+                    .unwrap_or(255);
+                [entry[0], entry[1], entry[2], alpha]
+            }
+            4 => {
+                let gray = scale(samples[0]);
+                [gray, gray, gray, scale(samples[1])]
+            }
+            _ => [
+                scale(samples[0]),
+                scale(samples[1]),
+                scale(samples[2]),
+                scale(samples[3]),
+            ],
+        })
     }
 }
 
@@ -337,17 +389,31 @@ mod tests {
         trns: Option<&[u8]>,
         raw: &[u8],
     ) -> Vec<u8> {
+        build(
+            ihdr_bytes(width, height, 8, colour_type, 0),
+            palette,
+            trns,
+            raw,
+        )
+    }
+
+    /// Any IHDR, optional PLTE and tRNS, then `raw` deflated into one IDAT.
+    fn build(ihdr: [u8; 13], palette: Option<&[u8]>, trns: Option<&[u8]>, raw: &[u8]) -> Vec<u8> {
         let compressed = miniz_oxide::deflate::compress_to_vec_zlib(raw, 6);
-        let mut chunks: Vec<(&[u8; 4], &[u8])> = Vec::new();
-        if let Some(palette) = palette {
-            chunks.push((b"PLTE", palette));
+        let mut out = PNG_SIGNATURE.to_vec();
+        write_chunk(&mut out, *b"IHDR", &ihdr).unwrap();
+        let chunks = [
+            (b"PLTE", palette),
+            (b"tRNS", trns),
+            (b"IDAT", Some(&compressed[..])),
+            (b"IEND", Some(&[][..])),
+        ];
+        for (fourcc, data) in chunks {
+            if let Some(data) = data {
+                write_chunk(&mut out, *fourcc, data).unwrap();
+            }
         }
-        if let Some(trns) = trns {
-            chunks.push((b"tRNS", trns));
-        }
-        chunks.push((b"IDAT", &compressed));
-        chunks.push((b"IEND", &[]));
-        assemble(width, height, 8, colour_type, 0, &chunks)
+        out
     }
 
     fn decode(png: &[u8]) -> (u32, u32, Vec<u8>) {
@@ -684,19 +750,126 @@ mod tests {
     }
 
     #[test]
-    fn forbidden_bit_depths_are_unsupported() {
-        for (depth, message) in [
-            (16u8, "png: bit depth 16"),
-            (4, "png: bit depth 4"),
-            (2, "png: bit depth 2"),
-            (1, "png: bit depth 1"),
+    fn bit_depth_16_is_unsupported() {
+        let png = assemble(1, 1, 16, 0, 0, &[(b"IDAT", &[]), (b"IEND", &[])]);
+        assert!(matches!(
+            error(&png),
+            Error::UnsupportedFeature("png: bit depth 16")
+        ));
+    }
+
+    #[test]
+    fn low_depth_gray_scales_to_full_range() {
+        for (depth, width, row, expected) in [
+            (1u8, 3u32, vec![0b1010_0000], vec![255u8, 0, 255]),
+            (2, 4, vec![0b0001_1011], vec![0, 85, 170, 255]),
+            (4, 3, vec![0x0F, 0x80], vec![0, 255, 136]),
         ] {
-            let png = assemble(1, 1, depth, 0, 0, &[(b"IDAT", &[]), (b"IEND", &[])]);
-            match error(&png) {
-                Error::UnsupportedFeature(feature) => assert_eq!(feature, message),
-                other => panic!("expected UnsupportedFeature({message}), got {other:?}"),
-            }
+            let mut raw = vec![0];
+            raw.extend_from_slice(&row);
+            let (_, _, rgba) = decode(&build(ihdr_bytes(width, 1, depth, 0, 0), None, None, &raw));
+            let want: Vec<u8> = expected.iter().flat_map(|&g| [g, g, g, 255]).collect();
+            assert_eq!(rgba, want, "depth {depth}");
         }
+    }
+
+    #[test]
+    fn low_depth_gray_trns_compares_the_raw_sample() {
+        let raw = [0, 0b0110_0000];
+        let png = build(ihdr_bytes(2, 1, 2, 0, 0), None, Some(&[0, 2]), &raw);
+        assert_eq!(decode(&png).2, vec![85, 85, 85, 255, 170, 170, 170, 0]);
+    }
+
+    #[test]
+    fn low_depth_palette_reads_packed_indices() {
+        let palette = [10, 11, 12, 20, 21, 22, 30, 31, 32, 40, 41, 42];
+        let raw = [0, 0b1110_0100];
+        let png = build(ihdr_bytes(4, 1, 2, 3, 0), Some(&palette), Some(&[7]), &raw);
+        assert_eq!(
+            decode(&png).2,
+            vec![40, 41, 42, 255, 30, 31, 32, 255, 20, 21, 22, 255, 10, 11, 12, 7]
+        );
+    }
+
+    #[test]
+    fn low_depth_padding_bits_are_ignored() {
+        // One palette entry; the seven padding bits would all be index 1.
+        let png = build(
+            ihdr_bytes(1, 1, 1, 3, 0),
+            Some(&[1, 2, 3]),
+            None,
+            &[0, 0b0111_1111],
+        );
+        assert_eq!(decode(&png).2, vec![1, 2, 3, 255]);
+    }
+
+    #[test]
+    fn low_depth_palette_index_out_of_range_is_corrupt() {
+        let png = build(
+            ihdr_bytes(2, 1, 2, 3, 0),
+            Some(&[1, 2, 3, 4, 5, 6]),
+            None,
+            &[0, 0b0111_0000],
+        );
+        assert!(matches!(
+            error(&png),
+            Error::Corrupt("png: palette index out of range")
+        ));
+    }
+
+    #[test]
+    fn low_depth_filters_step_one_byte() {
+        // 1-bit, 16 px: Sub with bpp 1 turns [0x80, 0x01] into [0x80, 0x81].
+        let png = build(ihdr_bytes(16, 1, 1, 0, 0), None, None, &[1, 0x80, 0x81]);
+        let rgba = decode(&png).2;
+        let lit: Vec<usize> = (0..16).filter(|&x| rgba[x * 4] == 255).collect();
+        assert_eq!(lit, vec![0, 15]);
+    }
+
+    #[test]
+    fn invalid_colour_type_and_bit_depth_combinations_are_corrupt() {
+        for (colour_type, depth) in [
+            (2u8, 1u8),
+            (2, 2),
+            (2, 4),
+            (3, 16),
+            (4, 1),
+            (4, 2),
+            (4, 4),
+            (6, 1),
+            (6, 2),
+            (6, 4),
+        ] {
+            let png = assemble(
+                1,
+                1,
+                depth,
+                colour_type,
+                0,
+                &[(b"IDAT", &[]), (b"IEND", &[])],
+            );
+            assert!(
+                matches!(
+                    error(&png),
+                    Error::Corrupt("png: invalid colour type and bit depth")
+                ),
+                "colour type {colour_type}, depth {depth}"
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_bit_depth_and_colour_type_are_corrupt() {
+        let png = assemble(1, 1, 3, 0, 0, &[(b"IDAT", &[]), (b"IEND", &[])]);
+        assert!(matches!(
+            error(&png),
+            Error::Corrupt("png: invalid bit depth")
+        ));
+        let png = assemble(1, 1, 8, 5, 0, &[(b"IDAT", &[]), (b"IEND", &[])]);
+        assert!(matches!(
+            error(&png),
+            Error::Corrupt("png: invalid colour type")
+        ));
     }
 
     #[test]
