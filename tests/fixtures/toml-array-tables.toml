@@ -1,0 +1,47 @@
+# Arrays of tables, nested ones and sub-tables of their elements.
+
+[[products]]
+name = "Hammer"
+sku = 738594937
+
+[[products]]  # an empty table in the array
+
+[[products]]
+name = "Nail"
+sku = 284758393
+color = "gray"
+
+[[fruits]]
+name = "apple"
+
+[fruits.physical]  # a sub-table of the last fruit
+color = "red"
+shape = "round"
+
+[[fruits.varieties]]  # a nested array of tables
+name = "red delicious"
+
+[[fruits.varieties]]
+name = "granny smith"
+
+[[fruits]]
+name = "banana"
+
+[[fruits.varieties]]
+name = "plantain"
+
+[shop]
+open = true
+
+[[shop.items]]
+id = 1
+
+[[shop.items]]
+id = 2
+tags = ["a", "b"]
+
+[shop.items.extra]
+note = "belongs to item 2"
+
+[[shop.items.parts]]
+part = "x"

@@ -1,0 +1,80 @@
+{
+  "name": {
+    "first": "Tom",
+    "last": "Preston-Werner"
+  },
+  "point": {
+    "x": 1,
+    "y": 2
+  },
+  "animal": {
+    "type": {
+      "name": "pug"
+    }
+  },
+  "empty": {},
+  "nested": {
+    "a": {
+      "b": {
+        "c": 1
+      }
+    },
+    "list": [
+      1,
+      2
+    ],
+    "e": {}
+  },
+  "dotted": {
+    "a": {
+      "b": 1,
+      "c": 2
+    },
+    "d": "x"
+  },
+  "points": [
+    {
+      "x": 1,
+      "y": 2,
+      "z": 3
+    },
+    {
+      "x": 7,
+      "y": 8,
+      "z": 9
+    },
+    {
+      "x": 2,
+      "y": 4,
+      "z": 8
+    }
+  ],
+  "mixed": [
+    {},
+    {
+      "k": "v"
+    }
+  ],
+  "arrays": {
+    "empty": [],
+    "nested": [
+      [
+        1,
+        2
+      ],
+      [
+        "a"
+      ]
+    ]
+  },
+  "after": "a scalar after inline tables",
+  "table": {
+    "inline": {
+      "key": "value"
+    },
+    "quoted": {
+      "a b": true,
+      "c d": false
+    }
+  }
+}

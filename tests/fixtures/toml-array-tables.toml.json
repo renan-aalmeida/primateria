@@ -1,0 +1,62 @@
+{
+  "products": [
+    {
+      "name": "Hammer",
+      "sku": 738594937
+    },
+    {},
+    {
+      "name": "Nail",
+      "sku": 284758393,
+      "color": "gray"
+    }
+  ],
+  "fruits": [
+    {
+      "name": "apple",
+      "physical": {
+        "color": "red",
+        "shape": "round"
+      },
+      "varieties": [
+        {
+          "name": "red delicious"
+        },
+        {
+          "name": "granny smith"
+        }
+      ]
+    },
+    {
+      "name": "banana",
+      "varieties": [
+        {
+          "name": "plantain"
+        }
+      ]
+    }
+  ],
+  "shop": {
+    "open": true,
+    "items": [
+      {
+        "id": 1
+      },
+      {
+        "id": 2,
+        "tags": [
+          "a",
+          "b"
+        ],
+        "extra": {
+          "note": "belongs to item 2"
+        },
+        "parts": [
+          {
+            "part": "x"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+# Every TOML 1.0 integer, float and boolean form.
+
+int_plus = +99
+int = 42
+zero = 0
+int_minus = -17
+plus_zero = +0
+minus_zero = -0
+underscores = 1_000
+underscores2 = 5_349_221
+underscores3 = 53_49_221
+underscores4 = 1_2_3_4_5
+max = 9_223_372_036_854_775_807
+min = -9223372036854775808
+
+hex_upper = 0xDEADBEEF
+hex_lower = 0xdeadbeef
+hex_underscore = 0xdead_beef
+hex_leading_zeros = 0x00ff
+hex_max = 0x7FFFFFFFFFFFFFFF
+oct = 0o01234567
+oct_mode = 0o755
+bin = 0b11010110
+bin_zero = 0b0
+
+flt_plus = +1.0
+flt_pi = 3.1415
+flt_minus = -0.01
+flt_exp = 5e+22
+flt_exp_leading_zero = 1e06
+flt_exp_upper = -2E-2
+flt_both = 6.626e-34
+flt_underscores = 224_617.445_991_228
+flt_exp_underscore = 1e1_0
+flt_neg_zero = -0.0
+flt_pos_zero = +0.0
+flt_max = 1.7976931348623157e308
+flt_min_subnormal = 5e-324
+flt_one_third = 0.3333333333333333
+flt_large = 12345678901234567890.0
+
+inf_bare = inf
+inf_plus = +inf
+inf_minus = -inf
+nan_bare = nan
+nan_plus = +nan
+nan_minus = -nan
+
+yes = true
+no = false
+bools = [true, false, true]
+mixed = [1, 2.5, "three", true, 1979-05-27, [4], { five = 5 }]
+nan = nan
+inf = -inf

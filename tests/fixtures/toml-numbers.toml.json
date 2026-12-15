@@ -1,0 +1,82 @@
+{
+  "int_plus": 99,
+  "int": 42,
+  "zero": 0,
+  "int_minus": -17,
+  "plus_zero": 0,
+  "minus_zero": 0,
+  "underscores": 1000,
+  "underscores2": 5349221,
+  "underscores3": 5349221,
+  "underscores4": 12345,
+  "max": 9223372036854775807,
+  "min": -9223372036854775808,
+  "hex_upper": 3735928559,
+  "hex_lower": 3735928559,
+  "hex_underscore": 3735928559,
+  "hex_leading_zeros": 255,
+  "hex_max": 9223372036854775807,
+  "oct": 342391,
+  "oct_mode": 493,
+  "bin": 214,
+  "bin_zero": 0,
+  "flt_plus": 1.0,
+  "flt_pi": 3.1415,
+  "flt_minus": -0.01,
+  "flt_exp": 5e+22,
+  "flt_exp_leading_zero": 1000000.0,
+  "flt_exp_upper": -0.02,
+  "flt_both": 6.626e-34,
+  "flt_underscores": 224617.445991228,
+  "flt_exp_underscore": 10000000000.0,
+  "flt_neg_zero": -0.0,
+  "flt_pos_zero": 0.0,
+  "flt_max": 1.7976931348623157e+308,
+  "flt_min_subnormal": 5e-324,
+  "flt_one_third": 0.3333333333333333,
+  "flt_large": 1.2345678901234567e+19,
+  "inf_bare": {
+    "$float": "inf"
+  },
+  "inf_plus": {
+    "$float": "inf"
+  },
+  "inf_minus": {
+    "$float": "-inf"
+  },
+  "nan_bare": {
+    "$float": "nan"
+  },
+  "nan_plus": {
+    "$float": "nan"
+  },
+  "nan_minus": {
+    "$float": "nan"
+  },
+  "yes": true,
+  "no": false,
+  "bools": [
+    true,
+    false,
+    true
+  ],
+  "mixed": [
+    1,
+    2.5,
+    "three",
+    true,
+    "1979-05-27",
+    [
+      4
+    ],
+    {
+      "five": 5
+    }
+  ],
+  "nan": {
+    "$float": "nan"
+  },
+  "inf": {
+    "$float": "-inf"
+  }
+}
