@@ -1,6 +1,6 @@
 [package]
 name = "midas-format-tiff"
-description = "Midas TIFF format crate (baseline strip decode; baseline LE encode)"
+description = "Midas TIFF format crate (strip, tiled, planar, 16-bit and YCbCr decode; baseline LE encode)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
