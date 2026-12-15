@@ -1,2 +1,6 @@
 # Shell scripts must keep LF so bash runs them on Windows checkouts (core.autocrlf).
 *.sh text eol=lf
+# Image fixtures are bytes: never convert line endings, even in files without NUL.
+tests/fixtures/** binary
+tests/corpus/ok/** binary
+tests/corpus/unsupported/** binary
