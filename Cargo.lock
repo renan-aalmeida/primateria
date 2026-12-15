@@ -324,6 +324,7 @@ dependencies = [
  "midas-format-tga",
  "midas-format-tiff",
  "midas-format-toml",
+ "midas-format-vorbis",
  "midas-format-wav",
  "midas-format-webp",
  "midas-format-xml",

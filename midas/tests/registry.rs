@@ -43,6 +43,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Aiff);
     #[cfg(feature = "flac")]
     ids.push(FormatId::Flac);
+    #[cfg(feature = "vorbis")]
+    ids.push(FormatId::Vorbis);
     #[cfg(feature = "json")]
     ids.push(FormatId::Json);
     #[cfg(feature = "yaml")]
@@ -75,6 +77,7 @@ fn registry_lists_every_enabled_format() {
     feature = "wav",
     feature = "aiff",
     feature = "flac",
+    feature = "vorbis",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -113,6 +116,7 @@ fn default_features_register_every_format() {
     feature = "wav",
     feature = "aiff",
     feature = "flac",
+    feature = "vorbis",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -186,6 +190,8 @@ fn known_fixtures() -> Vec<(&'static str, FormatId)> {
     cases.push(("aiff-sowt.aifc", FormatId::Aiff));
     #[cfg(feature = "flac")]
     cases.push(("flac-s16-stereo-44k-l5.flac", FormatId::Flac));
+    #[cfg(feature = "vorbis")]
+    cases.push(("vorbis-stereo44-q3.ogg", FormatId::Vorbis));
     #[cfg(feature = "json")]
     cases.push(("json-api.json", FormatId::Json));
     #[cfg(feature = "toml")]

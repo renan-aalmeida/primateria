@@ -31,6 +31,7 @@ copy_fixtures xml  'xml-*.xml'
 copy_fixtures yaml 'yaml-*.yaml'
 copy_fixtures flac 'flac-*.flac'
 copy_fixtures json 'json-*.json'
+copy_fixtures vorbis 'vorbis-*.ogg'
 
 # No PNG fixture is committed (tests/fixtures has none), so derive three seeds
 # through the existing CLI: RGB, palette and alpha-bearing sources.

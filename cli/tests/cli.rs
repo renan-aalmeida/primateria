@@ -331,8 +331,8 @@ fn formats_lists_compiled_formats() {
         stdout(&output),
         "png\timage\nwebp\timage\njpeg\timage\nbmp\timage\ngif\timage\n\
          tiff\timage\nico\timage\npnm\timage\nqoi\timage\ntga\timage\n\
-         wav\taudio\naiff\taudio\nflac\taudio\njson\tdata\nyaml\tdata\n\
-         toml\tdata\ncsv\tdata\nxml\tdata\n"
+         wav\taudio\naiff\taudio\nflac\taudio\nvorbis\taudio\njson\tdata\n\
+         yaml\tdata\ntoml\tdata\ncsv\tdata\nxml\tdata\n"
     );
 }
 

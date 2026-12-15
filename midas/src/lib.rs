@@ -124,6 +124,16 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Flac, Box::new(midas_format_flac::FlacEncoder));
     }
 
+    #[cfg(feature = "vorbis")]
+    {
+        registry
+            .register_probe(FormatId::Vorbis, Box::new(midas_format_vorbis::VorbisProbe))
+            .register_decoder(
+                FormatId::Vorbis,
+                Box::new(midas_format_vorbis::VorbisDecoder),
+            );
+    }
+
     #[cfg(feature = "json")]
     {
         registry
