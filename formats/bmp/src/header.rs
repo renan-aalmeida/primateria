@@ -137,7 +137,9 @@ pub(crate) fn parse_info_header(input: &[u8]) -> Result<InfoHeader> {
     if planes != 1 {
         return Err(Error::Corrupt("bmp: invalid planes"));
     }
-    if !matches!(bit_count, 1 | 4 | 8 | 16 | 24 | 32) {
+    // BI_JPEG and BI_PNG may leave the depth (0) to the embedded image.
+    let embedded = matches!(compression, 4 | 5);
+    if !matches!(bit_count, 1 | 4 | 8 | 16 | 24 | 32) && !(embedded && bit_count == 0) {
         return Err(Error::Corrupt("bmp: invalid bit depth"));
     }
     if width_raw < 0 {
@@ -157,8 +159,7 @@ pub(crate) fn parse_info_header(input: &[u8]) -> Result<InfoHeader> {
         2 if bit_count == 4 && !top_down => {}
         3 if matches!(bit_count, 16 | 32) => {}
         1..=3 => return Err(Error::Corrupt("bmp: invalid compression")),
-        4 => return Err(Error::UnsupportedFeature("bmp: embedded JPEG")),
-        5 => return Err(Error::UnsupportedFeature("bmp: embedded PNG")),
+        4 | 5 => {}
         6 => return Err(Error::UnsupportedFeature("bmp: BI_ALPHABITFIELDS")),
         11..=13 => return Err(Error::UnsupportedFeature("bmp: CMYK")),
         _ => return Err(Error::Corrupt("bmp: invalid compression")),
@@ -406,7 +407,7 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_bit_depths() {
-        for bpp in [2u16, 3, 5, 7] {
+        for bpp in [0u16, 2, 3, 5, 7] {
             assert!(
                 matches!(
                     header_error(&dib(40, 3, 2, 1, bpp, 0, 0)),
@@ -433,9 +434,7 @@ mod tests {
     #[test]
     fn maps_unsupported_compressions() {
         for (compression, message) in [
-            (4u32, "bmp: embedded JPEG"),
-            (5, "bmp: embedded PNG"),
-            (6, "bmp: BI_ALPHABITFIELDS"),
+            (6u32, "bmp: BI_ALPHABITFIELDS"),
             (11, "bmp: CMYK"),
             (12, "bmp: CMYK"),
             (13, "bmp: CMYK"),
@@ -443,6 +442,18 @@ mod tests {
             match header_error(&dib(40, 3, 2, 1, 24, compression, 0)) {
                 Error::UnsupportedFeature(feature) => assert_eq!(feature, message),
                 other => panic!("expected UnsupportedFeature({message}), got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn accepts_embedded_jpeg_and_png_with_any_valid_or_zero_depth() {
+        for compression in [4u32, 5] {
+            for bpp in [0u16, 24] {
+                let info = parse(&dib(40, 3, 2, 1, bpp, compression, 0));
+                assert_eq!(info.compression, compression);
+                assert_eq!(info.bit_count, bpp);
+                assert_eq!((info.width, info.height), (3, 2));
             }
         }
     }

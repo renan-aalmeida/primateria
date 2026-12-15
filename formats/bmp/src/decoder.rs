@@ -1,6 +1,8 @@
 //! BMP decoder: orchestration, uncompressed unpacking and row order.
 
-use midas_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
+use midas_core::{
+    DecodeContext, Decoder, Error, FormatId, Image, ImageBuffer, Object, PixelFormat, Result,
+};
 
 use crate::header::{parse_file_header, parse_info_header, InfoHeader, RawMasks};
 use crate::masks::{self, Masks};
@@ -17,55 +19,80 @@ pub struct BmpDecoder;
 
 impl Decoder for BmpDecoder {
     fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
-        let (width, height, rgba) = decode_rgba(input, ctx.limits())?;
-        let buffer = ImageBuffer::rgba8(width, height, rgba)?;
-        Ok(Object::Image(Image::new(buffer)))
+        let limits = ctx.limits();
+        limits.check_input_len(input.len())?;
+        let file = parse_file_header(input)?;
+        let info = parse_info_header(input)?;
+        debug_assert!(info.header_end <= info.palette_offset);
+        let pixels_offset = file.pixels_offset as usize;
+        if pixels_offset < info.palette_offset || pixels_offset > input.len() {
+            return Err(Error::Corrupt("bmp: invalid pixel offset"));
+        }
+
+        if matches!(info.compression, 4 | 5) {
+            limits.check_dimensions(info.width, info.height)?;
+            return decode_embedded(&input[pixels_offset..], &info, ctx);
+        }
+
+        let palette = if matches!(info.bit_count, 1 | 4 | 8) {
+            Some(read_palette(
+                input,
+                info.palette_offset,
+                info.kind.palette_entry_size(),
+                info.bit_count,
+                info.colors_used,
+                pixels_offset,
+            )?)
+        } else {
+            None
+        };
+
+        limits.check_dimensions(info.width, info.height)?;
+
+        if matches!(info.compression, 1 | 2) {
+            let palette = palette
+                .as_ref()
+                .ok_or(Error::Corrupt("bmp: invalid palette size"))?;
+            let rgba = decode_rle(
+                input,
+                pixels_offset,
+                info.width,
+                info.height,
+                info.bit_count,
+                palette,
+            )?;
+            return rgba_object(info.width, info.height, rgba);
+        }
+
+        let masks = resolve_masks(&info)?;
+        let rgba = decode_uncompressed(input, pixels_offset, &info, palette.as_ref(), masks)?;
+        rgba_object(info.width, info.height, rgba)
     }
 }
 
-fn decode_rgba(input: &[u8], limits: &Limits) -> Result<(u32, u32, Vec<u8>)> {
-    limits.check_input_len(input.len())?;
-    let file = parse_file_header(input)?;
-    let info = parse_info_header(input)?;
-    debug_assert!(info.header_end <= info.palette_offset);
-    let pixels_offset = file.pixels_offset as usize;
-    if pixels_offset < info.palette_offset || pixels_offset > input.len() {
-        return Err(Error::Corrupt("bmp: invalid pixel offset"));
-    }
+fn rgba_object(width: u32, height: u32, rgba: Vec<u8>) -> Result<Object> {
+    let buffer = ImageBuffer::rgba8(width, height, rgba)?;
+    Ok(Object::Image(Image::new(buffer)))
+}
 
-    let palette = if matches!(info.bit_count, 1 | 4 | 8) {
-        Some(read_palette(
-            input,
-            info.palette_offset,
-            info.kind.palette_entry_size(),
-            info.bit_count,
-            info.colors_used,
-            pixels_offset,
-        )?)
+/// `BI_JPEG` (4) and `BI_PNG` (5) pixel data is a whole JPEG or PNG file,
+/// decoded by the registered decoder for that format. Without one it is
+/// `UnsupportedFeature("nested image")`; an image whose size differs from the
+/// header's is `Corrupt("bmp: embedded image size mismatch")`.
+fn decode_embedded(payload: &[u8], info: &InfoHeader, ctx: &DecodeContext<'_>) -> Result<Object> {
+    let id = if info.compression == 4 {
+        FormatId::Jpeg
     } else {
-        None
+        FormatId::Png
     };
-
-    limits.check_dimensions(info.width, info.height)?;
-
-    if matches!(info.compression, 1 | 2) {
-        let palette = palette
-            .as_ref()
-            .ok_or(Error::Corrupt("bmp: invalid palette size"))?;
-        let rgba = decode_rle(
-            input,
-            pixels_offset,
-            info.width,
-            info.height,
-            info.bit_count,
-            palette,
-        )?;
-        return Ok((info.width, info.height, rgba));
+    let object = ctx.decode_nested(id, payload)?;
+    let size = object
+        .as_image()
+        .map(|image| (image.buffer.width, image.buffer.height));
+    if size != Some((info.width, info.height)) {
+        return Err(Error::Corrupt("bmp: embedded image size mismatch"));
     }
-
-    let masks = resolve_masks(&info)?;
-    let rgba = decode_uncompressed(input, pixels_offset, &info, palette.as_ref(), masks)?;
-    Ok((info.width, info.height, rgba))
+    Ok(object)
 }
 
 /// `BI_BITFIELDS` uses the file's masks; `BI_RGB` 16/32 bpp use the built-in
@@ -117,7 +144,7 @@ fn decode_uncompressed(
     let width = info.width as usize;
     let height = info.height as usize;
     let stride = stride as usize;
-    let total = ImageBuffer::expected_len(info.width, info.height, midas_core::PixelFormat::Rgba8)
+    let total = ImageBuffer::expected_len(info.width, info.height, PixelFormat::Rgba8)
         .ok_or(Error::Corrupt("bmp: truncated pixel data"))?;
     let mut out = vec![0u8; total];
 
@@ -685,21 +712,31 @@ mod tests {
     }
 
     #[test]
-    fn rejects_embedded_jpeg() {
-        let bytes = BmpBuilder::new(1, 1, 24).compression(4).build();
-        assert!(matches!(
-            decode_error(&bytes),
-            Error::UnsupportedFeature("bmp: embedded JPEG")
-        ));
+    fn embedded_jpeg_and_png_need_a_registry() {
+        // `decode_error` uses `DecodeContext::new`, which has no registry.
+        for compression in [4, 5] {
+            let bytes = BmpBuilder::new(1, 1, 0)
+                .compression(compression)
+                .pixels(b"payload")
+                .build();
+            assert!(matches!(
+                decode_error(&bytes),
+                Error::UnsupportedFeature("nested image")
+            ));
+        }
     }
 
     #[test]
-    fn rejects_embedded_png() {
-        let bytes = BmpBuilder::new(1, 1, 24).compression(5).build();
-        assert!(matches!(
-            decode_error(&bytes),
-            Error::UnsupportedFeature("bmp: embedded PNG")
-        ));
+    fn embedded_payload_dimensions_are_checked_against_limits_first() {
+        let bytes = BmpBuilder::new(3, 1, 0).compression(5).build();
+        let limits = Limits {
+            max_dimension: 2,
+            ..Limits::default()
+        };
+        let err = BmpDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
+        assert!(matches!(err, Error::LimitExceeded("dimension")));
     }
 
     #[test]
