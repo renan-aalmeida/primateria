@@ -1,0 +1,11 @@
+[package]
+name = "midas-format-flac"
+description = "Midas FLAC format crate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+
+[dependencies]
+midas-core.workspace = true
