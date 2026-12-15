@@ -10,6 +10,7 @@ mod limits;
 mod options;
 mod registry;
 mod traits;
+mod transform;
 
 pub use context::DecodeContext;
 pub use error::{Error, Result};
@@ -19,3 +20,4 @@ pub use limits::Limits;
 pub use options::EncodeOptions;
 pub use registry::Registry;
 pub use traits::{Confidence, Decoder, Encoder, Probe};
+pub use transform::apply_orientation;

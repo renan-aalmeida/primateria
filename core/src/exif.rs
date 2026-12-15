@@ -1,5 +1,5 @@
 //! Just enough of a TIFF-structured EXIF blob (`II`/`MM`, 42, IFD0) to read
-//! the Orientation tag. EXIF is ancillary: anything malformed reads
+//! and reset the Orientation tag. EXIF is ancillary: anything malformed reads
 //! as "no orientation" and never fails a decode.
 
 const ORIENTATION: u16 = 0x0112;
@@ -12,6 +12,21 @@ pub fn orientation(exif: &[u8]) -> Option<u8> {
     let (at, big_endian) = find(exif)?;
     let value = read_u16(exif, at, big_endian)?;
     u8::try_from(value).ok().filter(|v| (1..=8).contains(v))
+}
+
+/// Sets the Orientation value to 1 when `find` locates it; otherwise leaves
+/// `exif` alone.
+pub(crate) fn reset_orientation(exif: &mut [u8]) {
+    if let Some((at, big_endian)) = find(exif) {
+        let one = if big_endian {
+            1u16.to_be_bytes()
+        } else {
+            1u16.to_le_bytes()
+        };
+        if let Some(value) = exif.get_mut(at..at.saturating_add(2)) {
+            value.copy_from_slice(&one);
+        }
+    }
 }
 
 /// Offset of the Orientation value and whether the blob is big-endian.
@@ -145,14 +160,34 @@ mod tests {
             for len in 0..valid.len() {
                 let found = orientation(&valid[..len]);
                 assert_eq!(found, (len >= 34).then_some(3), "prefix {len}");
+                reset_orientation(&mut valid[..len].to_vec());
             }
             for at in 0..valid.len() {
                 for byte in [0x00, 0x01, 0x7F, 0xFF] {
                     let mut flipped = valid.clone();
                     flipped[at] = byte;
                     let _ = orientation(&flipped);
+                    reset_orientation(&mut flipped);
                 }
             }
         }
+    }
+
+    #[test]
+    fn reset_writes_one_in_place() {
+        for big_endian in [false, true] {
+            let mut bytes = blob(big_endian, SHORT, 1, 6);
+            let before = bytes.clone();
+            reset_orientation(&mut bytes);
+            assert_eq!(orientation(&bytes), Some(1));
+            let changed: Vec<usize> = (0..bytes.len())
+                .filter(|&i| bytes[i] != before[i])
+                .collect();
+            assert_eq!(changed, vec![if big_endian { 31 } else { 30 }]);
+        }
+        let mut wrong_type = blob(false, 4, 1, 6);
+        let before = wrong_type.clone();
+        reset_orientation(&mut wrong_type);
+        assert_eq!(wrong_type, before, "an unusable entry is left alone");
     }
 }
