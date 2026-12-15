@@ -93,9 +93,6 @@ impl Header {
         {
             return Err(Error::Corrupt("png: invalid colour type and bit depth"));
         }
-        if bit_depth == 16 {
-            return Err(Error::UnsupportedFeature("png: bit depth 16"));
-        }
         Ok(Header {
             width,
             height,
@@ -193,13 +190,16 @@ impl State {
         }
         match self.header.colour_type {
             4 | 6 => return Err(Error::Corrupt("png: tRNS not allowed")),
+            // Below 16 bits the key's high bytes must be zero.
             0 => {
-                if data.len() != 2 || data[0] != 0 {
+                if data.len() != 2 || (self.header.bit_depth < 16 && data[0] != 0) {
                     return Err(Error::Corrupt("png: invalid trns"));
                 }
             }
             2 => {
-                if data.len() != 6 || data[0] != 0 || data[2] != 0 || data[4] != 0 {
+                if data.len() != 6
+                    || (self.header.bit_depth < 16 && (data[0] | data[2] | data[4]) != 0)
+                {
                     return Err(Error::Corrupt("png: invalid trns"));
                 }
             }
@@ -273,15 +273,27 @@ impl State {
         for (channel, sample) in samples.iter_mut().enumerate().take(channels) {
             // `row_len` was computed with checked arithmetic, so this cannot overflow.
             let bit = (x * channels + channel) * depth;
-            let byte = row
-                .get(bit / 8)
-                .copied()
-                .ok_or(Error::Corrupt("png: unexpected decompressed size"))?;
-            // Samples are packed MSB first; at depth 8 this is the whole byte.
-            *sample = u16::from(byte >> (8 - depth - bit % 8)) & ((1 << depth) - 1);
+            let byte = |i: usize| {
+                row.get(i)
+                    .copied()
+                    .ok_or(Error::Corrupt("png: unexpected decompressed size"))
+            };
+            *sample = if depth == 16 {
+                u16::from_be_bytes([byte(bit / 8)?, byte(bit / 8 + 1)?])
+            } else {
+                // Packed MSB first; at depth 8 this is the whole byte.
+                u16::from(byte(bit / 8)? >> (8 - depth - bit % 8)) & ((1 << depth) - 1)
+            };
         }
-        // 1-bit ×255, 2-bit ×85, 4-bit ×17, 8-bit ×1.
-        let scale = |value: u16| (value * (255 / ((1 << depth) - 1))) as u8;
+        let scale = |value: u16| {
+            if depth == 16 {
+                // The `image` oracle's u16 -> u8 rounding.
+                ((u32::from(value) + 128) / 257) as u8
+            } else {
+                // 1-bit ×255, 2-bit ×85, 4-bit ×17, 8-bit ×1.
+                (value * (255 / ((1 << depth) - 1))) as u8
+            }
+        };
         // tRNS keys are 16-bit big-endian samples, compared before any scaling.
         let keyed = |n: usize| {
             self.transparency.as_deref().is_some_and(|key| {
@@ -566,6 +578,16 @@ mod tests {
     }
 
     #[test]
+    fn short_trns_is_corrupt() {
+        for depth in [8u8, 16] {
+            let png = build(ihdr_bytes(1, 1, depth, 2, 0), None, Some(&[0]), &[0; 7]);
+            assert!(matches!(error(&png), Error::Corrupt("png: invalid trns")));
+            let png = build(ihdr_bytes(1, 1, depth, 0, 0), None, Some(&[0]), &[0; 3]);
+            assert!(matches!(error(&png), Error::Corrupt("png: invalid trns")));
+        }
+    }
+
+    #[test]
     fn palette_trns_before_plte_is_corrupt() {
         let palette = [255, 0, 0];
         let raw = scanlines(1, 1, 1, 0, &[0]);
@@ -749,13 +771,67 @@ mod tests {
         ));
     }
 
+    fn be16(samples: &[u16]) -> Vec<u8> {
+        samples.iter().flat_map(|s| s.to_be_bytes()).collect()
+    }
+
     #[test]
-    fn bit_depth_16_is_unsupported() {
-        let png = assemble(1, 1, 16, 0, 0, &[(b"IDAT", &[]), (b"IEND", &[])]);
-        assert!(matches!(
-            error(&png),
-            Error::UnsupportedFeature("png: bit depth 16")
+    fn sixteen_bit_gray_rounds_like_image() {
+        // image's u16 -> u8 is (v + 128) / 257; a plain `>> 8` fails on 129 and 255.
+        let samples = [0, 128, 129, 255, 32767, 32768, 65535];
+        let raw = scanlines(7, 1, 2, 0, &be16(&samples));
+        let png = build(ihdr_bytes(7, 1, 16, 0, 0), None, None, &raw);
+        let gray: Vec<u8> = decode(&png).2.chunks(4).map(|p| p[0]).collect();
+        assert_eq!(gray, vec![0, 0, 1, 1, 127, 128, 255]);
+    }
+
+    #[test]
+    fn sixteen_bit_colour_types_reduce_every_channel() {
+        for (colour_type, samples, expected) in [
+            (2u8, vec![0x0100u16, 0x8000, 0xFFFF], [1u8, 128, 255, 255]),
+            (4, vec![0x8000, 0x0081], [128, 128, 128, 1]),
+            (6, vec![0x0100, 0x8000, 0xFFFF, 0x7FFF], [1, 128, 255, 127]),
+        ] {
+            let bytes = be16(&samples);
+            let raw = scanlines(1, 1, bytes.len(), 0, &bytes);
+            let png = build(ihdr_bytes(1, 1, 16, colour_type, 0), None, None, &raw);
+            assert_eq!(decode(&png).2, expected, "colour type {colour_type}");
+        }
+    }
+
+    #[test]
+    fn sixteen_bit_filters_step_whole_pixels() {
+        let bytes: Vec<u8> = (0..4 * 3 * 8).map(|i| (i * 37 % 251) as u8).collect();
+        let expected = decode(&build(
+            ihdr_bytes(4, 3, 16, 6, 0),
+            None,
+            None,
+            &scanlines(4, 3, 8, 0, &bytes),
         ));
+        for filter in 1..=4u8 {
+            let raw = scanlines(4, 3, 8, filter, &bytes);
+            let png = build(ihdr_bytes(4, 3, 16, 6, 0), None, None, &raw);
+            assert_eq!(decode(&png), expected, "filter {filter}");
+        }
+    }
+
+    #[test]
+    fn sixteen_bit_trns_compares_the_full_sample() {
+        // 0x1234 and 0x1235 both reduce to 18: only the exact key is transparent.
+        let raw = scanlines(2, 1, 2, 0, &be16(&[0x1234, 0x1235]));
+        let png = build(ihdr_bytes(2, 1, 16, 0, 0), None, Some(&[0x12, 0x34]), &raw);
+        assert_eq!(decode(&png).2, vec![18, 18, 18, 0, 18, 18, 18, 255]);
+
+        let key = be16(&[0x1234, 0x5678, 0x9ABC]);
+        let raw = scanlines(
+            2,
+            1,
+            6,
+            0,
+            &be16(&[0x1234, 0x5678, 0x9ABC, 0x1234, 0x5678, 0x9ABD]),
+        );
+        let png = build(ihdr_bytes(2, 1, 16, 2, 0), None, Some(&key), &raw);
+        assert_eq!(decode(&png).2, vec![18, 86, 154, 0, 18, 86, 154, 255]);
     }
 
     #[test]
