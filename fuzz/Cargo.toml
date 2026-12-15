@@ -22,6 +22,7 @@ midas-format-jpeg = { path = "../formats/jpeg" }
 midas-format-bmp = { path = "../formats/bmp" }
 midas-format-gif = { path = "../formats/gif" }
 midas-format-tiff = { path = "../formats/tiff" }
+midas-format-pnm = { path = "../formats/pnm" }
 
 [profile.release]
 debug = 1
@@ -64,6 +65,13 @@ bench = false
 [[bin]]
 name = "tiff"
 path = "fuzz_targets/tiff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pnm"
+path = "fuzz_targets/pnm.rs"
 test = false
 doc = false
 bench = false

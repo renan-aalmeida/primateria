@@ -15,7 +15,8 @@ use midas_wasm::{convert_bytes, probe_bytes};
     feature = "jpeg",
     feature = "bmp",
     feature = "gif",
-    feature = "tiff"
+    feature = "tiff",
+    feature = "pnm"
 ))]
 use midas_wasm::formats;
 
@@ -62,13 +63,14 @@ fn convert_target_is_case_insensitive() {
     feature = "jpeg",
     feature = "bmp",
     feature = "gif",
-    feature = "tiff"
+    feature = "tiff",
+    feature = "pnm"
 ))]
 #[test]
 fn formats_contains_all_default_formats() {
     let mut names = formats();
     names.sort();
-    assert_eq!(names, ["bmp", "gif", "jpeg", "png", "tiff", "webp"]);
+    assert_eq!(names, ["bmp", "gif", "jpeg", "png", "pnm", "tiff", "webp"]);
 }
 
 #[cfg(feature = "jpeg")]

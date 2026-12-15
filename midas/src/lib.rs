@@ -9,7 +9,8 @@ pub use midas_core::{
 
 /// Builds a `Registry` containing every format compiled into this build.
 ///
-/// With default features that is all six: PNG, WebP, JPEG, BMP, GIF and TIFF.
+/// With default features that is every format: PNG, WebP, JPEG, BMP, GIF, TIFF
+/// and PNM.
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
 pub fn registry() -> Registry {
@@ -63,6 +64,14 @@ pub fn registry() -> Registry {
             .register_probe(FormatId::Tiff, Box::new(midas_format_tiff::TiffProbe))
             .register_decoder(FormatId::Tiff, Box::new(midas_format_tiff::TiffDecoder))
             .register_encoder(FormatId::Tiff, Box::new(midas_format_tiff::TiffEncoder));
+    }
+
+    #[cfg(feature = "pnm")]
+    {
+        registry
+            .register_probe(FormatId::Pnm, Box::new(midas_format_pnm::PnmProbe))
+            .register_decoder(FormatId::Pnm, Box::new(midas_format_pnm::PnmDecoder))
+            .register_encoder(FormatId::Pnm, Box::new(midas_format_pnm::PnmEncoder));
     }
 
     registry
