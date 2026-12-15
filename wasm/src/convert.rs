@@ -6,18 +6,19 @@ use midas::{EncodeOptions, Error, FormatId, Limits};
 ///
 /// The target name is parsed with [`FormatId::from_name`] (case-insensitive,
 /// accepts `jpg`/`tif`); an unknown name returns [`Error::UnsupportedFormat`].
-/// `quality` (`1..=100`) and `background` (hex `RRGGBB`) default to the
-/// encoder's own when `None`; invalid values return [`Error::InvalidOption`].
+/// `quality` (a JS number, whole and `1..=100`) and `background` (hex
+/// `RRGGBB`) default to the encoder's own when `None`; invalid values return
+/// [`Error::InvalidOption`].
 pub fn convert_bytes(
     input: &[u8],
     to: &str,
-    quality: Option<u8>,
+    quality: Option<f64>,
     background: Option<&str>,
 ) -> midas::Result<Vec<u8>> {
     let to = FormatId::from_name(to).ok_or(Error::UnsupportedFormat)?;
     let mut options = EncodeOptions::default();
     if let Some(quality) = quality {
-        options = options.with_quality(quality);
+        options = options.with_quality(quality_from_js(quality)?);
     }
     if let Some(hex) = background {
         let rgb =
@@ -25,6 +26,16 @@ pub fn convert_bytes(
         options = options.with_background(rgb);
     }
     midas::registry().convert_with(input, to, &Limits::default(), &options)
+}
+
+/// Checked as the raw JS number so nothing wraps on the way in (300 must not become 44).
+/// The range check also rejects NaN and the infinities.
+fn quality_from_js(quality: f64) -> midas::Result<u8> {
+    if (1.0..=100.0).contains(&quality) && quality.fract() == 0.0 {
+        Ok(quality as u8)
+    } else {
+        Err(Error::InvalidOption("quality must be 1..=100"))
+    }
 }
 
 /// `RRGGBB`, exactly six ASCII hex digits, either case.
@@ -101,10 +112,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn quality_from_js_takes_whole_numbers_1_to_100() {
+        for quality in [1.0, 90.0, 100.0] {
+            assert_eq!(quality_from_js(quality).unwrap(), quality as u8);
+        }
+        let rejected = [
+            300.0,
+            256.0,
+            0.0,
+            -1.0,
+            50.5,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for quality in rejected {
+            let err = quality_from_js(quality).unwrap_err();
+            assert!(
+                matches!(err, Error::InvalidOption("quality must be 1..=100")),
+                "{quality}: {err:?}"
+            );
+            assert_eq!(error_code(&err), "invalid_option");
+        }
+    }
+
     // Options are checked before decoding, so any input and feature set will do.
     #[test]
     fn quality_out_of_range_is_invalid_option() {
-        for quality in [0u8, 101] {
+        for quality in [0.0, 101.0, 300.0, 50.5, f64::NAN] {
             let err = convert_bytes(b"not an image", "jpeg", Some(quality), None).unwrap_err();
             assert!(
                 matches!(err, Error::InvalidOption("quality must be 1..=100")),
