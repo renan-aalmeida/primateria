@@ -77,6 +77,76 @@ pub(crate) enum Photometric {
     Palette,
 }
 
+/// YCbCr decoding parameters, TIFF 6.0 sections 20 and 21.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct YCbCr {
+    /// YCbCrSubSampling: 1, 2 or 4, with `vertical <= horizontal`.
+    pub horizontal: usize,
+    pub vertical: usize,
+    /// YCbCrCoefficients: LumaRed, LumaGreen, LumaBlue.
+    pub luma: [f64; 3],
+    /// ReferenceBlackWhite: the black and white codes of Y, Cb and Cr.
+    pub reference: [f64; 6],
+}
+
+impl YCbCr {
+    pub(crate) fn subsampled(&self) -> bool {
+        (self.horizontal, self.vertical) != (1, 1)
+    }
+
+    /// Codes are expanded with ReferenceBlackWhite (CodingRange 255 for Y and
+    /// 127 for Cb and Cr), then put through the inverse of the luma matrix;
+    /// each channel is rounded and clamped to 0..=255.
+    pub(crate) fn to_rgb(self, [y, cb, cr]: [u8; 3]) -> [u8; 3] {
+        let [luma_red, luma_green, luma_blue] = self.luma;
+        let [y_black, y_white, cb_black, cb_white, cr_black, cr_white] = self.reference;
+        let y = (f64::from(y) - y_black) * 255.0 / (y_white - y_black);
+        let cb = (f64::from(cb) - cb_black) * 127.0 / (cb_white - cb_black);
+        let cr = (f64::from(cr) - cr_black) * 127.0 / (cr_white - cr_black);
+        let red = cr * (2.0 - 2.0 * luma_red) + y;
+        let blue = cb * (2.0 - 2.0 * luma_blue) + y;
+        let green = (y - luma_blue * blue - luma_red * red) / luma_green;
+        [red, green, blue].map(|value| value.round().clamp(0.0, 255.0) as u8)
+    }
+}
+
+/// Spreads subsampled YCbCr data units (`horizontal * vertical` Y samples in
+/// raster order, then Cb and Cr) over `pixels`, interleaved Y, Cb, Cr and
+/// `columns` wide. Each chroma pair covers its whole block (nearest
+/// neighbour, so YCbCrPositioning does not matter); samples that fall outside
+/// `pixels`, the padding past the right or bottom edge, are dropped.
+pub(crate) fn upsample_ycbcr(
+    data: &[u8],
+    horizontal: usize,
+    vertical: usize,
+    blocks_across: usize,
+    columns: usize,
+    pixels: &mut [u8],
+) {
+    let luma = horizontal * vertical;
+    let blocks_across = blocks_across.max(1);
+    for (index, unit) in data.chunks_exact(luma + 2).enumerate() {
+        let (Some(&cb), Some(&cr)) = (unit.get(luma), unit.get(luma + 1)) else {
+            continue;
+        };
+        let block_x = index % blocks_across * horizontal;
+        let block_y = index / blocks_across * vertical;
+        for (offset, &y) in unit.iter().take(luma).enumerate() {
+            let x = block_x + offset % horizontal;
+            if x >= columns {
+                continue;
+            }
+            let start = (block_y + offset / horizontal)
+                .checked_mul(columns)
+                .and_then(|pixel| pixel.checked_add(x))
+                .and_then(|pixel| pixel.checked_mul(3));
+            if let Some(pixel) = start.and_then(|start| pixels.get_mut(start..start + 3)) {
+                pixel.copy_from_slice(&[y, cb, cr]);
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PaletteMap {
     pub red: Vec<u8>,
@@ -355,6 +425,63 @@ mod tests {
             row_samples(&[1, 2, 3], false, ByteOrder::Little, false, 1),
             [1, 2, 3]
         );
+    }
+
+    const BT601: [f64; 3] = [0.299, 0.587, 0.114];
+    const FULL_RANGE: [f64; 6] = [0.0, 255.0, 128.0, 255.0, 128.0, 255.0];
+
+    fn ycbcr(luma: [f64; 3], reference: [f64; 6]) -> YCbCr {
+        YCbCr {
+            horizontal: 1,
+            vertical: 1,
+            luma,
+            reference,
+        }
+    }
+
+    #[test]
+    fn ycbcr_full_range_bt601_matches_hand_computed_values() {
+        let convert = ycbcr(BT601, FULL_RANGE);
+        assert_eq!(convert.to_rgb([128, 128, 128]), [128, 128, 128]);
+        // R = 127 * 1.402 + 76 = 254.05, B = -43 * 1.772 + 76 = -0.2, G = 0.1.
+        assert_eq!(convert.to_rgb([76, 85, 255]), [254, 0, 0]);
+        assert_eq!(convert.to_rgb([128, 128, 160]), [173, 105, 128]);
+        assert_eq!(convert.to_rgb([0, 0, 0]), [0, 135, 0]);
+    }
+
+    #[test]
+    fn ycbcr_reference_black_white_rescales_codes() {
+        let convert = ycbcr(BT601, [16.0, 235.0, 128.0, 240.0, 128.0, 240.0]);
+        assert_eq!(convert.to_rgb([16, 128, 128]), [0, 0, 0]);
+        assert_eq!(convert.to_rgb([235, 128, 128]), [255, 255, 255]);
+        // Y = 110 * 255 / 219 = 128.08.
+        assert_eq!(convert.to_rgb([126, 128, 128]), [128, 128, 128]);
+    }
+
+    #[test]
+    fn ycbcr_coefficients_change_the_matrix() {
+        let convert = ycbcr([0.2126, 0.7152, 0.0722], FULL_RANGE);
+        // R = 32 * 1.5748 + 128 = 178.39, G = 80.83 / 0.7152 = 113.02.
+        assert_eq!(convert.to_rgb([128, 128, 160]), [178, 113, 128]);
+    }
+
+    #[test]
+    fn upsampling_spreads_each_unit_over_its_block() {
+        // 4x2 pixels, 2x2 blocks: two units, Y in raster order, then Cb, Cr.
+        let units = [1, 2, 5, 6, 10, 20, 3, 4, 7, 8, 30, 40];
+        let mut pixels = vec![0u8; 4 * 2 * 3];
+        upsample_ycbcr(&units, 2, 2, 2, 4, &mut pixels);
+        assert_eq!(
+            pixels,
+            vec![
+                1, 10, 20, 2, 10, 20, 3, 30, 40, 4, 30, 40, //
+                5, 10, 20, 6, 10, 20, 7, 30, 40, 8, 30, 40,
+            ]
+        );
+        // Units past the visible area are dropped, not wrapped.
+        let mut clipped = vec![0u8; 2 * 3];
+        upsample_ycbcr(&units, 2, 2, 2, 2, &mut clipped);
+        assert_eq!(clipped, vec![1, 10, 20, 2, 10, 20]);
     }
 
     #[test]

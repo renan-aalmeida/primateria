@@ -20,8 +20,9 @@ use std::path::PathBuf;
 use crate::header::ByteOrder;
 use crate::tags::{
     BITS_PER_SAMPLE, COLOR_MAP, COMPRESSION, EXTRA_SAMPLES, IMAGE_LENGTH, IMAGE_WIDTH, PHOTOMETRIC,
-    PLANAR_CONFIGURATION, PREDICTOR, ROWS_PER_STRIP, SAMPLES_PER_PIXEL, STRIP_BYTE_COUNTS,
-    STRIP_OFFSETS, TILE_BYTE_COUNTS, TILE_LENGTH, TILE_OFFSETS, TILE_WIDTH, TYPE_LONG, TYPE_SHORT,
+    PLANAR_CONFIGURATION, PREDICTOR, REFERENCE_BLACK_WHITE, ROWS_PER_STRIP, SAMPLES_PER_PIXEL,
+    STRIP_BYTE_COUNTS, STRIP_OFFSETS, TILE_BYTE_COUNTS, TILE_LENGTH, TILE_OFFSETS, TILE_WIDTH,
+    TYPE_LONG, TYPE_RATIONAL, TYPE_SHORT, YCBCR_COEFFICIENTS, YCBCR_SUBSAMPLING,
 };
 
 pub(crate) fn fixtures_dir() -> PathBuf {
@@ -168,12 +169,29 @@ impl Tag {
         }
     }
 
+    /// `values` holds numerator, denominator pairs.
+    pub(crate) fn rational(tag: u16, pairs: &[(u32, u32)]) -> Self {
+        Tag {
+            tag,
+            field_type: TYPE_RATIONAL,
+            values: pairs.iter().flat_map(|&(num, den)| [num, den]).collect(),
+        }
+    }
+
     fn type_size(&self) -> usize {
         crate::tags::type_size(self.field_type).unwrap_or(1) as usize
     }
 
     fn byte_len(&self) -> usize {
-        self.values.len() * self.type_size()
+        count(self.field_type, &self.values) * self.type_size()
+    }
+}
+
+fn count(field_type: u16, values: &[u32]) -> usize {
+    if field_type == TYPE_RATIONAL {
+        values.len() / 2
+    } else {
+        values.len()
     }
 }
 
@@ -195,7 +213,7 @@ fn encode_values(out: &mut Vec<u8>, order: ByteOrder, field_type: u16, values: &
     for &value in values {
         match field_type {
             TYPE_SHORT => push_u16(out, order, value as u16),
-            TYPE_LONG => push_u32(out, order, value),
+            TYPE_LONG | TYPE_RATIONAL => push_u32(out, order, value),
             _ => {}
         }
     }
@@ -248,7 +266,7 @@ pub(crate) fn build_ifd(
         encode_values(&mut data, order, tag.field_type, &values);
         push_u16(&mut out, order, tag.tag);
         push_u16(&mut out, order, tag.field_type);
-        push_u32(&mut out, order, values.len() as u32);
+        push_u32(&mut out, order, count(tag.field_type, &values) as u32);
         let mut value_field = [0u8; 4];
         if data.len() <= 4 {
             if let Some(target) = value_field.get_mut(..data.len()) {
@@ -397,6 +415,71 @@ pub(crate) fn raster_tiff(raster: &Raster) -> Vec<u8> {
     }
     tags.sort_by_key(|tag| tag.tag);
     build_tiff(raster.order, &tags, &chunks)
+}
+
+/// Subsampled YCbCr data units (Y in raster order, then Cb and Cr) over a
+/// smooth pattern: Y from 16 to 236, Cb and Cr sweeping across 64..=192.
+pub(crate) fn ycbcr_units(width: u32, height: u32, horizontal: u32, vertical: u32) -> Vec<u8> {
+    let mut data = Vec::new();
+    for block_y in 0..height / vertical {
+        for block_x in 0..width / horizontal {
+            for j in 0..vertical {
+                for i in 0..horizontal {
+                    let (x, y) = (block_x * horizontal + i, block_y * vertical + j);
+                    data.push((16 + x * 200 / width + y * 20 / height) as u8);
+                }
+            }
+            data.push((64 + block_x * horizontal * 128 / width) as u8);
+            data.push((192 - block_y * vertical * 128 / height) as u8);
+        }
+    }
+    data
+}
+
+/// One-strip YCbCr TIFF from `ycbcr_units`; `extra` adds the YCbCr tags.
+fn ycbcr_tiff(
+    width: u32,
+    height: u32,
+    units: Vec<u8>,
+    compression: u32,
+    extra: Vec<Tag>,
+) -> Vec<u8> {
+    let mut tags = vec![
+        Tag::short(IMAGE_WIDTH, &[width]),
+        Tag::short(IMAGE_LENGTH, &[height]),
+        Tag::short(BITS_PER_SAMPLE, &[8, 8, 8]),
+        Tag::short(COMPRESSION, &[compression]),
+        Tag::short(PHOTOMETRIC, &[6]),
+        Tag::long(STRIP_OFFSETS, &[0]),
+        Tag::short(SAMPLES_PER_PIXEL, &[3]),
+        Tag::short(ROWS_PER_STRIP, &[height]),
+        Tag::long(STRIP_BYTE_COUNTS, &[0]),
+        Tag::short(PLANAR_CONFIGURATION, &[1]),
+    ];
+    tags.extend(extra);
+    tags.sort_by_key(|tag| tag.tag);
+    build_tiff(ByteOrder::Little, &tags, &[compress(compression, &units)])
+}
+
+/// No YCbCr tags at all: 2x2, CCIR 601-1 coefficients, full-range codes.
+fn ycbcr_defaults_fixture(extra: Vec<Tag>) -> Vec<u8> {
+    ycbcr_tiff(16, 12, ycbcr_units(16, 12, 2, 2), 5, extra)
+}
+
+/// ITU-R BT.709 coefficients, 2x1, explicit full-range ReferenceBlackWhite.
+fn ycbcr_bt709_fixture() -> Vec<u8> {
+    let extra = vec![
+        Tag::rational(
+            YCBCR_COEFFICIENTS,
+            &[(2126, 10000), (7152, 10000), (722, 10000)],
+        ),
+        Tag::short(YCBCR_SUBSAMPLING, &[2, 1]),
+        Tag::rational(
+            REFERENCE_BLACK_WHITE,
+            &[(0, 1), (255, 1), (128, 1), (255, 1), (128, 1), (255, 1)],
+        ),
+    ];
+    ycbcr_tiff(16, 12, ycbcr_units(16, 12, 2, 1), 8, extra)
 }
 
 fn rgb_tags(width: u32, height: u32, rows_per_strip: u32, strip_count: usize) -> Vec<Tag> {
@@ -814,6 +897,15 @@ fn regenerate_fixtures() {
         &raster_tiff(&planar),
         4339,
     );
+
+    // 27-28: YCbCr from the generator; their references come from ffmpeg in
+    // `regenerate_ffmpeg_fixtures`.
+    write(
+        "tiff-ycbcr-defaults-lzw.tif",
+        &ycbcr_defaults_fixture(Vec::new()),
+        471,
+    );
+    write("tiff-ycbcr-bt709-deflate.tif", &ycbcr_bt709_fixture(), 629);
 }
 
 fn set_values(tags: &mut [Tag], tag: u16, values: &[u32]) {
@@ -835,6 +927,7 @@ fn ffmpeg(args: &[&str]) {
 #[ignore]
 fn regenerate_ffmpeg_fixtures() {
     let dir = fixtures_dir();
+    let fixture = |name: &str| dir.join(name).to_str().expect("utf-8 path").to_string();
     let source = [
         "-f",
         "lavfi",
@@ -843,23 +936,90 @@ fn regenerate_ffmpeg_fixtures() {
         "-frames:v",
         "1",
     ];
+    // 16-bit, and YCbCr: ffmpeg writes yuv444p/422p/420p as Photometric 6
+    // with 1x1, 2x1 and 2x2 subsampling and ReferenceBlackWhite
+    // [15, 235, 128, 240, 128, 240].
     for (name, pixel_format, compression) in [
         ("tiff-rgb16-lzw.tif", "rgb48le", "lzw"),
         ("tiff-rgb16-deflate.tif", "rgb48le", "deflate"),
         ("tiff-rgb16-packbits.tif", "rgb48le", "packbits"),
         ("tiff-rgba16-none.tif", "rgba64le", "raw"),
         ("tiff-gray16-none.tif", "gray16le", "raw"),
+        ("tiff-ycbcr444-none.tif", "yuv444p", "raw"),
+        ("tiff-ycbcr422-lzw.tif", "yuv422p", "lzw"),
+        ("tiff-ycbcr420-packbits.tif", "yuv420p", "packbits"),
+        ("tiff-ycbcr420-deflate.tif", "yuv420p", "deflate"),
     ] {
-        let path = dir.join(name);
-        let path = path.to_str().expect("utf-8 path");
+        let path = fixture(name);
         let encode = [
             "-pix_fmt",
             pixel_format,
             "-compression_algo",
             compression,
-            path,
+            &path,
         ];
         ffmpeg(&[&source[..], &encode[..]].concat());
+    }
+
+    // References: ffmpeg decodes each YCbCr file to RGBA and stores it as a
+    // plain uncompressed RGBA TIFF that the `image` oracle reads. ffmpeg's
+    // TIFF decoder ignores ReferenceBlackWhite and YCbCrCoefficients and
+    // needs YCbCrSubSampling, so range and matrix go to its scaler, and the
+    // defaults fixture is decoded from a twin that names 2x2.
+    let twin = std::env::temp_dir().join("midas-tiff-ycbcr-defaults-twin.tif");
+    let twin_tags = vec![Tag::short(YCBCR_SUBSAMPLING, &[2, 2])];
+    std::fs::write(&twin, ycbcr_defaults_fixture(twin_tags)).expect("write twin");
+    let twin = twin.to_str().expect("utf-8 path").to_string();
+    for (source, range, matrix, reference) in [
+        (
+            "tiff-ycbcr444-none.tif",
+            "limited",
+            "bt601",
+            "tiff-ycbcr444-none-ffmpeg-rgba.tif",
+        ),
+        (
+            "tiff-ycbcr422-lzw.tif",
+            "limited",
+            "bt601",
+            "tiff-ycbcr422-lzw-ffmpeg-rgba.tif",
+        ),
+        (
+            "tiff-ycbcr420-packbits.tif",
+            "limited",
+            "bt601",
+            "tiff-ycbcr420-packbits-ffmpeg-rgba.tif",
+        ),
+        (
+            "tiff-ycbcr420-deflate.tif",
+            "limited",
+            "bt601",
+            "tiff-ycbcr420-deflate-ffmpeg-rgba.tif",
+        ),
+        (
+            "",
+            "full",
+            "bt601",
+            "tiff-ycbcr-defaults-lzw-ffmpeg-rgba.tif",
+        ),
+        (
+            "tiff-ycbcr-bt709-deflate.tif",
+            "full",
+            "bt709",
+            "tiff-ycbcr-bt709-deflate-ffmpeg-rgba.tif",
+        ),
+    ] {
+        let source = if source.is_empty() {
+            twin.clone()
+        } else {
+            fixture(source)
+        };
+        // Nearest-neighbour chroma with accurate rounding, as the decoder does.
+        let scale = format!(
+            "scale=flags=neighbor+accurate_rnd+full_chroma_int:in_range={range}:in_color_matrix={matrix}"
+        );
+        let target = fixture(reference);
+        let decode = ["-i", &source, "-vf", &scale, "-pix_fmt", "rgba"];
+        ffmpeg(&[&decode[..], &["-compression_algo", "raw", &target]].concat());
     }
 }
 
