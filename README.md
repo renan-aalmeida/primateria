@@ -1,7 +1,7 @@
 <h1 align="center">🪙 Midas</h1>
 
 <p align="center">
-  <strong>A file-conversion engine in Rust that decodes to one canonical IR and encodes from it — with its own readers and writers.</strong>
+  <strong>A file-conversion engine in Rust for images, audio and structured data. It decodes to one canonical IR and encodes from it — with its own readers and writers.</strong>
 </p>
 
 <p align="center">
@@ -38,17 +38,18 @@ Conversion is one pipeline:
 flowchart LR
     IN([Input bytes]) --> P{Probe<br/>highest Confidence}
     P --> D[Decoder]
-    D --> IR[(Canonical IR<br/>Object::Image)]
-    IR --> T[Transform<br/>EXIF orientation]
+    D --> IR[(Canonical IR<br/>Object::Image · Audio · Data)]
+    IR --> T[Transform<br/>EXIF orientation, images only]
     T --> E[Encoder]
     E --> OUT([Output bytes])
     P -.->|no match| ERR[Error::UnsupportedFormat]
+    P -.->|target of another class| CM[Error::ClassMismatch]
 ```
 
 One IR, N decoders and M encoders. No pairwise converters, so no **N×M matrix** of conversions to maintain.
 
 - 🔌 A format crate owns its bitstream end to end. It depends on `midas-core` only for the IR types and the `Probe` / `Decoder` / `Encoder` traits — **never** on another format crate. A container that embeds another format (a PNG inside an ICO, a JPEG or PNG inside a BMP) hands the payload to `DecodeContext::decode_nested`, which finds the registered decoder.
-- 🧩 `Object` is an enum from day one — `Object::Image` today, `#[non_exhaustive]` — so `Audio`, `Video` and document classes can be added later without changing the pipeline signature.
+- 🧩 `Object` is a `#[non_exhaustive]` enum with one variant per class — `Image`, `Audio` and `Data` today — so `Video` and document classes can be added later without changing the pipeline signature.
 
 **Why Rust?** Not for fashion:
 
@@ -73,20 +74,39 @@ flowchart TB
     end
 
     FACADE["midas<br/>facade · registry()"]
-    CORE["midas-core<br/>IR · traits · registry · limits · orientation"]
+    CORE["midas-core<br/>image · audio · data IR · traits · registry · limits · orientation"]
 
     subgraph formats["Format crates"]
-        direction LR
-        PNG["midas-format-png<br/>1–16-bit, Adam7 decode · RGBA8 encode"]
-        WEBP["midas-format-webp<br/>VP8L, VP8, VP8X decode · VP8L encode"]
-        JPEG["midas-format-jpeg<br/>baseline &amp; progressive decode · baseline encode"]
-        BMP["midas-format-bmp<br/>BMP decode · 32-bpp encode"]
-        GIF["midas-format-gif<br/>first-frame decode · GIF89a encode"]
-        TIFF["midas-format-tiff<br/>strips &amp; tiles decode · baseline encode"]
-        ICO["midas-format-ico<br/>ICO/CUR decode · 32-bpp ICO encode"]
-        PNM["midas-format-pnm<br/>P1–P7 decode · P5/P6/P7 encode"]
-        QOI["midas-format-qoi<br/>decode &amp; encode"]
-        TGA["midas-format-tga<br/>decode · uncompressed encode"]
+        direction TB
+        subgraph imagefmt["Image"]
+            direction LR
+            PNG["midas-format-png<br/>1–16-bit, Adam7 decode · RGBA8 encode"]
+            WEBP["midas-format-webp<br/>VP8L, VP8, VP8X decode · VP8L encode"]
+            JPEG["midas-format-jpeg<br/>baseline &amp; progressive decode · baseline encode"]
+            BMP["midas-format-bmp<br/>BMP decode · 32-bpp encode"]
+            GIF["midas-format-gif<br/>first-frame decode · GIF89a encode"]
+            TIFF["midas-format-tiff<br/>strips &amp; tiles decode · baseline encode"]
+            ICO["midas-format-ico<br/>ICO/CUR decode · 32-bpp ICO encode"]
+            PNM["midas-format-pnm<br/>P1–P7 decode · P5/P6/P7 encode"]
+            QOI["midas-format-qoi<br/>decode &amp; encode"]
+            TGA["midas-format-tga<br/>decode · uncompressed encode"]
+        end
+        subgraph audiofmt["Audio"]
+            direction LR
+            WAV["midas-format-wav<br/>PCM &amp; float decode · encode"]
+            AIFF["midas-format-aiff<br/>AIFF/AIFF-C decode · encode"]
+            FLAC["midas-format-flac<br/>decode · integer encode"]
+            MP3["midas-format-mp3<br/>decode only"]
+            VORBIS["midas-format-vorbis<br/>decode only"]
+        end
+        subgraph datafmt["Data"]
+            direction LR
+            JSON["midas-format-json<br/>decode · encode"]
+            YAML["midas-format-yaml<br/>safe subset decode · block encode"]
+            TOML["midas-format-toml<br/>TOML 1.0 decode · encode"]
+            CSV["midas-format-csv<br/>decode · encode"]
+            XML["midas-format-xml<br/>decode · encode"]
+        end
     end
 
     APP --> FACADE
@@ -106,7 +126,19 @@ flowchart TB
 
 ## ✅ What works today
 
-Ten formats decode into the IR and encode from it. Every encoder accepts every `PixelFormat` (through `ImageBuffer::to_format`), so any decoded format converts to any of the ten:
+Formats come in three classes: image, audio and data. A file converts to any format of its own class that has an encoder.
+
+**Workspace facts:** twenty-five crates, `1.0.0` (not published on crates.io), edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2, plus `wasm-bindgen` in `midas-wasm`. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
+
+### How classes work
+
+- **Same class only.** Every format has one class (`FormatId::class()`), and `midas formats` prints it. A target of another class is `Error::ClassMismatch`, raised before anything is decoded: PNG → WAV fails with `cannot convert image to audio`.
+- **No silent loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, anything but a one-key map into XML, and the other cases in the tables below. Decoding lossy MP3 or Vorbis to PCM is the one exception. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
+- **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, XML, TOML, CSV, then YAML.
+
+### Images
+
+Ten image formats decode into the IR and encode from it. Every encoder accepts every `PixelFormat` (through `ImageBuffer::to_format`), so any decoded image converts to any of the ten:
 
 | Format | Decode | Encode |
 |---|---|---|
@@ -125,7 +157,37 @@ Ten formats decode into the IR and encode from it. Every encoder accepts every `
 
 **Metadata is not written.** Encoders write pixels only: no EXIF, ICC or DPI.
 
-**Workspace facts:** fifteen crates, `1.0.0` (not published on crates.io), edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2, plus `wasm-bindgen` in `midas-wasm`. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
+### Audio
+
+Sample rate and channel count are kept as they are: there is no resampling or remixing. Integer samples keep their bit depth, so WAV, AIFF and FLAC convert among themselves losslessly; depths other than 8, 16, 24 and 32 bits are left-justified into the next of those. Tags and other metadata chunks are skipped, not kept.
+
+| Format | Decode | Encode |
+|---|---|---|
+| WAV | PCM 8/16/24/32-bit and 32-bit float, plain or `WAVE_FORMAT_EXTENSIBLE`; 64-bit float, RF64/BW64, A-law, mu-law and ADPCM are `UnsupportedFeature` | every sample format as it is, byte-identical to `ffmpeg -bitexact`; a size its header fields can't hold, such as a file over 4 GiB, is `WouldLoseData` |
+| AIFF / AIFF-C | integer PCM of 1–32 bits; AIFF-C `NONE`, `sowt` and `fl32`; whole-number sample rates only | integers as AIFF, 32-bit float as AIFF-C `fl32`; byte-identical to `ffmpeg -bitexact` for one or two channels |
+| FLAC | native FLAC at 4–32 bits, every subframe type, both CRCs checked (the MD5 is not) | 8/16/24/32-bit, fixed predictors (no LPC), up to 8 channels; float samples are `WouldLoseData` |
+| MP3 | MPEG-1, 2 and 2.5 Layer III, CBR and VBR, with the LAME/Xing gapless trim as ffmpeg applies it; a damaged frame becomes silence of the same length; Layer I/II, free-format bitrate and a sample rate or channel count change mid-stream are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's default | none: decode only |
+| Ogg Vorbis | Vorbis I in Ogg with floor 1, channels in WAV order, the end trim from the last granule as ffmpeg applies it; floor 0 and chained streams are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's default | none: decode only |
+
+### Data
+
+Every data format decodes to one `Value` tree, and maps keep their key order, so output is deterministic. Input is UTF-8: a BOM is skipped, and UTF-16 is `UnsupportedFeature`.
+
+| Format | Decode | Encode |
+|---|---|---|
+| JSON | strict RFC 8259: no comments, trailing commas or `NaN`; an integer outside i64 is `WouldLoseData` | byte-identical to Python's `json.dumps(indent=2, ensure_ascii=False)` plus a final newline; NaN and infinity are `WouldLoseData` |
+| YAML | one YAML 1.2 document, a safe subset: block and flow collections, every scalar style, comments, anchors and aliases (expanded, and counted against the node limit), the core schema (`yes` and `no` are strings); tags, multiple documents and complex keys are `UnsupportedFeature` | block style, 2-space indent, strings quoted only when needed |
+| TOML | all of TOML 1.0, datetimes included | key order kept; the top level must be a map, and `null` is `WouldLoseData` |
+| CSV | RFC 4180 with a header row; the delimiter, `,` `;` or tab, is detected from the header; every value is a string, with no type guessing | an array of flat maps with the same keys, written with `,` and CRLF like Python's `csv.writer`; `null` and nested values are `WouldLoseData` |
+| XML | well-formed XML 1.0 in UTF-8, by the Midas XML convention below; any `DOCTYPE` is `UnsupportedFeature`, so there are no external entities (XXE) and no entity expansion | the top level must be a one-key map, the root element; `null`, nested arrays and empty arrays are `WouldLoseData` |
+
+**The Midas XML convention:**
+
+- The document is a one-key map, `{root name: root content}`.
+- An element with no attributes and no child elements is the string of its text, `""` when empty.
+- Any other element is a map: `"@name"` per attribute, then one entry per child element name (an array when the name repeats), then `"#text"` for its text.
+- Mixed content keeps its text but not where it sat: `<p>a <b>x</b> c</p>` is `{"p": {"b": "x", "#text": "a  c"}}`.
+- Namespaces are not resolved: `svg:rect` stays `svg:rect`.
 
 ### `midas-core` — `core/`
 
@@ -133,6 +195,8 @@ The IR:
 
 ```rust
 Object::Image(Image { buffer, color, meta })
+Object::Audio(Audio { buffer, meta })
+Object::Data(Value)
 ```
 
 | Type | Contents |
@@ -141,9 +205,14 @@ Object::Image(Image { buffer, color, meta })
 | `PixelFormat` | `Rgba8`, `Rgb8`, `Gray8`, `GrayAlpha8` |
 | `ColorSpace` | `Srgb`, `LinearSrgb`, `Gray` |
 | `Metadata` | `{ icc, exif, dpi, orientation }` |
-| `FormatId` | `Png`, `Webp`, `Jpeg`, `Bmp`, `Gif`, `Tiff`, `Ico`, `Pnm`, `Qoi`, `Tga` |
+| `AudioBuffer` | `{ sample_rate, channels, samples }`, interleaved in WAV channel order (L R C LFE Ls Rs…); `AudioBuffer::new` rejects a zero rate or channel count, a partial frame and 24-bit values out of range; `frames()` is samples per channel |
+| `Samples` | `U8`, `I16`, `I24` (in an `i32`), `I32`, `F32` |
+| `AudioMeta` | empty for now |
+| `Value` | `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `String`, `DateTime` (RFC 3339 text), `Array`, `Map` (a `Vec` of pairs, in source order) |
+| `Class` | `Image`, `Audio`, `Data`; `FormatId::class()` and `Object::class()` |
+| `FormatId` | `Png`, `Webp`, `Jpeg`, `Bmp`, `Gif`, `Tiff`, `Ico`, `Pnm`, `Qoi`, `Tga`, `Wav`, `Aiff`, `Flac`, `Mp3`, `Vorbis`, `Json`, `Yaml`, `Toml`, `Csv`, `Xml` |
 
-`Object`, `PixelFormat`, `ColorSpace`, `Metadata`, `FormatId` and `Error` are `#[non_exhaustive]`: match them with a wildcard arm, and start a `Metadata` from `Metadata::default()`.
+`Object`, `PixelFormat`, `ColorSpace`, `Metadata`, `Samples`, `AudioMeta`, `Value`, `Class`, `FormatId` and `Error` are `#[non_exhaustive]`: match them with a wildcard arm, and start a `Metadata` from `Metadata::default()`. `Object::image()`, `audio()` and `data()` give `Error::ClassMismatch` for an object of another class.
 
 The traits:
 
@@ -153,19 +222,31 @@ pub trait Decoder { fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> R
 pub trait Encoder { fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>>; }
 ```
 
-- A probe sees the whole input. `Registry::probe` picks the highest `Confidence`; on a tie the first registered probe wins.
+- A probe sees the whole input. `Registry::probe` picks the highest `Confidence`; on a tie the first registered probe wins. `Registry::detect(input, hint)` does the same, except that a `hint` whose probe answers at least `Weak` wins when no probe is `Certain`.
 - `DecodeContext` carries the limits (`ctx.limits()`) and `ctx.decode_nested(id, bytes)`, which decodes an embedded payload with the registered decoder for `id`, at most two levels deep (`LimitExceeded("nesting")`). `DecodeContext::new(&limits)` makes one without a registry, for calling a decoder directly; nested payloads are then `UnsupportedFeature("nested image")`.
 - `EncodeOptions`: `with_quality(1..=100)` / `quality()`, `with_background([r, g, b])` / `background()` (white by default), and `validate()`, which returns `Error::InvalidOption`. Encoders ignore options they have no use for; only JPEG reads them today.
 
 The registry:
 
-- `convert(input, to)` and `convert_with(input, to, &limits, &opts)` validate the options, check the input length limit, probe, decode, turn the image upright with `apply_orientation`, then encode. `convert_with_limits(input, &limits, to)` is still there.
+- `convert(input, to)` and `convert_with(input, to, &limits, &opts)` validate the options, check the input length limit, probe, check that the source and `to` share a class (`Error::ClassMismatch`), decode, turn an image upright with `apply_orientation`, then encode. Audio and data pass through untouched. `convert_with_limits(input, &limits, to)` is still there.
+- `convert_from(input, from, to, &limits, &opts)` and `decode_from(input, from, &limits)` take the source format instead of probing.
 - `decode(input, &limits)` probes and decodes only; the pixels stay as stored.
 - A missing probe, decoder or encoder is `Error::UnsupportedFormat`.
 
 `midas_core::exif::orientation(blob)` reads the Orientation from a TIFF-structured EXIF blob; malformed EXIF reads as "no orientation" and never fails a decode. `apply_orientation(image)` applies orientations 2..=8 and resets `meta.orientation` (and the tag inside `meta.exif`) to 1, so an image is never rotated twice.
 
-**Limits** default to 64 MiB input, 16 384 pixels per axis and 64 Mi pixels — checked *before* allocation.
+**Limits**, checked *before* allocation, default to:
+
+| Field | Default | Exceeded |
+|---|---|---|
+| `max_input_bytes` | 512 MiB, about 45 minutes of CD-quality WAV | `LimitExceeded("input bytes")` |
+| `max_dimension` | 16 384 pixels per axis | `LimitExceeded("dimension")` |
+| `max_pixels` | 64 Mi pixels | `LimitExceeded("pixels")` |
+| `max_audio_samples` | 2^28 samples across all channels, about 46 minutes of 48 kHz stereo | `LimitExceeded("audio samples")` |
+| `max_data_depth` | 128 levels of nested arrays and maps | `LimitExceeded("data depth")` |
+| `max_data_nodes` | 2^24 values, YAML alias copies included | `LimitExceeded("data nodes")` |
+
+Image memory stays bounded by the pixel limits. Keep `max_data_depth` in the low thousands at most: dropping a `Value` recurses, so a far higher cap lets hostile input overflow the stack.
 
 ### `midas-format-webp` — `formats/webp/`
 
@@ -298,29 +379,29 @@ Binary `midas`, with `convert`, `probe`, `formats` and `help`, on top of `midas:
 | Exit code | Meaning |
 |---|---|
 | `0` | ok |
-| `1` | any runtime error (I/O, decode, encode, an output extension that names no format, or an unknown `probe` input) |
-| `2` | usage, including an unknown `--to`, a `--quality` outside 1–100 and a `--background` that isn't six hex digits |
+| `1` | any runtime error (I/O, decode, encode, a class mismatch, a `WouldLoseData` refusal, an output extension that names no format, or an unknown `probe` input) |
+| `2` | usage, including an unknown `--from` or `--to`, a `--quality` outside 1–100 and a `--background` that isn't six hex digits |
 
-The target format comes from `--to` or the output file extension; `jpg`, `tif`, `pbm`, `pgm`, `ppm` and `pam` are accepted aliases. `--quality` and `--background` fill `EncodeOptions`; only JPEG uses them today. The argument parser is hand-written. The `png`, `webp`, `jpeg`, `bmp`, `gif`, `tiff`, `ico`, `pnm`, `qoi` and `tga` cargo features (all on by default) forward to the facade's.
+The target format comes from `--to` or the output file extension. The source format comes from `--from`, which skips detection, or else from the content, with the input file's extension as the hint when no probe is `Certain`; `probe` uses the same hint. `jpg`, `tif`, `pbm`, `pgm`, `ppm`, `pam`, `aif`, `aifc`, `ogg`, `oga` and `yml` are accepted aliases. `--quality` and `--background` fill `EncodeOptions`; only JPEG uses them today. The argument parser is hand-written. The `png`, `webp`, `jpeg`, `bmp`, `gif`, `tiff`, `ico`, `pnm`, `qoi`, `tga`, `wav`, `aiff`, `flac`, `mp3`, `vorbis`, `json`, `yaml`, `toml`, `csv` and `xml` cargo features (all on by default) forward to the facade's.
 
 ### 🧪 Tests
 
-**1048 tests** pass with `cargo test --workspace`; 12 more are `#[ignore]`d fixture regenerators.
+**1380 tests** pass with `cargo test --workspace`; 15 more are `#[ignore]`d: fixture regenerators, and dumps of our FLAC and CSV output for checking by hand against ffmpeg and Python.
 
 - Unit tests in every crate
-- `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode, mock formats only
-- `formats/<name>/tests/` — differential oracles against `image` (QOI against ffmpeg's output), hand-built bitstreams and hostile input for every format
+- `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode, source hint and class check, mock formats only
+- `formats/<name>/tests/` — differential oracles, hand-built bitstreams and hostile input for every format; every audio and data crate also tries each prefix of its fixtures and single-byte flips. The oracles: `image` for images (QOI against ffmpeg's output), ffmpeg 6.0 for audio, Python 3.13's `json`, `tomllib`, `csv` and `xml.etree` for data, and handwritten YAML 1.2 spec examples for YAML
 - `midas/tests/` — the facade: `registry.rs`, `pixel_formats.rs` (every encoder takes every pixel format), `orientation.rs` (EXIF orientation end to end against `image`), `bmp_embedded.rs` (JPEG and PNG inside BMP) and `corpus.rs`
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 43 synthetic real-world files across all ten formats, made from ffmpeg's `testsrc2` by `tests/corpus/generate.sh` (needs ffmpeg with libwebp). All 43 convert. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 62 synthetic real-world files, made by `tests/corpus/generate.sh` (needs ffmpeg with libwebp): 43 images from ffmpeg's `testsrc2`, 13 audio files from its `sine` source, and 6 data files written by hand. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples, and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 5 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p midas --test corpus -- --nocapture   # corpus: 43/43 files convert (100%)
+cargo test -p midas --test corpus -- --nocapture   # corpus: 62/67 files convert (92%)
 ```
 
-**Fixtures.** `tests/fixtures/` holds 174 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p midas-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p midas-format-webp --example gen_fixtures`. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.
+**Fixtures.** `tests/fixtures/` holds 430 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p midas-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p midas-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.
 
 Every library crate also builds for `wasm32-unknown-unknown`; `midas-wasm` targets it exclusively.
 
@@ -333,6 +414,9 @@ Every library crate also builds for `wasm32-unknown-unknown`; `midas-wasm` targe
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
 - No HEIC, AVIF or JPEG XL.
 - No BMP output other than 32-bpp V4; no `info` command.
+- No conversion across classes: an image never becomes audio or data.
+- No MP3 or Vorbis encoding, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
+- No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8.
 
 <a id="workspace"></a>
 
@@ -342,7 +426,7 @@ Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
-| `midas-core` | `core/` | ✅ now | IR, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation |
+| `midas-core` | `core/` | ✅ now | image, audio and data IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation |
 | `midas-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
 | `midas-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L encode |
 | `midas-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
@@ -353,12 +437,22 @@ Workspace layout. Every crate below exists in this repository.
 | `midas-format-pnm` | `formats/pnm/` | ✅ now | P1–P7 decode; P5/P6/P7 encode |
 | `midas-format-qoi` | `formats/qoi/` | ✅ now | QOI decode and encode |
 | `midas-format-tga` | `formats/tga/` | ✅ now | types 1/2/3/9/10/11 decode; uncompressed TGA 2.0 encode |
-| `midas-cli` | `cli/` | ✅ now | `convert` (`--to`, `--quality`, `--background`), `probe`, `formats`, `help` |
-| `midas` | `midas/` | ✅ now | facade: `registry()` + re-exports (all ten formats by default) |
-| `midas-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality and background), `probe`, `formats` |
+| `midas-format-wav` | `formats/wav/` | ✅ now | PCM and 32-bit float WAV, plain or extensible, decode and encode |
+| `midas-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
+| `midas-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
+| `midas-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode |
+| `midas-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
+| `midas-format-json` | `formats/json/` | ✅ now | strict RFC 8259 decode; `json.dumps`-style encode |
+| `midas-format-yaml` | `formats/yaml/` | ✅ now | safe YAML 1.2 subset decode; block-style encode |
+| `midas-format-toml` | `formats/toml/` | ✅ now | TOML 1.0 decode and encode |
+| `midas-format-csv` | `formats/csv/` | ✅ now | RFC 4180 with `,` `;` or tab decode; `,` and CRLF encode |
+| `midas-format-xml` | `formats/xml/` | ✅ now | XML 1.0 by the Midas XML convention, decode and encode |
+| `midas-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--background`), `probe`, `formats`, `help` |
+| `midas` | `midas/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
+| `midas-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |
 | `midas-benches` | `benches/` | ✅ now | criterion decode/encode throughput for PNG, WebP, JPEG, BMP, GIF and TIFF |
 
-Each format also has a `cargo-fuzz` target in `fuzz/`.
+Each format registered in the facade also has a `cargo-fuzz` target in `fuzz/`.
 
 <a id="quick-start"></a>
 
@@ -399,12 +493,16 @@ import init, { convert, probe, formats } from './pkg/midas_wasm.js';
 
 await init();
 
-const png = convert(bytes, 'png');                // quality and background left undefined
+// convert(input, to, quality, background, from)
+const png = convert(bytes, 'png');                // quality, background and from left undefined
 const jpg = convert(bytes, 'jpeg', 80, '000000'); // quality 1–100, background RRGGBB
+const yml = convert(bytes, 'yaml', undefined, undefined, 'json'); // from forces the source format
 const name = probe(bytes);                        // 'png', 'webp', … or undefined
 ```
 
-Errors are thrown as `Error` with a `midas:<code>:` prefix. An unknown target format is `midas:unknown_format`; a quality that isn't a whole number from 1 to 100, or a background that isn't six hex digits, is `midas:invalid_option`.
+There is no file name in wasm, so no extension hint: without `from`, the content decides, and for text formats the first `Weak` probe wins (JSON, XML, TOML, CSV, then YAML). Pass `from` when you know the source. `formats()` returns the names only.
+
+Errors are thrown as `Error` with a `midas:<code>:` prefix. An unknown target or source format is `midas:unknown_format`; a quality that isn't a whole number from 1 to 100, or a background that isn't six hex digits, is `midas:invalid_option`; a target of another class is `midas:class_mismatch`, and a value the target can't hold is `midas:would_lose_data`.
 
 ### Convert something
 
@@ -421,17 +519,33 @@ cargo run -p midas-cli -- convert tests/corpus/ok/webp-lossy.webp out.qoi
 # GIF (first frame) → PNG
 cargo run -p midas-cli -- convert tests/fixtures/gif87a-static.gif frame.png
 
+# 24-bit WAV → FLAC, losslessly
+cargo run -p midas-cli -- convert tests/corpus/ok/wav-s24-stereo.wav out.flac
+
+# JSON → YAML
+cargo run -p midas-cli -- convert tests/corpus/ok/json-api.json api.yaml
+
+# CSV with ; delimiters → JSON, every value a string
+cargo run -p midas-cli -- convert tests/corpus/ok/csv-semicolon.csv rows.json
+
+# JSON under another extension: --from names the source
+cargo run -p midas-cli -- convert data.txt data.yaml --from json
+
+# refused, exit 1
+cargo run -p midas-cli -- convert tests/fixtures/lossless.webp out.wav     # error: cannot convert image to audio
+cargo run -p midas-cli -- convert tests/corpus/ok/json-api.json api.toml   # error: conversion would lose data: toml: null
+
 # identify a format
 cargo run -p midas-cli -- probe tests/fixtures/lossless.webp   # prints: webp
 
-# list compiled-in formats, one per line
-cargo run -p midas-cli -- formats   # png webp jpeg bmp gif tiff ico pnm qoi tga
+# list compiled-in formats, one per line: the name, a tab, the class
+cargo run -p midas-cli -- formats   # png image, …, wav audio, …, json data, …
 ```
 
 ### CLI shape
 
 ```text
-midas convert <input> <output> [--to <format>] [--quality <1-100>] [--background <RRGGBB>]
+midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--background <RRGGBB>]
 midas probe <input>
 midas formats
 midas help
@@ -497,7 +611,7 @@ These hold for the current code and are **not to be traded away later**.
 | 🎯 | **Deterministic** | The same input and options produce the same output bytes. |
 | 🔒 | **No `unsafe`** | Every crate is `#![deny(unsafe_code)]`. |
 | 🚫 | **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
-| 🧱 | **Bounded allocation** | `Limits` are checked before allocation; dimensions and pixel counts are validated with checked arithmetic. |
+| 🧱 | **Bounded allocation** | `Limits` are checked before allocation; dimensions and pixel counts are validated with checked arithmetic, audio decoders check the sample count before allocating samples, and data decoders count depth and values as they parse. |
 | 🌐 | **Embeddable** | No filesystem, threads or OS-specific code in the core or format crates' library code; all I/O lives in the CLI. The core and format crates build for `wasm32-unknown-unknown`, so a WASM front-end drops in without a shim. |
 | 🦀 | **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG and TIFF. No C libraries. |
 
@@ -513,5 +627,6 @@ These hold for the current code and are **not to be traded away later**.
 | **3** | **Modern** | AVIF/JXL decision (skip vs FFI), animation |
 | **1.0** | **Solid** ✅ shipped | Six formats — **PNG, JPEG, BMP, GIF, WebP, TIFF** — with library, CLI and WASM, fuzzed and benchmarked |
 | **Unreleased** | **Depth** ✅ done | Ten formats — adds **ICO/CUR, PNM, QOI, TGA** — deeper PNG/JPEG/TIFF/WebP decoding, EXIF orientation, encode quality and background; see [CHANGELOG](CHANGELOG.md) |
+| **Unreleased** | **Classes** | Audio — **WAV, AIFF, FLAC**, plus **MP3** and **Ogg Vorbis** decoding — and data — **JSON, YAML, TOML, CSV, XML** — next to images, each converting within its class; see [what works today](#works) |
 
 > ⚠️ Phases may move: this is a roadmap, not a promise.
