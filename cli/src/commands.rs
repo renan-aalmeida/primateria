@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 
-use midas_core::{Error, FormatId, Registry, Result};
+use midas::{Error, FormatId, Registry, Result};
 
 use crate::args::Command;
 

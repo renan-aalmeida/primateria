@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use midas_core::FormatId;
+use midas::FormatId;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {

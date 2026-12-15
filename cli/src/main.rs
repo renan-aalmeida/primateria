@@ -2,7 +2,6 @@
 
 mod args;
 mod commands;
-mod registry;
 
 use std::process::ExitCode;
 
@@ -18,7 +17,7 @@ fn main() -> ExitCode {
             eprintln!("{}", args::USAGE);
             ExitCode::from(2)
         }
-        args::ParseOutcome::Run(command) => match commands::run(command, &registry::build()) {
+        args::ParseOutcome::Run(command) => match commands::run(command, &midas::registry()) {
             Ok(code) => ExitCode::from(code),
             Err(error) => {
                 eprintln!("error: {error}");
