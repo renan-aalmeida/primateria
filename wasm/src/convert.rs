@@ -206,7 +206,8 @@ mod tests {
 
     #[test]
     fn probe_garbage_is_none() {
-        assert_eq!(probe_bytes(b"not an image"), None);
+        // Binary, not text: YAML claims any UTF-8 text.
+        assert_eq!(probe_bytes(b"\xffnot an image\x00"), None);
     }
 
     #[test]

@@ -28,6 +28,7 @@ copy_fixtures aiff 'aiff-*.aif*'
 copy_fixtures toml 'toml-*.toml'
 copy_fixtures csv  'csv-*.csv'
 copy_fixtures xml  'xml-*.xml'
+copy_fixtures yaml 'yaml-*.yaml'
 
 # No PNG fixture is committed (tests/fixtures has none), so derive three seeds
 # through the existing CLI: RGB, palette and alpha-bearing sources.
