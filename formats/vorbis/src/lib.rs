@@ -19,5 +19,7 @@ mod codebook;
 mod floor;
 mod header;
 mod mapping;
+mod mdct;
 mod ogg;
 mod residue;
+mod window;
