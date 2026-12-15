@@ -49,7 +49,7 @@ fn registry_lists_every_enabled_format() {
 fn default_features_register_all_six_formats() {
     let registry = midas::registry();
     assert_eq!(registry.formats(), FormatId::ALL.to_vec());
-    for id in FormatId::ALL {
+    for &id in FormatId::ALL {
         assert!(registry.decoder(id).is_some(), "decoder missing for {id}");
         assert!(registry.encoder(id).is_some(), "encoder missing for {id}");
     }

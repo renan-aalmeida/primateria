@@ -70,7 +70,7 @@ fn corpus() {
                 "{file}: PNG round trip changed size from {original:?}"
             ));
         }
-        for to in FormatId::ALL {
+        for &to in FormatId::ALL {
             if let Err(e) = reg.convert(&bytes, to) {
                 failures.push(format!("{file}: convert to {to:?} failed: {e:?}"));
             }

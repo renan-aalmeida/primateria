@@ -1,4 +1,5 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum FormatId {
     Png,
     Webp,
@@ -9,7 +10,7 @@ pub enum FormatId {
 }
 
 impl FormatId {
-    pub const ALL: [FormatId; 6] = [
+    pub const ALL: &'static [FormatId] = &[
         FormatId::Png,
         FormatId::Webp,
         FormatId::Jpeg,
@@ -57,7 +58,7 @@ mod tests {
 
     #[test]
     fn as_str_roundtrip() {
-        for id in FormatId::ALL {
+        for &id in FormatId::ALL {
             assert_eq!(FormatId::from_name(id.as_str()), Some(id));
         }
     }
