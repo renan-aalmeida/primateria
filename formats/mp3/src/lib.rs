@@ -20,7 +20,16 @@
 //! Layer I/II and free-format streams are `UnsupportedFeature`, as is a
 //! change of sample rate or channel count mid-stream.
 
+mod antialias;
+mod bands;
 mod bits;
 mod header;
+mod huffman;
+mod huffman_tables;
+mod reorder;
+mod requantize;
+mod scalefactors;
+mod sideinfo;
+mod stereo;
 mod stream;
 mod tags;
