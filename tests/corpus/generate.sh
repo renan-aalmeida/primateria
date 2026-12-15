@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates the synthetic corpus in tests/corpus/{ok,unsupported}.
 # Needs ffmpeg with libwebp on PATH and a Rust toolchain (files are classified
-# by running `midas convert x.png`). Not run in CI: the files are committed.
+# by running `midas convert`). Not run in CI: the files are committed.
 # Every image comes from ffmpeg's lavfi testsrc2, so there are no licensing concerns.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -70,14 +70,100 @@ gen tga-gray.tga 64x48 format=gray -pix_fmt gray -rle 0
 gen tga-pal8.tga 64x48 format=pal8 -pix_fmt pal8 -rle 0
 gen tga-rle.tga 64x48 format=bgr24 -pix_fmt bgr24 -rle 1
 
-# Classify by running the converter: ok/ if it converts to PNG, unsupported/ if
-# the error is UnsupportedFeature. Anything else is a bug: stop and report it.
+# Audio: 0.1 s of a 440 Hz sine from lavfi, so again no licensing concerns.
+# gena <file> <rate> <channels> [encoder args...]
+gena() {
+  local out=$1 rate=$2 channels=$3
+  shift 3
+  ffmpeg -v error -y -f lavfi -i "sine=frequency=440:sample_rate=$rate:duration=0.1" -ac "$channels" "$@" "$stage/$out"
+}
+gena wav-s16-stereo.wav 44100 2 -c:a pcm_s16le
+gena wav-s24-stereo.wav 48000 2 -c:a pcm_s24le
+gena wav-u8-mono.wav 8000 1 -c:a pcm_u8
+gena wav-f32-stereo.wav 44100 2 -c:a pcm_f32le
+gena wav-s16-6ch.wav 48000 6 -c:a pcm_s16le
+gena wav-alaw.wav 8000 1 -c:a pcm_alaw
+gena wav-adpcm.wav 22050 2 -c:a adpcm_ms
+gena aiff-s16-stereo.aiff 44100 2 -c:a pcm_s16be
+gena aiff-s24-mono.aiff 48000 1 -c:a pcm_s24be
+gena aiff-sowt.aifc 44100 2 -f aiff -c:a pcm_s16le
+gena aiff-fl32.aifc 44100 2 -f aiff -c:a pcm_f32be
+gena aiff-ulaw.aifc 8000 1 -f aiff -c:a pcm_mulaw
+gena flac-s16-stereo.flac 44100 2 -c:a flac
+gena flac-s24-stereo.flac 48000 2 -c:a flac -sample_fmt s32 -bits_per_raw_sample 24
+
+# Structured data, written by hand.
+cat > "$stage/json-api.json" <<'DATA'
+{"items": [{"id": 1, "name": "Café", "price": 12.5, "tags": ["hot", "drink"], "stock": null},
+           {"id": 2, "name": "Pão de queijo", "price": 4.0, "tags": [], "stock": 30}],
+ "page": {"next": null, "total": 2}}
+DATA
+cat > "$stage/yaml-compose.yaml" <<'DATA'
+services:
+  web:
+    image: "nginx:1.27"
+    ports:
+      - "8080:80"
+    environment:
+      DEBUG: "false"
+      WORKERS: 4
+  db:
+    image: postgres:16
+    volumes: [data:/var/lib/postgresql/data]
+volumes:
+  data: {}
+DATA
+cat > "$stage/yaml-tag.yaml" <<'DATA'
+when: !!timestamp 2026-12-15
+DATA
+cat > "$stage/toml-config.toml" <<'DATA'
+title = "Midas"
+released = 2026-12-15T10:00:00Z
+
+[server]
+host = "0.0.0.0"
+ports = [8080, 8081]
+
+[[users]]
+name = "ana"
+admin = true
+
+[[users]]
+name = "bruno"
+admin = false
+DATA
+printf 'nome;valor;cidade\r\nJoão;1,50;São Paulo\r\nMaria;2,75;"Recife; PE"\r\n' > "$stage/csv-semicolon.csv"
+printf 'id,name,note\n1,Ana,"hello, world"\n2,Bruno,"say ""hi"""\n' > "$stage/csv-comma.csv"
+cat > "$stage/xml-feed.xml" <<'DATA'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Midas &amp; friends</title>
+    <item><title>One</title><link>https://example.com/1</link></item>
+    <item><title>Two</title><link>https://example.com/2</link></item>
+  </channel>
+</rss>
+DATA
+cat > "$stage/xml-doctype.xml" <<'DATA'
+<?xml version="1.0"?>
+<!DOCTYPE note [<!ENTITY who "world">]>
+<note>hello &who;</note>
+DATA
+
+# Classify by running the converter: ok/ if it converts to PNG (to WAV for
+# audio, to YAML for data), unsupported/ if the error is UnsupportedFeature.
+# Anything else is a bug: stop and report it.
 cargo build -q -p midas-cli
 bin=../../target/debug/midas
 rm -rf ok unsupported
 mkdir ok unsupported
 for f in "$stage"/*; do
-  if err=$("$bin" convert "$f" "$stage/out.png" 2>&1); then
+  case $f in
+    *.wav | *.aiff | *.aifc | *.flac | *.mp3 | *.ogg) out=out.wav ;;
+    *.json | *.yaml | *.toml | *.csv | *.xml) out=out.yaml ;;
+    *) out=out.png ;;
+  esac
+  if err=$("$bin" convert "$f" "$stage/$out" 2>&1); then
     cp "$f" ok/
   elif [[ $err == *"unsupported feature"* ]]; then
     cp "$f" unsupported/

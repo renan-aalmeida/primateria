@@ -1,0 +1,14 @@
+title = "Midas"
+released = 2026-12-15T10:00:00Z
+
+[server]
+host = "0.0.0.0"
+ports = [8080, 8081]
+
+[[users]]
+name = "ana"
+admin = true
+
+[[users]]
+name = "bruno"
+admin = false

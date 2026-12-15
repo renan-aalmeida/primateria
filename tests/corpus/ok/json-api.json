@@ -1,0 +1,3 @@
+{"items": [{"id": 1, "name": "Café", "price": 12.5, "tags": ["hot", "drink"], "stock": null},
+           {"id": 2, "name": "Pão de queijo", "price": 4.0, "tags": [], "stock": 30}],
+ "page": {"next": null, "total": 2}}
