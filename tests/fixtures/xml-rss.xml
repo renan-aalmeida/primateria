@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Midas Release Notes</title>
+    <link>https://example.com/midas</link>
+    <description>News about the Midas converter &amp; its formats</description>
+    <language>en-us</language>
+    <atom:link href="https://example.com/midas/feed.xml" rel="self" type="application/rss+xml"/>
+    <lastBuildDate>Tue, 15 Dec 2026 18:00:00 GMT</lastBuildDate>
+    <ttl>60</ttl>
+    <item>
+      <title>Midas 1.0</title>
+      <link>https://example.com/midas/1.0</link>
+      <guid isPermaLink="true">https://example.com/midas/1.0</guid>
+      <pubDate>Mon, 07 Dec 2026 12:00:00 GMT</pubDate>
+      <dc:creator>The Midas team</dc:creator>
+      <category>release</category>
+      <category>images</category>
+      <description><![CDATA[<p>Ten image formats, one <em>canonical</em> IR.</p>]]></description>
+    </item>
+    <item>
+      <title>Progressive JPEG &amp; lossy WebP</title>
+      <link>https://example.com/midas/progressive</link>
+      <guid isPermaLink="false">midas-2026-12-10-progressive</guid>
+      <pubDate>Thu, 10 Dec 2026 09:30:00 GMT</pubDate>
+      <dc:creator>The Midas team</dc:creator>
+      <category>jpeg</category>
+      <description>Spectral selection, successive approximation and restart markers.</description>
+      <enclosure url="https://example.com/midas/demo.webp" length="48213" type="image/webp"/>
+    </item>
+    <item>
+      <title>Audio and data, next</title>
+      <link>https://example.com/midas/multiclass</link>
+      <guid>midas-2026-12-15-multiclass</guid>
+      <pubDate>Tue, 15 Dec 2026 17:45:00 GMT</pubDate>
+      <category>audio</category>
+      <category>data</category>
+      <category>roadmap</category>
+      <description>WAV, AIFF, FLAC, MP3 and Vorbis; JSON, YAML, TOML, CSV and XML.</description>
+    </item>
+  </channel>
+</rss>

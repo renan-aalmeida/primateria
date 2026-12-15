@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<article>
+  <p>This is <b>bold</b> and <i>italic</i> text, with <b>more bold</b>.</p>
+  <p>  Leading and trailing spaces  </p>
+  <note lang="en">  attribute plus text  </note>
+  <para>
+    Text before a child.
+    <br/>
+    Text after it.
+  </para>
+  <list>  <item>one</item>  <item>two</item>  </list>
+  <ws>   </ws>
+  <ws-attr kind="space">   </ws-attr>
+  <code lang="rust">fn main() {
+    println!("hi");
+}</code>
+</article>

@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<entities>
+  <predefined>&lt;tag&gt; &amp; &quot;quoted&quot; &apos;single&apos;</predefined>
+  <decimal>&#65;&#66;&#67; &#233; &#128512; &#0000065;</decimal>
+  <hex>&#x41;&#x42;&#x43; &#xE9; &#xe9; &#x1F600; &#x0000041;</hex>
+  <attrs a="&lt;&amp;&gt;" b='&quot;"' c="it&apos;s" d="&#9;tab&#10;newline&#13;cr&#32;space"/>
+  <text>a > b ]] c ]&gt;</text>
+  <quotes single='a "double" inside' double="a 'single' inside"/>
+  <amp q="x&amp;y" r="&#38;&#x26;"/>
+  <leading>  &#32; kept  </leading>
+  <ref>&#x7F; &#x85; &#xA0; &#xFFFD; &#x10FFFF;</ref>
+</entities>

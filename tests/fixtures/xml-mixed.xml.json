@@ -1,0 +1,38 @@
+{
+  "article": {
+    "p": [
+      {
+        "b": [
+          "bold",
+          "more bold"
+        ],
+        "i": "italic",
+        "#text": "This is  and  text, with ."
+      },
+      "  Leading and trailing spaces  "
+    ],
+    "note": {
+      "@lang": "en",
+      "#text": "  attribute plus text  "
+    },
+    "para": {
+      "br": "",
+      "#text": "Text before a child.\n    \n    Text after it."
+    },
+    "list": {
+      "item": [
+        "one",
+        "two"
+      ]
+    },
+    "ws": "   ",
+    "ws-attr": {
+      "@kind": "space",
+      "#text": "   "
+    },
+    "code": {
+      "@lang": "rust",
+      "#text": "fn main() {\n    println!(\"hi\");\n}"
+    }
+  }
+}
