@@ -21,6 +21,7 @@ impl FormatId {
         FormatId::Bmp,
         FormatId::Gif,
         FormatId::Tiff,
+        FormatId::Pnm,
     ];
 
     /// `"png" | "webp" | "jpeg" | "bmp" | "gif" | "tiff" | "ico" | "pnm" | "qoi" | "tga"`.

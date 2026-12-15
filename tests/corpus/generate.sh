@@ -51,6 +51,12 @@ gen tiff-rgb-packbits.tif 64x48 format=rgb24 -pix_fmt rgb24 -compression_algo pa
 gen tiff-ycbcr.tif 64x48 format=yuv420p -pix_fmt yuv420p
 gen tiff-rgb16.tif 64x48 format=rgb48le -pix_fmt rgb48le
 gen tiff-gray8.tif 64x48 format=gray -pix_fmt gray
+# PNM
+gen pnm-p6.ppm 64x48 format=rgb24 -pix_fmt rgb24
+gen pnm-p6-16.ppm 63x47 format=rgb48be -pix_fmt rgb48be
+gen pnm-p5.pgm 64x48 format=gray -pix_fmt gray
+gen pnm-p4.pbm 64x48 format=monob -pix_fmt monob
+gen pnm-pam-rgba.pam 64x48 "$A" -pix_fmt rgba
 
 # Classify by running the converter: ok/ if it converts to PNG, unsupported/ if
 # the error is UnsupportedFeature. Anything else is a bug: stop and report it.

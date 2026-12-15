@@ -29,6 +29,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Gif);
     #[cfg(feature = "tiff")]
     ids.push(FormatId::Tiff);
+    #[cfg(feature = "pnm")]
+    ids.push(FormatId::Pnm);
     ids
 }
 
@@ -43,10 +45,11 @@ fn registry_lists_every_enabled_format() {
     feature = "jpeg",
     feature = "bmp",
     feature = "gif",
-    feature = "tiff"
+    feature = "tiff",
+    feature = "pnm"
 ))]
 #[test]
-fn default_features_register_all_six_formats() {
+fn default_features_register_every_format() {
     let registry = midas::registry();
     assert_eq!(registry.formats(), FormatId::ALL.to_vec());
     for &id in FormatId::ALL {
@@ -61,7 +64,8 @@ fn default_features_register_all_six_formats() {
     feature = "jpeg",
     feature = "bmp",
     feature = "gif",
-    feature = "tiff"
+    feature = "tiff",
+    feature = "pnm"
 )))]
 #[test]
 fn no_features_registers_nothing() {

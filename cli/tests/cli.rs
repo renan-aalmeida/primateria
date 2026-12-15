@@ -326,7 +326,7 @@ fn convert_corrupt_lossy_webp_exits_1() {
 fn formats_lists_compiled_formats() {
     let output = run(&["formats"]);
     assert_eq!(code(&output), 0);
-    assert_eq!(stdout(&output), "png\nwebp\njpeg\nbmp\ngif\ntiff\n");
+    assert_eq!(stdout(&output), "png\nwebp\njpeg\nbmp\ngif\ntiff\npnm\n");
 }
 
 #[test]

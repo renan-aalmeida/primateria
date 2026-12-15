@@ -314,6 +314,7 @@ dependencies = [
  "midas-format-gif",
  "midas-format-jpeg",
  "midas-format-png",
+ "midas-format-pnm",
  "midas-format-tiff",
  "midas-format-webp",
 ]

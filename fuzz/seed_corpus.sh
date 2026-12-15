@@ -19,6 +19,7 @@ copy_fixtures jpeg '*.jpg'
 copy_fixtures bmp  '*.bmp'
 copy_fixtures gif  '*.gif'
 copy_fixtures tiff '*.tif'
+copy_fixtures pnm  'pnm-*'
 
 # No PNG fixture is committed (tests/fixtures has none), so derive three seeds
 # through the existing CLI: RGB, palette and alpha-bearing sources.

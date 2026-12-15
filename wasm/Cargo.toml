@@ -11,13 +11,14 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "pnm"]
 png = ["midas/png"]
 webp = ["midas/webp"]
 jpeg = ["midas/jpeg"]
 bmp = ["midas/bmp"]
 gif = ["midas/gif"]
 tiff = ["midas/tiff"]
+pnm = ["midas/pnm"]
 
 [dependencies]
 midas = { workspace = true }
