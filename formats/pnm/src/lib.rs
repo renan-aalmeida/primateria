@@ -21,6 +21,8 @@
 
 mod decoder;
 mod encoder;
+#[cfg(test)]
+mod fixture_gen;
 mod header;
 mod probe;
 
