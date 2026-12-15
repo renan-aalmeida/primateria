@@ -5,8 +5,9 @@
 //! Decoding is strict: no comments, trailing commas, `NaN`/`Infinity`,
 //! leading zeros or single quotes, and exactly one top-level value. Input is
 //! UTF-8; a BOM is skipped and UTF-16/32 is `UnsupportedFeature`. An integer
-//! literal that fits `i64` gives `Value::Int`; every other number gives
-//! `Value::Float`. Duplicate keys are `Corrupt`. Nesting uses an explicit
+//! literal gives `Value::Int`, and `WouldLoseData` outside `i64`; a number
+//! with a fraction or exponent gives `Value::Float`, and `WouldLoseData` past
+//! the `f64` range. Duplicate keys are `Corrupt`. Nesting uses an explicit
 //! stack, so deep input never recurses.
 //!
 //! Encoding is byte-identical to Python's
