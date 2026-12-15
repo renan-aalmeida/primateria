@@ -13,21 +13,15 @@ path = "src/main.rs"
 
 [features]
 default = ["png", "webp", "jpeg", "bmp", "gif", "tiff"]
-png = ["dep:midas-format-png"]
-webp = ["dep:midas-format-webp"]
-jpeg = ["dep:midas-format-jpeg"]
-bmp = ["dep:midas-format-bmp"]
-gif = ["dep:midas-format-gif"]
-tiff = ["dep:midas-format-tiff"]
+png = ["midas/png"]
+webp = ["midas/webp"]
+jpeg = ["midas/jpeg"]
+bmp = ["midas/bmp"]
+gif = ["midas/gif"]
+tiff = ["midas/tiff"]
 
 [dependencies]
-midas-core.workspace = true
-midas-format-png = { workspace = true, optional = true }
-midas-format-webp = { workspace = true, optional = true }
-midas-format-jpeg = { workspace = true, optional = true }
-midas-format-bmp = { workspace = true, optional = true }
-midas-format-gif = { workspace = true, optional = true }
-midas-format-tiff = { workspace = true, optional = true }
+midas = { workspace = true }
 
 [dev-dependencies]
 image.workspace = true
