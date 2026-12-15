@@ -221,3 +221,21 @@ fn core_api_is_re_exported() {
     let _result: midas::Result<()> = Ok(());
     let _error = midas::Error::UnsupportedFormat;
 }
+
+#[cfg(all(feature = "png", feature = "jpeg"))]
+#[test]
+fn convert_with_passes_quality_to_the_encoder() {
+    let input = fixture("photo-like.png");
+    let registry = midas::registry();
+    let default = registry.convert(&input, FormatId::Jpeg).unwrap();
+    let opts = midas::EncodeOptions::default().with_quality(50);
+    let q50 = registry
+        .convert_with(&input, FormatId::Jpeg, &midas::Limits::default(), &opts)
+        .unwrap();
+    assert!(
+        q50.len() < default.len(),
+        "{} vs {}",
+        q50.len(),
+        default.len()
+    );
+}
