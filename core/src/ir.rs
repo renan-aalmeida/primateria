@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -76,6 +78,44 @@ impl ImageBuffer {
     pub fn pixel_count(&self) -> u64 {
         u64::from(self.width) * u64::from(self.height)
     }
+
+    /// The same pixels in `format`; `Borrowed` when `format` already matches.
+    ///
+    /// Gray → RGB replicates the value; RGB → gray is BT.601 integer luma
+    /// `(299 R + 587 G + 114 B + 500) / 1000`; added alpha is 255; removed alpha
+    /// is dropped. A trailing partial pixel in a malformed `data` is ignored.
+    pub fn to_format(&self, format: PixelFormat) -> Cow<'_, ImageBuffer> {
+        if self.format == format {
+            return Cow::Borrowed(self);
+        }
+        let from = self.format.bytes_per_pixel();
+        let mut data = Vec::with_capacity(self.data.len() / from * format.bytes_per_pixel());
+        for pixel in self.data.chunks_exact(from) {
+            let (r, g, b, a) = match self.format {
+                PixelFormat::Rgba8 => (pixel[0], pixel[1], pixel[2], pixel[3]),
+                PixelFormat::Rgb8 => (pixel[0], pixel[1], pixel[2], 255),
+                PixelFormat::Gray8 => (pixel[0], pixel[0], pixel[0], 255),
+                PixelFormat::GrayAlpha8 => (pixel[0], pixel[0], pixel[0], pixel[1]),
+            };
+            match format {
+                PixelFormat::Rgba8 => data.extend_from_slice(&[r, g, b, a]),
+                PixelFormat::Rgb8 => data.extend_from_slice(&[r, g, b]),
+                PixelFormat::Gray8 => data.push(luma(r, g, b)),
+                PixelFormat::GrayAlpha8 => data.extend_from_slice(&[luma(r, g, b), a]),
+            }
+        }
+        Cow::Owned(ImageBuffer {
+            width: self.width,
+            height: self.height,
+            format,
+            data,
+        })
+    }
+}
+
+/// BT.601 integer luma, rounded; exact when `r == g == b`, at most 255.
+fn luma(r: u8, g: u8, b: u8) -> u8 {
+    ((299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b) + 500) / 1000) as u8
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -186,6 +226,73 @@ mod tests {
         let rgba = Image::new(ImageBuffer::new(1, 1, PixelFormat::Rgba8, vec![0; 4]).unwrap());
         assert_eq!(rgba.color, ColorSpace::Srgb);
         assert_eq!(rgba.meta, Metadata::default());
+    }
+
+    /// Three pixels per source format. The RGB colours have hand-worked luma:
+    /// (10, 200, 30) → (2990 + 117400 + 3420 + 500) / 1000 = 124;
+    /// (0, 0, 5) → (570 + 500) / 1000 = 1 (rounds up);
+    /// (255, 255, 255) → 255500 / 1000 = 255 (no overflow).
+    fn source(format: PixelFormat) -> ImageBuffer {
+        let data = match format {
+            PixelFormat::Rgba8 => vec![10, 200, 30, 128, 0, 0, 5, 0, 255, 255, 255, 255],
+            PixelFormat::Rgb8 => vec![10, 200, 30, 0, 0, 5, 255, 255, 255],
+            PixelFormat::Gray8 => vec![77, 0, 255],
+            PixelFormat::GrayAlpha8 => vec![77, 9, 0, 0, 255, 255],
+        };
+        ImageBuffer::new(3, 1, format, data).unwrap()
+    }
+
+    #[test]
+    fn to_format_converts_all_sixteen_pairs() {
+        use PixelFormat::{Gray8, GrayAlpha8, Rgb8, Rgba8};
+        let cases: [(PixelFormat, PixelFormat, Vec<u8>); 16] = [
+            (
+                Rgba8,
+                Rgba8,
+                vec![10, 200, 30, 128, 0, 0, 5, 0, 255, 255, 255, 255],
+            ),
+            (Rgba8, Rgb8, vec![10, 200, 30, 0, 0, 5, 255, 255, 255]),
+            (Rgba8, Gray8, vec![124, 1, 255]),
+            (Rgba8, GrayAlpha8, vec![124, 128, 1, 0, 255, 255]),
+            (
+                Rgb8,
+                Rgba8,
+                vec![10, 200, 30, 255, 0, 0, 5, 255, 255, 255, 255, 255],
+            ),
+            (Rgb8, Rgb8, vec![10, 200, 30, 0, 0, 5, 255, 255, 255]),
+            (Rgb8, Gray8, vec![124, 1, 255]),
+            (Rgb8, GrayAlpha8, vec![124, 255, 1, 255, 255, 255]),
+            (
+                Gray8,
+                Rgba8,
+                vec![77, 77, 77, 255, 0, 0, 0, 255, 255, 255, 255, 255],
+            ),
+            (Gray8, Rgb8, vec![77, 77, 77, 0, 0, 0, 255, 255, 255]),
+            (Gray8, Gray8, vec![77, 0, 255]),
+            (Gray8, GrayAlpha8, vec![77, 255, 0, 255, 255, 255]),
+            (
+                GrayAlpha8,
+                Rgba8,
+                vec![77, 77, 77, 9, 0, 0, 0, 0, 255, 255, 255, 255],
+            ),
+            (GrayAlpha8, Rgb8, vec![77, 77, 77, 0, 0, 0, 255, 255, 255]),
+            (GrayAlpha8, Gray8, vec![77, 0, 255]),
+            (GrayAlpha8, GrayAlpha8, vec![77, 9, 0, 0, 255, 255]),
+        ];
+        for (from, to, expected) in cases {
+            let input = source(from);
+            let output = input.to_format(to);
+            assert_eq!(
+                matches!(output, std::borrow::Cow::Borrowed(_)),
+                from == to,
+                "{from:?} -> {to:?} borrows only when nothing changes"
+            );
+            assert_eq!(
+                *output,
+                ImageBuffer::new(3, 1, to, expected).unwrap(),
+                "{from:?} -> {to:?}"
+            );
+        }
     }
 
     #[test]
