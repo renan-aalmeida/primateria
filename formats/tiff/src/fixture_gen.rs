@@ -313,6 +313,8 @@ pub(crate) struct Raster<'a> {
     pub rows_per_strip: u32,
     /// TileWidth and TileLength; `None` writes strips of `rows_per_strip`.
     pub tile: Option<(u32, u32)>,
+    /// PlanarConfiguration 2: every chunk of sample 0, then of sample 1, ...
+    pub planar: bool,
 }
 
 /// One row of samples, horizontally differenced when the raster asks for it,
@@ -342,21 +344,28 @@ pub(crate) fn raster_tiff(raster: &Raster) -> Vec<u8> {
             0
         }
     };
+    let planes: Vec<Vec<usize>> = if raster.planar {
+        (0..samples).map(|index| vec![index]).collect()
+    } else {
+        vec![(0..samples).collect()]
+    };
     let mut chunks = Vec::new();
-    for y0 in (0..raster.height).step_by(chunk_height as usize) {
-        for x0 in (0..raster.width).step_by(chunk_width as usize) {
-            let rows = match raster.tile {
-                Some(_) => chunk_height,
-                None => chunk_height.min(raster.height - y0),
-            };
-            let mut data = Vec::new();
-            for y in y0..y0 + rows {
-                let row = (x0..x0 + chunk_width)
-                    .flat_map(|x| (0..samples).map(move |index| sample(x, y, index)))
-                    .collect();
-                data.extend(encode_row(raster, row, samples));
+    for plane in &planes {
+        for y0 in (0..raster.height).step_by(chunk_height as usize) {
+            for x0 in (0..raster.width).step_by(chunk_width as usize) {
+                let rows = match raster.tile {
+                    Some(_) => chunk_height,
+                    None => chunk_height.min(raster.height - y0),
+                };
+                let mut data = Vec::new();
+                for y in y0..y0 + rows {
+                    let row = (x0..x0 + chunk_width)
+                        .flat_map(|x| plane.iter().map(move |&index| sample(x, y, index)))
+                        .collect();
+                    data.extend(encode_row(raster, row, plane.len()));
+                }
+                chunks.push(compress(raster.compression, &data));
             }
-            chunks.push(compress(raster.compression, &data));
         }
     }
     let bits = if raster.sixteen_bit { 16 } else { 8 };
@@ -367,7 +376,7 @@ pub(crate) fn raster_tiff(raster: &Raster) -> Vec<u8> {
         Tag::short(COMPRESSION, &[raster.compression]),
         Tag::short(PHOTOMETRIC, &[raster.photometric]),
         Tag::short(SAMPLES_PER_PIXEL, &[raster.samples]),
-        Tag::short(PLANAR_CONFIGURATION, &[1]),
+        Tag::short(PLANAR_CONFIGURATION, &[if raster.planar { 2 } else { 1 }]),
     ];
     let placeholders = vec![0; chunks.len()];
     if raster.tile.is_some() {
@@ -724,6 +733,7 @@ fn regenerate_fixtures() {
             predictor: true,
             rows_per_strip: 4,
             tile: None,
+            planar: false,
         };
         write(name, &raster_tiff(&raster), expected);
     }
@@ -743,6 +753,7 @@ fn regenerate_fixtures() {
         predictor: false,
         rows_per_strip: 0,
         tile: Some((16, 16)),
+        planar: false,
     };
     write("tiff-rgb8-tiled.tif", &raster_tiff(&tiled), 4808);
     let rgba16: Vec<u16> = rgb16_pattern(40, 20)
@@ -766,6 +777,42 @@ fn regenerate_fixtures() {
         "tiff-rgba16-tiled-predictor-deflate-be.tif",
         &raster_tiff(&tiled),
         1365,
+    );
+
+    // 25-26: separate planes, in strips and in tiles. The tiled one is 40x16:
+    // the oracle's tiff 0.11.3 panics on planar tiles with a partial bottom
+    // row, so only the right column is partial here.
+    let rgb8: Vec<u16> = rgb_gradient(16, 12).into_iter().map(u16::from).collect();
+    let planar = Raster {
+        width: 16,
+        height: 12,
+        samples: 3,
+        photometric: 2,
+        values: &rgb8,
+        sixteen_bit: false,
+        order: ByteOrder::Little,
+        compression: 5,
+        predictor: false,
+        rows_per_strip: 4,
+        tile: None,
+        planar: true,
+    };
+    write("tiff-rgb8-planar-lzw.tif", &raster_tiff(&planar), 887);
+    let rgb16 = rgb16_pattern(40, 16);
+    let planar = Raster {
+        width: 40,
+        height: 16,
+        values: &rgb16,
+        sixteen_bit: true,
+        compression: 32773,
+        predictor: true,
+        tile: Some((16, 16)),
+        ..planar
+    };
+    write(
+        "tiff-rgb16-planar-tiled-predictor-packbits.tif",
+        &raster_tiff(&planar),
+        4339,
     );
 }
 

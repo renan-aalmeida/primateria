@@ -31,14 +31,14 @@ impl Decoder for TiffDecoder {
 
         let across = chunk_count(info.width, info.chunk_width);
         let down = chunk_count(info.height, info.chunk_height);
-        let mut index = 0usize;
+        let mut position = 0usize;
         for chunk_row in 0..down {
             for chunk_col in 0..across {
                 // Both origins lie inside the image, so they fit a u32.
                 let x0 = (chunk_col * u64::from(info.chunk_width)) as u32;
                 let y0 = (chunk_row * u64::from(info.chunk_height)) as u32;
-                decode_chunk(input, &info, parsed.order, index, x0, y0, &mut out)?;
-                index += 1;
+                decode_chunk(input, &info, parsed.order, position, x0, y0, &mut out)?;
+                position += 1;
             }
         }
 
@@ -47,52 +47,85 @@ impl Decoder for TiffDecoder {
     }
 }
 
-/// Decodes strip or tile `index`, whose top-left pixel is (`x0`, `y0`), into
-/// its visible part of the RGBA output.
+/// Decodes the strip or tile at grid `position`, whose top-left pixel is
+/// (`x0`, `y0`), into its visible part of the RGBA output. With planar data
+/// each sample comes from its own plane's chunk.
 fn decode_chunk(
     input: &[u8],
     info: &ImageInfo,
     order: header::ByteOrder,
-    index: usize,
+    position: usize,
     x0: u32,
     y0: u32,
     out: &mut [u8],
 ) -> Result<()> {
+    let too_large = || Error::Corrupt("tiff: image too large");
     let columns = info.chunk_width.min(info.width - x0);
     let rows = info.chunk_height.min(info.height - y0);
     // A strip holds only the rows left in the image; a tile is always whole.
     let stored_rows = if info.tiled { info.chunk_height } else { rows };
     let samples = usize::from(info.samples);
+    let (planes, plane_samples) = if info.planar {
+        (samples, 1)
+    } else {
+        (1, samples)
+    };
     let sample_bytes = if info.sixteen_bit { 2 } else { 1 };
-    let row_bytes = u64::from(info.chunk_width) * u64::from(info.samples) * sample_bytes;
+    let row_bytes = u64::from(info.chunk_width) * plane_samples as u64 * sample_bytes;
     let expected = row_bytes
         .checked_mul(u64::from(stored_rows))
-        .ok_or(Error::Corrupt("tiff: image too large"))?;
-    let data = read_chunk(input, info, index, raster::to_usize(expected)?)?;
+        .ok_or_else(too_large)?;
+    let expected = raster::to_usize(expected)?;
+    let row_bytes = raster::to_usize(row_bytes)?;
 
+    // The visible pixels, interleaved, as 8-bit samples.
     let columns = raster::to_usize(u64::from(columns))?;
-    let width = raster::to_usize(u64::from(info.width))?;
-    // chunk_width and samples are validated non-zero, so rows are non-empty.
-    for (row, stored) in data
-        .chunks_exact(raster::to_usize(row_bytes)?)
-        .take(raster::to_usize(u64::from(rows))?)
-        .enumerate()
-    {
-        let values = raster::row_samples(stored, info.sixteen_bit, order, info.predictor, samples);
-        let visible = values
-            .get(..columns * samples)
-            .ok_or(Error::Corrupt("tiff: image too large"))?;
+    let row_len = columns.checked_mul(samples).ok_or_else(too_large)?;
+    let rows = raster::to_usize(u64::from(rows))?;
+    let mut pixels = vec![0u8; row_len.checked_mul(rows).ok_or_else(too_large)?];
+    for plane in 0..planes {
+        let index = plane
+            .checked_mul(info.chunks_per_plane)
+            .and_then(|first| first.checked_add(position))
+            .ok_or_else(too_large)?;
+        let data = read_chunk(input, info, index, expected)?;
+        // chunk_width and samples are validated non-zero, so no chunk is empty.
+        for (stored, target) in data
+            .chunks_exact(row_bytes)
+            .zip(pixels.chunks_exact_mut(row_len))
+        {
+            let values = raster::row_samples(
+                stored,
+                info.sixteen_bit,
+                order,
+                info.predictor,
+                plane_samples,
+            );
+            for (pixel, value) in target
+                .chunks_exact_mut(samples)
+                .zip(values.chunks_exact(plane_samples))
+            {
+                pixel
+                    .get_mut(plane..plane + plane_samples)
+                    .ok_or_else(too_large)?
+                    .copy_from_slice(value);
+            }
+        }
+    }
+
+    let width = u64::from(info.width);
+    for (row, values) in pixels.chunks_exact(row_len).enumerate() {
         let start = (u64::from(y0) + row as u64)
-            .checked_mul(width as u64)
+            .checked_mul(width)
             .and_then(|pixel| pixel.checked_add(u64::from(x0)))
             .and_then(|pixel| pixel.checked_mul(4))
-            .ok_or(Error::Corrupt("tiff: image too large"))?;
+            .ok_or_else(too_large)?;
         let start = raster::to_usize(start)?;
         let target = out
             .get_mut(start..start + columns * 4)
-            .ok_or(Error::Corrupt("tiff: image too large"))?;
+            .ok_or_else(too_large)?;
         raster::expand_row(
-            visible,
+            values,
             columns,
             info.photometric,
             samples,
@@ -141,6 +174,9 @@ pub(crate) struct ImageInfo {
     pub photometric: Photometric,
     /// Strips are `width` by RowsPerStrip; tiles are TileWidth by TileLength.
     pub tiled: bool,
+    /// PlanarConfiguration 2: one run of `chunks_per_plane` chunks per sample.
+    pub planar: bool,
+    pub chunks_per_plane: usize,
     pub chunk_width: u32,
     pub chunk_height: u32,
     pub chunk_offsets: Vec<u32>,
@@ -220,9 +256,11 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
     if ifd.scalar_u32(tags::ORIENTATION)?.unwrap_or(1) != 1 {
         return Err(Error::UnsupportedFeature("tiff: orientation"));
     }
-    if ifd.scalar_u32(tags::PLANAR_CONFIGURATION)?.unwrap_or(1) != 1 {
-        return Err(Error::UnsupportedFeature("tiff: planar configuration 2"));
-    }
+    let planar = match ifd.scalar_u32(tags::PLANAR_CONFIGURATION)?.unwrap_or(1) {
+        1 => false,
+        2 => true,
+        _ => return Err(Error::Corrupt("tiff: planar configuration")),
+    };
     let predictor = match ifd.scalar_u32(tags::PREDICTOR)?.unwrap_or(1) {
         1 => false,
         2 => true,
@@ -244,7 +282,11 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         }
         (width, rows_per_strip)
     };
-    let chunks = chunk_count(width, chunk_width) * chunk_count(height, chunk_height);
+    let per_plane = chunk_count(width, chunk_width) * chunk_count(height, chunk_height);
+    let planes = if planar { u64::from(samples) } else { 1 };
+    let chunks = per_plane
+        .checked_mul(planes)
+        .ok_or(Error::Corrupt("tiff: image too large"))?;
     // Strips may list spare entries; a tile table must match the grid exactly.
     let fits = |len: usize| {
         let len = len as u64;
@@ -324,6 +366,9 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         predictor,
         photometric,
         tiled,
+        planar,
+        // Fits: the offset table holds at least this many entries.
+        chunks_per_plane: per_plane as usize,
         chunk_width,
         chunk_height,
         chunk_offsets,
@@ -692,13 +737,96 @@ mod tests {
     }
 
     #[test]
-    fn planar_configuration_two_is_unsupported() {
-        let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
+    fn decodes_planar_strips_plane_by_plane() {
+        // Two strips per plane, stored R0 R1 G0 G1 B0 B1.
+        let mut tags = standard(2, 2, 2, 3, 1, 1, 6);
         set(&mut tags, Tag::short(tags::PLANAR_CONFIGURATION, &[2]));
+        let strips = vec![
+            vec![1, 2],
+            vec![3, 4],
+            vec![11, 12],
+            vec![13, 14],
+            vec![21, 22],
+            vec![23, 24],
+        ];
+        let object = decode(&build(&tags, &strips)).expect("decode");
+        let image = object.as_image().expect("image");
+        assert_eq!(
+            image.buffer.data,
+            vec![
+                1, 11, 21, 255, 2, 12, 22, 255, //
+                3, 13, 23, 255, 4, 14, 24, 255,
+            ]
+        );
+    }
+
+    #[test]
+    fn planar_predictor_differences_within_each_plane() {
+        let mut tags = standard(3, 1, 2, 3, 1, 1, 3);
+        set(&mut tags, Tag::short(tags::PLANAR_CONFIGURATION, &[2]));
+        tags.push(Tag::short(tags::PREDICTOR, &[2]));
+        let strips = vec![vec![10, 1, 1], vec![20, 2, 2], vec![30, 3, 3]];
+        let object = decode(&build(&tags, &strips)).expect("decode");
+        let image = object.as_image().expect("image");
+        assert_eq!(
+            image.buffer.data,
+            vec![10, 20, 30, 255, 11, 22, 33, 255, 12, 24, 36, 255]
+        );
+    }
+
+    #[test]
+    fn decodes_planar_tiles_with_partial_right_and_bottom_edges() {
+        // The 3x3 gray tiles above as plane 0 plus an alpha plane, four 2x2
+        // tiles each, padded with 99. The oracle panics on this layout (a
+        // partial bottom row of planar tiles), so it is pinned here.
+        let tags = vec![
+            Tag::short(tags::IMAGE_WIDTH, &[3]),
+            Tag::short(tags::IMAGE_LENGTH, &[3]),
+            Tag::short(tags::BITS_PER_SAMPLE, &[8, 8]),
+            Tag::short(tags::COMPRESSION, &[1]),
+            Tag::short(tags::PHOTOMETRIC, &[1]),
+            Tag::short(tags::SAMPLES_PER_PIXEL, &[2]),
+            Tag::short(tags::PLANAR_CONFIGURATION, &[2]),
+            Tag::short(tags::TILE_WIDTH, &[2]),
+            Tag::short(tags::TILE_LENGTH, &[2]),
+            Tag::long(tags::TILE_OFFSETS, &[0; 8]),
+            Tag::long(tags::TILE_BYTE_COUNTS, &[0; 8]),
+        ];
+        let mut tiles = gray_tiles();
+        tiles.extend([
+            vec![101, 102, 104, 105],
+            vec![103, 99, 106, 99],
+            vec![107, 108, 99, 99],
+            vec![109, 99, 99, 99],
+        ]);
+        let object = decode(&build(&tags, &tiles)).expect("decode");
+        let image = object.as_image().expect("image");
+        let expected: Vec<u8> = (1..=9u8)
+            .flat_map(|value| [value, value, value, value + 100])
+            .collect();
+        assert_eq!(image.buffer.data, expected);
+    }
+
+    #[test]
+    fn planar_tables_must_cover_every_plane() {
+        let mut tags = standard(2, 2, 2, 3, 1, 1, 6);
+        set(&mut tags, Tag::short(tags::PLANAR_CONFIGURATION, &[2]));
+        let mut bytes = build(&tags, &vec![vec![0, 0]; 6]);
+        patch_count(&mut bytes, tags::STRIP_OFFSETS, 5);
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::Corrupt("tiff: strip offsets")
+        ));
+    }
+
+    #[test]
+    fn unknown_planar_configuration_is_corrupt() {
+        let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
+        set(&mut tags, Tag::short(tags::PLANAR_CONFIGURATION, &[3]));
         let bytes = build(&tags, &[vec![0; 3]]);
         assert!(matches!(
             decode_error(&bytes),
-            Error::UnsupportedFeature("tiff: planar configuration 2")
+            Error::Corrupt("tiff: planar configuration")
         ));
     }
 
