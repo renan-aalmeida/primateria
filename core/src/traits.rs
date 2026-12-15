@@ -1,7 +1,17 @@
-use crate::{EncodeOptions, FormatId, Limits, Object, Result};
+use crate::{EncodeOptions, Limits, Object, Result};
+
+/// How sure a probe is that the input is its format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Confidence {
+    No,
+    /// Plausible, but another format's full signature should win.
+    Weak,
+    Certain,
+}
 
 pub trait Probe {
-    fn probe(&self, head: &[u8]) -> Option<FormatId>;
+    /// Sees the whole input.
+    fn probe(&self, input: &[u8]) -> Confidence;
 }
 
 pub trait Decoder {

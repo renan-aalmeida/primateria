@@ -1,15 +1,15 @@
-use midas_core::{FormatId, Probe};
+use midas_core::{Confidence, Probe};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct JpegProbe;
 
 impl Probe for JpegProbe {
-    /// `Some(FormatId::Jpeg)` iff `head.len() >= 3 && head[0..3] == [0xFF, 0xD8, 0xFF]`.
-    fn probe(&self, head: &[u8]) -> Option<FormatId> {
-        if head.len() >= 3 && head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF {
-            Some(FormatId::Jpeg)
+    /// `Certain` iff the input starts with `FF D8 FF`, else `No`.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        if input.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            Confidence::Certain
         } else {
-            None
+            Confidence::No
         }
     }
 }
@@ -20,23 +20,23 @@ mod tests {
 
     #[test]
     fn detects_start_of_image() {
-        assert_eq!(JpegProbe.probe(&[0xFF, 0xD8, 0xFF]), Some(FormatId::Jpeg));
+        assert_eq!(JpegProbe.probe(&[0xFF, 0xD8, 0xFF]), Confidence::Certain);
         assert_eq!(
             JpegProbe.probe(&[0xFF, 0xD8, 0xFF, 0xE0]),
-            Some(FormatId::Jpeg)
+            Confidence::Certain
         );
     }
 
     #[test]
     fn rejects_short_input() {
-        assert_eq!(JpegProbe.probe(&[]), None);
-        assert_eq!(JpegProbe.probe(&[0xFF]), None);
-        assert_eq!(JpegProbe.probe(&[0xFF, 0xD8]), None);
+        assert_eq!(JpegProbe.probe(&[]), Confidence::No);
+        assert_eq!(JpegProbe.probe(&[0xFF]), Confidence::No);
+        assert_eq!(JpegProbe.probe(&[0xFF, 0xD8]), Confidence::No);
     }
 
     #[test]
     fn rejects_other_signatures() {
-        assert_eq!(JpegProbe.probe(b"\x89PNG\r\n\x1a\n"), None);
-        assert_eq!(JpegProbe.probe(b"RIFF\x24\x00\x00\x00WEBP"), None);
+        assert_eq!(JpegProbe.probe(b"\x89PNG\r\n\x1a\n"), Confidence::No);
+        assert_eq!(JpegProbe.probe(b"RIFF\x24\x00\x00\x00WEBP"), Confidence::No);
     }
 }

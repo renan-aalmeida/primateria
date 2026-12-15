@@ -4,18 +4,18 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use midas_core::{
-    Decoder, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer, Limits, Object, Probe,
-    Registry, Result,
+    Confidence, Decoder, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer, Limits,
+    Object, Probe, Registry, Result,
 };
 
 struct MockProbe {
-    answer: Option<FormatId>,
-    seen_head_len: Arc<AtomicUsize>,
+    answer: Confidence,
+    seen_input_len: Arc<AtomicUsize>,
 }
 
 impl Probe for MockProbe {
-    fn probe(&self, head: &[u8]) -> Option<FormatId> {
-        self.seen_head_len.store(head.len(), Ordering::SeqCst);
+    fn probe(&self, input: &[u8]) -> Confidence {
+        self.seen_input_len.store(input.len(), Ordering::SeqCst);
         self.answer
     }
 }
@@ -63,7 +63,7 @@ fn one_pixel_image() -> Object {
 }
 
 fn registry_with(
-    probe_answer: Option<FormatId>,
+    probe_answer: Confidence,
     decode_result: Result<Object>,
 ) -> (
     Registry,
@@ -82,7 +82,7 @@ fn registry_with(
         FormatId::Webp,
         Box::new(MockProbe {
             answer: probe_answer,
-            seen_head_len: head_len.clone(),
+            seen_input_len: head_len.clone(),
         }),
     );
     registry.register_decoder(
@@ -113,7 +113,7 @@ fn registry_with(
 #[test]
 fn convert_probes_decodes_and_encodes() {
     let (registry, _head, _calls, encode_called, encode_width) =
-        registry_with(Some(FormatId::Webp), Ok(one_pixel_image()));
+        registry_with(Confidence::Certain, Ok(one_pixel_image()));
 
     let converted = registry.convert(&[1, 2, 3], FormatId::Png).unwrap();
     assert_eq!(converted, b"png".to_vec());
@@ -123,7 +123,8 @@ fn convert_probes_decodes_and_encodes() {
 
 #[test]
 fn convert_without_probe_match_is_unsupported_format() {
-    let (registry, _head, decode_calls, _enc, _w) = registry_with(None, Ok(one_pixel_image()));
+    let (registry, _head, decode_calls, _enc, _w) =
+        registry_with(Confidence::No, Ok(one_pixel_image()));
 
     let err = registry.convert(&[1, 2, 3], FormatId::Png).unwrap_err();
     assert!(matches!(err, Error::UnsupportedFormat));
@@ -133,7 +134,7 @@ fn convert_without_probe_match_is_unsupported_format() {
 #[test]
 fn convert_to_format_without_encoder_is_unsupported_format() {
     let (registry, _head, decode_calls, _enc, _w) =
-        registry_with(Some(FormatId::Webp), Ok(one_pixel_image()));
+        registry_with(Confidence::Certain, Ok(one_pixel_image()));
 
     let err = registry.convert(&[1, 2, 3], FormatId::Bmp).unwrap_err();
     assert!(matches!(err, Error::UnsupportedFormat));
@@ -143,7 +144,7 @@ fn convert_to_format_without_encoder_is_unsupported_format() {
 #[test]
 fn convert_propagates_decoder_error() {
     let (registry, _head, _calls, _enc, _w) =
-        registry_with(Some(FormatId::Webp), Err(Error::Corrupt("boom")));
+        registry_with(Confidence::Certain, Err(Error::Corrupt("boom")));
 
     let err = registry.convert(&[1, 2, 3], FormatId::Png).unwrap_err();
     assert!(matches!(err, Error::Corrupt("boom")));
@@ -152,7 +153,7 @@ fn convert_propagates_decoder_error() {
 #[test]
 fn convert_checks_input_bytes_before_decoding() {
     let (registry, _head, decode_calls, _enc, _w) =
-        registry_with(Some(FormatId::Webp), Ok(one_pixel_image()));
+        registry_with(Confidence::Certain, Ok(one_pixel_image()));
 
     let limits = Limits {
         max_input_bytes: 2,
@@ -195,10 +196,72 @@ fn empty_registry_reports_unsupported() {
 }
 
 #[test]
-fn probe_passes_at_most_probe_head_len_bytes() {
-    let (registry, head_len, _calls, _enc, _w) =
-        registry_with(Some(FormatId::Webp), Ok(one_pixel_image()));
+fn probe_sees_the_whole_input() {
+    let (registry, input_len, _calls, _enc, _w) =
+        registry_with(Confidence::Certain, Ok(one_pixel_image()));
 
     assert_eq!(registry.probe(&[0u8; 100]), Some(FormatId::Webp));
-    assert_eq!(head_len.load(Ordering::SeqCst), 16);
+    assert_eq!(input_len.load(Ordering::SeqCst), 100);
+}
+
+struct FixedProbe(Confidence);
+
+impl Probe for FixedProbe {
+    fn probe(&self, _input: &[u8]) -> Confidence {
+        self.0
+    }
+}
+
+fn probe_with(answers: &[(FormatId, Confidence)]) -> Option<FormatId> {
+    let mut registry = Registry::new();
+    for &(id, confidence) in answers {
+        registry.register_probe(id, Box::new(FixedProbe(confidence)));
+    }
+    registry.probe(b"input")
+}
+
+#[test]
+fn confidence_orders_no_weak_certain() {
+    assert!(Confidence::No < Confidence::Weak);
+    assert!(Confidence::Weak < Confidence::Certain);
+}
+
+#[test]
+fn probe_tie_goes_to_the_first_registered() {
+    use Confidence::{Certain, Weak};
+    assert_eq!(
+        probe_with(&[(FormatId::Bmp, Weak), (FormatId::Png, Weak)]),
+        Some(FormatId::Bmp)
+    );
+    assert_eq!(
+        probe_with(&[(FormatId::Png, Certain), (FormatId::Bmp, Certain)]),
+        Some(FormatId::Png)
+    );
+}
+
+#[test]
+fn probe_weak_loses_to_certain_in_any_order() {
+    use Confidence::{Certain, No, Weak};
+    assert_eq!(
+        probe_with(&[(FormatId::Bmp, Weak), (FormatId::Png, Certain)]),
+        Some(FormatId::Png)
+    );
+    assert_eq!(
+        probe_with(&[(FormatId::Png, Certain), (FormatId::Bmp, Weak)]),
+        Some(FormatId::Png)
+    );
+    assert_eq!(
+        probe_with(&[(FormatId::Png, No), (FormatId::Bmp, Weak)]),
+        Some(FormatId::Bmp)
+    );
+}
+
+#[test]
+fn probe_with_every_answer_no_is_none() {
+    use Confidence::No;
+    assert_eq!(
+        probe_with(&[(FormatId::Bmp, No), (FormatId::Png, No)]),
+        None
+    );
+    assert_eq!(probe_with(&[]), None);
 }
