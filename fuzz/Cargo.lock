@@ -77,67 +77,163 @@ dependencies = [
 
 [[package]]
 name = "midas-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
+name = "midas-format-aiff"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-bmp"
-version = "0.1.0"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-csv"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-flac"
+version = "1.0.0"
 dependencies = [
  "midas-core",
 ]
 
 [[package]]
 name = "midas-format-gif"
-version = "0.1.0"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-ico"
+version = "1.0.0"
 dependencies = [
  "midas-core",
 ]
 
 [[package]]
 name = "midas-format-jpeg"
-version = "0.1.0"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-json"
+version = "1.0.0"
 dependencies = [
  "midas-core",
 ]
 
 [[package]]
 name = "midas-format-png"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "midas-core",
  "miniz_oxide",
+]
+
+[[package]]
+name = "midas-format-pnm"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-qoi"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-tga"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
 ]
 
 [[package]]
 name = "midas-format-tiff"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "midas-core",
  "miniz_oxide",
 ]
 
 [[package]]
+name = "midas-format-toml"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-wav"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-webp"
-version = "0.1.0"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-xml"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-yaml"
+version = "1.0.0"
 dependencies = [
  "midas-core",
 ]
 
 [[package]]
 name = "midas-fuzz"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "libfuzzer-sys",
  "midas-core",
+ "midas-format-aiff",
  "midas-format-bmp",
+ "midas-format-csv",
+ "midas-format-flac",
  "midas-format-gif",
+ "midas-format-ico",
  "midas-format-jpeg",
+ "midas-format-json",
  "midas-format-png",
+ "midas-format-pnm",
+ "midas-format-qoi",
+ "midas-format-tga",
  "midas-format-tiff",
+ "midas-format-toml",
+ "midas-format-wav",
  "midas-format-webp",
+ "midas-format-xml",
+ "midas-format-yaml",
 ]
 
 [[package]]
