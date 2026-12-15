@@ -22,6 +22,8 @@ const LOSSY: [&str; 13] = [
     "webp-lossy-flat-m2-q30-64x48.webp",
 ];
 
+const ALPHA: [&str; 2] = ["webp-alpha-flat-36x28.webp", "webp-alpha-wave-37x29.webp"];
+
 fn fixture(name: &str) -> Vec<u8> {
     let path = format!(
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/{}"),
@@ -65,11 +67,21 @@ fn lossy_fixtures_have_simple_vp8_containers() {
     for name in LOSSY {
         assert_eq!(&fixture(name)[12..16], b"VP8 ", "{name}");
     }
+    for name in ALPHA {
+        let bytes = fixture(name);
+        assert_eq!(&bytes[12..16], b"VP8X", "{name}");
+        assert_eq!(&bytes[30..34], b"ALPH", "{name}");
+    }
 }
 
 #[test]
 fn lossy_fixtures_match_oracle() {
     assert_exact(&LOSSY);
+}
+
+#[test]
+fn alpha_fixtures_match_oracle() {
+    assert_exact(&ALPHA);
 }
 
 #[test]
