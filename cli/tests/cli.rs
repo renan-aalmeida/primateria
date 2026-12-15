@@ -763,13 +763,8 @@ fn convert_background_fills_transparent_pixels() {
         let decoded = image::load_from_memory(&jpeg)
             .expect("oracle decodes our jpeg")
             .to_rgba8();
-        for channel in 0..3 {
-            let actual = decoded.as_raw()[channel];
-            assert!(
-                actual.abs_diff(expected[channel]) <= 2,
-                "{args:?}: channel {channel} is {actual}, want {}",
-                expected[channel]
-            );
+        for (&actual, &want) in decoded.as_raw().iter().zip(&expected) {
+            assert!(actual.abs_diff(want) <= 2, "{args:?}: {actual} vs {want}");
         }
     }
 }
