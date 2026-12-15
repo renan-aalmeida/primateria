@@ -23,10 +23,13 @@
 mod antialias;
 mod bands;
 mod bits;
+mod decoder;
 mod header;
 mod huffman;
 mod huffman_tables;
 mod imdct;
+mod layer3;
+mod probe;
 mod reorder;
 mod requantize;
 mod scalefactors;
@@ -35,3 +38,6 @@ mod stereo;
 mod stream;
 mod synth;
 mod tags;
+
+pub use decoder::Mp3Decoder;
+pub use probe::Mp3Probe;
