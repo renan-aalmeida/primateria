@@ -17,7 +17,9 @@ pub struct Limits {
     pub max_pixels: u64,
     /// Samples across all channels.
     pub max_audio_samples: u64,
-    /// Nesting of arrays and maps.
+    /// Nesting of arrays and maps. Dropping a `Value` recurses, so keep this
+    /// in the low thousands at most: a far higher cap lets hostile input
+    /// overflow the stack.
     pub max_data_depth: u32,
     /// Values a data decoder creates, aliases included.
     pub max_data_nodes: u64,
