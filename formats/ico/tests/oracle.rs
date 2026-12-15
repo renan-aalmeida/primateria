@@ -151,6 +151,17 @@ fn the_oracle_reads_our_encoder_output_exactly() {
 }
 
 #[test]
+fn a_32_bpp_icon_without_a_mask_matches_the_oracle() {
+    // ico-bmp32.ico: 22-byte directory, 40-byte header, 32x32 BGRA, then the mask.
+    let mut bytes = fixture("ico-bmp32.ico");
+    let dib_len = 40 + 32 * 32 * 4;
+    bytes.truncate(22 + dib_len);
+    bytes[14..18].copy_from_slice(&(dib_len as u32).to_le_bytes());
+    let (ours, oracle) = (ours(&bytes), oracle(&bytes));
+    assert_eq!(ours.data, oracle.as_raw().as_slice());
+}
+
+#[test]
 fn png_payload_without_a_registry_is_unsupported() {
     let result = IcoDecoder.decode(
         &fixture("ico-png.ico"),
