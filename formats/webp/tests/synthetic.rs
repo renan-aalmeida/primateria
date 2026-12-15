@@ -5,7 +5,7 @@
 //! libwebp must agree on bytes built from the specification rather than from our
 //! own encoder.
 
-use midas_core::{Decoder, Limits};
+use midas_core::{DecodeContext, Decoder, Limits};
 use midas_format_webp::WebpDecoder;
 
 /// Order in which the 19 code-length-code lengths appear (spec §4.3.1).
@@ -171,7 +171,7 @@ fn vp8l_container(stream: Vec<u8>) -> Vec<u8> {
 /// Decodes with us and with the oracle, asserts they agree, returns our RGBA.
 fn assert_oracle(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let object = WebpDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("our decoder accepts the synthetic stream");
     let image = object.as_image().expect("image object");
     let width = image.buffer.width;

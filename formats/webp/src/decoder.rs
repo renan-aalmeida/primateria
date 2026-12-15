@@ -1,4 +1,6 @@
-use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result};
+use midas_core::{
+    DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
+};
 
 use crate::bitreader::BitReader;
 use crate::container::{self, Bitstream};
@@ -14,7 +16,8 @@ pub(crate) const MAX_HUFFMAN_GROUPS: usize = 8192;
 pub struct WebpDecoder;
 
 impl Decoder for WebpDecoder {
-    fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
+    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+        let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let container = container::parse(input)?;
         let (width, height, bytes) = match container.bitstream {

@@ -3,7 +3,7 @@
 //! `cargo run -p midas-format-webp --example gen_fixtures`.
 //! Run with `--nocapture` to see the per-fixture diff statistics.
 
-use midas_core::{Decoder, Limits};
+use midas_core::{DecodeContext, Decoder, Limits};
 use midas_format_webp::WebpDecoder;
 
 const LOSSY: [&str; 13] = [
@@ -35,7 +35,7 @@ fn fixture(name: &str) -> Vec<u8> {
 /// Max and mean absolute difference against the oracle, over all RGBA bytes.
 fn oracle_diff(name: &str, bytes: &[u8]) -> (u8, f64) {
     let object = WebpDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .unwrap_or_else(|e| panic!("{name}: {e}"));
     let image = object.as_image().expect("image object");
     let oracle = image::load_from_memory(bytes)
@@ -88,7 +88,7 @@ fn alpha_fixtures_match_oracle() {
 fn every_prefix_of_a_lossy_fixture_is_an_error_not_a_panic() {
     let bytes = fixture("webp-lossy-q75-64x64.webp");
     for cut in 0..bytes.len() {
-        let result = WebpDecoder.decode(&bytes[..cut], &Limits::default());
+        let result = WebpDecoder.decode(&bytes[..cut], &DecodeContext::new(&Limits::default()));
         assert!(result.is_err(), "prefix of {cut} bytes decoded");
     }
 }
@@ -109,6 +109,6 @@ fn every_truncated_vp8_payload_is_an_error_not_a_panic() {
         if cut & 1 == 1 {
             file.push(0);
         }
-        let _ = WebpDecoder.decode(&file, &Limits::default());
+        let _ = WebpDecoder.decode(&file, &DecodeContext::new(&Limits::default()));
     }
 }

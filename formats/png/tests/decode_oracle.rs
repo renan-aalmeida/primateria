@@ -1,7 +1,7 @@
 //! Differential tests: our decoder and `image` agree on PNGs written by `image`.
 
 use image::ImageEncoder;
-use midas_core::{Decoder, Limits};
+use midas_core::{DecodeContext, Decoder, Limits};
 use midas_format_png::PngDecoder;
 
 fn encode(width: u32, height: u32, data: &[u8], colour: image::ExtendedColorType) -> Vec<u8> {
@@ -14,7 +14,7 @@ fn encode(width: u32, height: u32, data: &[u8], colour: image::ExtendedColorType
 
 fn assert_matches_oracle(png: &[u8]) {
     let object = PngDecoder
-        .decode(png, &Limits::default())
+        .decode(png, &DecodeContext::new(&Limits::default()))
         .expect("our decoder");
     let image = object.as_image().expect("image object");
     let ours = image.buffer.data.clone();
@@ -152,7 +152,7 @@ fn every_depth_and_interlace_fixture_matches_oracle() {
     for name in FIXTURES {
         let png = fixture(name);
         let ours = PngDecoder
-            .decode(&png, &Limits::default())
+            .decode(&png, &DecodeContext::new(&Limits::default()))
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let ours = ours.as_image().expect("image object");
         let oracle = image::load_from_memory(&png)
@@ -172,7 +172,7 @@ fn truncated_fixtures_are_corrupt_and_never_panic() {
     for name in FIXTURES {
         let png = fixture(name);
         for len in 0..png.len() {
-            let result = PngDecoder.decode(&png[..len], &Limits::default());
+            let result = PngDecoder.decode(&png[..len], &DecodeContext::new(&Limits::default()));
             assert!(
                 matches!(result, Err(midas_core::Error::Corrupt(_))),
                 "{name} cut at {len}: {result:?}"

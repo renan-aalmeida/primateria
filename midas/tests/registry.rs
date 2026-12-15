@@ -183,7 +183,11 @@ impl midas::Probe for StubProbe {
 struct StubDecoder;
 
 impl midas::Decoder for StubDecoder {
-    fn decode(&self, _input: &[u8], _limits: &midas::Limits) -> midas::Result<midas::Object> {
+    fn decode(
+        &self,
+        _input: &[u8],
+        _ctx: &midas::DecodeContext<'_>,
+    ) -> midas::Result<midas::Object> {
         Err(midas::Error::UnsupportedFormat)
     }
 }
@@ -209,6 +213,8 @@ fn core_api_is_re_exported() {
     let _format = midas::PixelFormat::Rgba8;
     let _meta = midas::Metadata::default();
     let _limits = midas::Limits::default();
+    let _ctx = midas::DecodeContext::new(&_limits);
+    let _confidence = midas::Confidence::Certain;
     let _opts = midas::EncodeOptions::default();
     let _id = midas::FormatId::Png;
     let _registry = midas::Registry::new();

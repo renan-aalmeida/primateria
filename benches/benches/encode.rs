@@ -10,7 +10,7 @@ use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughpu
 use midas_benches::{
     fixture, pixel_count, synthetic_image, ENCODE_SIZE, SMALL_SIZE, WEBP_ENCODE_SIZE,
 };
-use midas_core::{Decoder, EncodeOptions, Encoder, Limits, Object};
+use midas_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object};
 use midas_format_bmp::{BmpDecoder, BmpEncoder};
 use midas_format_gif::{GifDecoder, GifEncoder};
 use midas_format_jpeg::{JpegDecoder, JpegEncoder};
@@ -100,31 +100,31 @@ fn tiff_encode(object: &Object) -> Vec<u8> {
 
 fn webp_bytes(bytes: &[u8]) -> Object {
     WebpDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("webp fixture decodes")
 }
 
 fn jpeg_bytes(bytes: &[u8]) -> Object {
     JpegDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("jpeg fixture decodes")
 }
 
 fn bmp_bytes(bytes: &[u8]) -> Object {
     BmpDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("bmp fixture decodes")
 }
 
 fn gif_bytes(bytes: &[u8]) -> Object {
     GifDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("gif fixture decodes")
 }
 
 fn tiff_bytes(bytes: &[u8]) -> Object {
     TiffDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("tiff fixture decodes")
 }
 

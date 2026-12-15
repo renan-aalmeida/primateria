@@ -1,6 +1,6 @@
 //! Oracle differential tests on the committed VP8L fixtures.
 
-use midas_core::{Decoder, EncodeOptions, Encoder, Limits};
+use midas_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits};
 use midas_format_png::PngEncoder;
 use midas_format_webp::{WebpDecoder, WebpEncoder};
 
@@ -14,7 +14,7 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn our_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let object = WebpDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("decode");
     let image = object.as_image().expect("image object");
     (
@@ -68,7 +68,7 @@ fn palette_fixture_matches_oracle() {
 fn png_roundtrip_matches_oracle() {
     let bytes = fixture("lossless.webp");
     let object = WebpDecoder
-        .decode(&bytes, &Limits::default())
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
         .expect("decode");
     let png = PngEncoder
         .encode(&object, &EncodeOptions::default())
@@ -87,14 +87,14 @@ fn our_encoder_round_trips_the_fixtures() {
     for name in ["lossless.webp", "palette.webp"] {
         let bytes = fixture(name);
         let decoded = WebpDecoder
-            .decode(&bytes, &Limits::default())
+            .decode(&bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode fixture");
 
         let webp = WebpEncoder
             .encode(&decoded, &EncodeOptions::default())
             .expect("encode webp");
         let redecoded = WebpDecoder
-            .decode(&webp, &Limits::default())
+            .decode(&webp, &DecodeContext::new(&Limits::default()))
             .expect("decode our webp");
         assert_eq!(decoded, redecoded, "{name} changed on a re-encode");
 

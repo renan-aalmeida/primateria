@@ -163,7 +163,7 @@ fn push_u32(out: &mut Vec<u8>, value: u32) {
 mod tests {
     use super::*;
     use crate::decoder::TiffDecoder;
-    use midas_core::{Decoder, Image, Limits};
+    use midas_core::{DecodeContext, Decoder, Image, Limits};
 
     fn encode_object(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Vec<u8> {
         let buffer = ImageBuffer::new(width, height, format, data).expect("buffer");
@@ -369,7 +369,7 @@ mod tests {
         }
         let bytes = encode_object(width, height, PixelFormat::Rgb8, source.clone());
         let object = TiffDecoder
-            .decode(&bytes, &Limits::default())
+            .decode(&bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode our tiff");
         let image = object.as_image().expect("image");
         assert_eq!((image.buffer.width, image.buffer.height), (width, height));
@@ -390,7 +390,7 @@ mod tests {
             .collect();
         let bytes = encode_object(width, height, PixelFormat::Rgba8, source.clone());
         let object = TiffDecoder
-            .decode(&bytes, &Limits::default())
+            .decode(&bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode our tiff");
         assert_eq!(object.as_image().expect("image").buffer.data, source);
     }

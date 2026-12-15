@@ -9,7 +9,9 @@
 //! upsampling is nearest-neighbour, i.e. each chroma sample is repeated over
 //! its `max_h / h_i` by `max_v / v_i` output region.
 
-use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result};
+use midas_core::{
+    DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
+};
 
 use crate::bitreader::BitReader;
 use crate::colour::DecodeTables;
@@ -27,7 +29,8 @@ const MAX_PROGRESSIVE_SCANS: usize = 500;
 pub struct JpegDecoder;
 
 impl Decoder for JpegDecoder {
-    fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
+    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+        let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         decode_frame(input, limits)
     }
@@ -685,7 +688,7 @@ mod tests {
 
     fn decode_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
         let object = JpegDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode");
         let image = object.as_image().expect("image");
         (
@@ -973,7 +976,9 @@ mod tests {
     fn truncated_scan_is_corrupt() {
         let mut stream = grayscale_stream(8, 8, &[]);
         stream.truncate(stream.len() - 2);
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: truncated data")));
     }
 
@@ -981,20 +986,26 @@ mod tests {
     fn missing_eoi_is_an_error() {
         let mut stream = grayscale_stream(8, 8, &[0x3F]);
         stream.truncate(stream.len() - 2);
-        assert!(JpegDecoder.decode(&stream, &Limits::default()).is_err());
+        assert!(JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .is_err());
     }
 
     #[test]
     fn bad_huffman_code_is_corrupt() {
         let stream = grayscale_stream(8, 8, &[0xFF, 0x00, 0xFF, 0x00]);
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: invalid Huffman code")));
     }
 
     #[test]
     fn dnl_height_is_unsupported() {
         let stream = grayscale_stream(8, 0, &[0x3F]);
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(err, Error::UnsupportedFeature("jpeg: DNL height")));
     }
 
@@ -1003,7 +1014,9 @@ mod tests {
         let mut stream = grayscale_stream(8, 8, &[0x3F]);
         let sof = find_sof(&stream);
         stream[sof + 1] = 0xC2;
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(
             err,
             Error::Corrupt("jpeg: invalid scan parameters")
@@ -1015,7 +1028,9 @@ mod tests {
         let mut stream = grayscale_stream(8, 8, &[0x3F]);
         let sof = find_sof(&stream);
         stream[sof + 1] = 0xC9;
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(
             err,
             Error::UnsupportedFeature("jpeg: arithmetic-coded JPEG")
@@ -1029,14 +1044,18 @@ mod tests {
         let mut sof = vec![8, 0, 8, 0, 8, 4];
         sof.extend_from_slice(&[1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0]);
         stream.extend(segment(0xC0, &sof));
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(err, Error::UnsupportedFeature("jpeg: CMYK/YCCK")));
     }
 
     #[test]
     fn oversized_dimensions_hit_a_limit() {
         let stream = grayscale_stream(0xFFFF, 0xFFFF, &[0x3F]);
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(err, Error::LimitExceeded(_)));
     }
 
@@ -1045,7 +1064,9 @@ mod tests {
         let mut stream = grayscale_stream(8, 8, &[0x3F]);
         stream.truncate(stream.len() - 2);
         stream.extend(segment(0xDA, &[1, 1, 0x00, 0, 63, 0]));
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: multiple scans")));
     }
 
@@ -1116,7 +1137,9 @@ mod tests {
         let stream = with_components(16, 16, YCC_444, |components| {
             write_scans(0xC0, 16, 16, components, &YCC_NON_INTERLEAVED[..2], 0)
         });
-        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&Limits::default()))
+            .unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: missing scan")));
     }
 
@@ -1159,7 +1182,7 @@ mod tests {
 
     fn decode_err(stream: &[u8]) -> Error {
         JpegDecoder
-            .decode(stream, &Limits::default())
+            .decode(stream, &DecodeContext::new(&Limits::default()))
             .expect_err("hostile stream must be rejected")
     }
 
@@ -1260,7 +1283,9 @@ mod tests {
         };
         // 8x8 fits exactly; 9x8 needs two blocks of coefficients.
         let fits = progressive_gray(8, 8, &zero_dc_scan(&[0x7F]));
-        JpegDecoder.decode(&fits, &limits).unwrap();
+        JpegDecoder
+            .decode(&fits, &DecodeContext::new(&limits))
+            .unwrap();
         let mut stream = progressive_gray(8, 8, &zero_dc_scan(&[0x3F]));
         let sof = stream
             .windows(2)
@@ -1268,7 +1293,9 @@ mod tests {
             .unwrap();
         stream[sof + 6] = 7; // height 7 still fits max_pixels...
         stream[sof + 8] = 9; // ...but width 9 pads to two blocks.
-        let err = JpegDecoder.decode(&stream, &limits).unwrap_err();
+        let err = JpegDecoder
+            .decode(&stream, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(err, Error::LimitExceeded("pixels")));
     }
 }

@@ -13,7 +13,7 @@
 
 use std::path::PathBuf;
 
-use midas_core::{Decoder, Limits};
+use midas_core::{DecodeContext, Decoder, Limits};
 
 use crate::colour;
 use crate::encoder::{
@@ -713,7 +713,7 @@ fn interleaved_sequential_output_matches_the_baseline_encoder_pixels() {
     // Same coefficients, different Huffman tables: decoded pixels agree.
     let decode = |bytes: &[u8]| {
         let object = crate::JpegDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode");
         object.as_image().expect("image").buffer.data.clone()
     };

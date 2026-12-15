@@ -1,6 +1,6 @@
 //! Hostile and out-of-scope input must produce errors, never panics.
 
-use midas_core::{Decoder, Error, Limits};
+use midas_core::{DecodeContext, Decoder, Error, Limits};
 use midas_format_webp::WebpDecoder;
 
 fn riff(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
@@ -32,7 +32,9 @@ fn lossless_fixture() -> Vec<u8> {
 #[test]
 fn garbage_lossy_vp8_is_corrupt() {
     let bytes = riff(&[(b"VP8 ", b"not really a lossy stream")]);
-    let err = WebpDecoder.decode(&bytes, &Limits::default()).unwrap_err();
+    let err = WebpDecoder
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
+        .unwrap_err();
     assert!(matches!(
         err,
         Error::Corrupt("webp: lossy VP8 bad start code")
@@ -42,21 +44,27 @@ fn garbage_lossy_vp8_is_corrupt() {
 #[test]
 fn vp8x_without_an_image_is_corrupt() {
     let bytes = riff(&[(b"VP8X", &[0u8; 10])]);
-    let err = WebpDecoder.decode(&bytes, &Limits::default()).unwrap_err();
+    let err = WebpDecoder
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
+        .unwrap_err();
     assert!(matches!(err, Error::Corrupt("webp: missing image chunk")));
 }
 
 #[test]
 fn bad_signature_is_corrupt() {
     let bytes = riff(&[(b"VP8L", &[0u8; 5])]);
-    let err = WebpDecoder.decode(&bytes, &Limits::default()).unwrap_err();
+    let err = WebpDecoder
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
+        .unwrap_err();
     assert!(matches!(err, Error::Corrupt("webp: bad vp8l signature")));
 }
 
 #[test]
 fn nonzero_version_is_corrupt() {
     let bytes = riff(&[(b"VP8L", &[0x2f, 0, 0, 0, 0x20])]);
-    let err = WebpDecoder.decode(&bytes, &Limits::default()).unwrap_err();
+    let err = WebpDecoder
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
+        .unwrap_err();
     assert!(matches!(
         err,
         Error::Corrupt("webp: unsupported vp8l version")
@@ -66,7 +74,9 @@ fn nonzero_version_is_corrupt() {
 #[test]
 fn oversized_dimensions_hit_pixel_limit() {
     let bytes = riff(&[(b"VP8L", &[0x2f, 0xFF, 0xFF, 0xFF, 0x0F])]);
-    let err = WebpDecoder.decode(&bytes, &Limits::default()).unwrap_err();
+    let err = WebpDecoder
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
+        .unwrap_err();
     assert!(matches!(err, Error::LimitExceeded("pixels")));
 }
 
@@ -77,7 +87,9 @@ fn input_byte_limit_is_enforced() {
         max_input_bytes: 8,
         ..Limits::default()
     };
-    let err = WebpDecoder.decode(&bytes, &limits).unwrap_err();
+    let err = WebpDecoder
+        .decode(&bytes, &DecodeContext::new(&limits))
+        .unwrap_err();
     assert!(matches!(err, Error::LimitExceeded("input bytes")));
 }
 
@@ -86,7 +98,7 @@ fn truncated_stream_is_an_error_not_a_panic() {
     let bytes = lossless_fixture();
     let cuts = [0, 4, 12, 20, 32, bytes.len() / 2];
     for cut in cuts {
-        let result = WebpDecoder.decode(&bytes[..cut], &Limits::default());
+        let result = WebpDecoder.decode(&bytes[..cut], &DecodeContext::new(&Limits::default()));
         assert!(
             result.is_err(),
             "prefix of {cut} bytes should not decode successfully"

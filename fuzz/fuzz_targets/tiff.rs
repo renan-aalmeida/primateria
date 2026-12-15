@@ -1,9 +1,9 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use midas_core::{Decoder, Limits};
+use midas_core::{DecodeContext, Decoder, Limits};
 use midas_format_tiff::TiffDecoder;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = TiffDecoder.decode(data, &Limits::default());
+    let _ = TiffDecoder.decode(data, &DecodeContext::new(&Limits::default()));
 });
