@@ -1064,6 +1064,28 @@ mod tests {
     }
 
     #[test]
+    fn apng_decodes_only_the_default_image() {
+        let raw = scanlines(1, 1, 4, 0, &[1, 2, 3, 4]);
+        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6);
+        let png = assemble(
+            1,
+            1,
+            8,
+            6,
+            0,
+            &[
+                (b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]),
+                (b"fcTL", &[0; 26]),
+                (b"IDAT", &compressed),
+                (b"fcTL", &[0; 26]),
+                (b"fdAT", b"second frame, never inflated"),
+                (b"IEND", &[]),
+            ],
+        );
+        assert_eq!(decode(&png).2, vec![1, 2, 3, 4]);
+    }
+
+    #[test]
     fn unknown_interlace_method_is_corrupt() {
         let png = assemble(1, 1, 8, 0, 2, &[(b"IDAT", &[]), (b"IEND", &[])]);
         assert!(matches!(
