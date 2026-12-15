@@ -16,10 +16,15 @@
 
 mod bits;
 mod codebook;
+mod decoder;
 mod floor;
 mod header;
 mod mapping;
 mod mdct;
 mod ogg;
+mod probe;
 mod residue;
 mod window;
+
+pub use decoder::VorbisDecoder;
+pub use probe::VorbisProbe;
