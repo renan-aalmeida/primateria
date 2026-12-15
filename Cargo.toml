@@ -27,7 +27,7 @@ members = [
     "midas",
     "wasm",
 ]
-exclude = ["fuzz"]
+exclude = ["fuzz", "compare"]
 
 [workspace.package]
 version = "1.0.0"

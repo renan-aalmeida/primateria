@@ -1,3 +1,8 @@
 /target
 /docs/plans/
 /out.png
+/compare/target/
+/compare/inputs/
+/compare/suites/
+/compare/results/
+/compare/.venv/
