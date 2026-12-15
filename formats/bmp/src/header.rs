@@ -139,7 +139,8 @@ pub(crate) fn parse_info_header(input: &[u8]) -> Result<InfoHeader> {
     }
     // BI_JPEG and BI_PNG may leave the depth (0) to the embedded image.
     let embedded = matches!(compression, 4 | 5);
-    if !matches!(bit_count, 1 | 4 | 8 | 16 | 24 | 32) && !(embedded && bit_count == 0) {
+    let valid_depth = matches!(bit_count, 1 | 4 | 8 | 16 | 24 | 32) || (embedded && bit_count == 0);
+    if !valid_depth {
         return Err(Error::Corrupt("bmp: invalid bit depth"));
     }
     if width_raw < 0 {
