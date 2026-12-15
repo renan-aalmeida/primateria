@@ -10,8 +10,13 @@ fn files(dir: &str) -> Vec<PathBuf> {
         concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/corpus/{}"),
         dir
     );
-    let mut out: Vec<PathBuf> = std::fs::read_dir(&path)
-        .unwrap_or_else(|e| panic!("read {path}: {e}"))
+    // Git drops empty folders, so `unsupported/` is missing once every file converts.
+    let entries = match std::fs::read_dir(&path) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) => panic!("read {path}: {e}"),
+    };
+    let mut out: Vec<PathBuf> = entries
         .map(|entry| entry.expect("dir entry").path())
         .filter(|p| p.is_file())
         .collect();
