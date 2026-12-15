@@ -36,15 +36,24 @@ fn fixture(name: &str) -> Vec<u8> {
 #[cfg(feature = "png")]
 #[test]
 fn webp_converts_to_png() {
-    let out = convert_bytes(&fixture("lossless.webp"), "png", None, None).unwrap();
+    let out = convert_bytes(&fixture("lossless.webp"), "png", None, None, None).unwrap();
     assert!(out.starts_with(PNG_SIGNATURE));
 }
 
 #[cfg(feature = "png")]
 #[test]
 fn bmp_converts_to_png() {
-    let out = convert_bytes(&fixture("bmp-rgb24.bmp"), "png", None, None).unwrap();
+    let out = convert_bytes(&fixture("bmp-rgb24.bmp"), "png", None, None, None).unwrap();
     assert!(out.starts_with(PNG_SIGNATURE));
+}
+
+#[test]
+fn from_forces_the_source_format() {
+    let webp = fixture("lossless.webp");
+    let out = convert_bytes(&webp, "png", None, None, Some("WEBP")).unwrap();
+    assert!(out.starts_with(PNG_SIGNATURE));
+    // Forced, not probed: the BMP decoder gets the WebP bytes and rejects them.
+    assert!(convert_bytes(&webp, "png", None, None, Some("bmp")).is_err());
 }
 
 #[cfg(feature = "jpeg")]
@@ -56,7 +65,7 @@ fn probe_jpeg() {
 #[cfg(feature = "jpeg")]
 #[test]
 fn convert_target_is_case_insensitive() {
-    let out = convert_bytes(&fixture("lossless.webp"), "JPG", None, None).unwrap();
+    let out = convert_bytes(&fixture("lossless.webp"), "JPG", None, None, None).unwrap();
     assert!(out.starts_with(JPEG_SIGNATURE));
 }
 
@@ -86,8 +95,8 @@ fn formats_contains_all_default_formats() {
 #[test]
 fn quality_and_background_reach_the_jpeg_encoder() {
     let photo = fixture("photo-like.png");
-    let default = convert_bytes(&photo, "jpeg", None, None).unwrap();
-    let low = convert_bytes(&photo, "jpeg", Some(30.0), None).unwrap();
+    let default = convert_bytes(&photo, "jpeg", None, None, None).unwrap();
+    let low = convert_bytes(&photo, "jpeg", Some(30.0), None, None).unwrap();
     assert!(
         low.len() < default.len(),
         "{} vs {}",
@@ -97,7 +106,7 @@ fn quality_and_background_reach_the_jpeg_encoder() {
 
     // lossless.webp has 64 translucent pixels.
     let webp = fixture("lossless.webp");
-    let white = convert_bytes(&webp, "jpeg", None, None).unwrap();
-    let black = convert_bytes(&webp, "jpeg", None, Some("000000")).unwrap();
+    let white = convert_bytes(&webp, "jpeg", None, None, None).unwrap();
+    let black = convert_bytes(&webp, "jpeg", None, Some("000000"), None).unwrap();
     assert_ne!(white, black);
 }

@@ -8,14 +8,19 @@ use midas::{EncodeOptions, Error, FormatId, Limits};
 /// accepts `jpg`/`tif`); an unknown name returns [`Error::UnsupportedFormat`].
 /// `quality` (a JS number, whole and `1..=100`) and `background` (hex
 /// `RRGGBB`) default to the encoder's own when `None`; invalid values return
-/// [`Error::InvalidOption`].
+/// [`Error::InvalidOption`]. `from`, parsed like `to`, forces the source
+/// format and skips probing; `None` probes the input.
 pub fn convert_bytes(
     input: &[u8],
     to: &str,
     quality: Option<f64>,
     background: Option<&str>,
+    from: Option<&str>,
 ) -> midas::Result<Vec<u8>> {
     let to = FormatId::from_name(to).ok_or(Error::UnsupportedFormat)?;
+    let from = from
+        .map(|name| FormatId::from_name(name).ok_or(Error::UnsupportedFormat))
+        .transpose()?;
     let mut options = EncodeOptions::default();
     if let Some(quality) = quality {
         options = options.with_quality(quality_from_js(quality)?);
@@ -25,7 +30,11 @@ pub fn convert_bytes(
             parse_hex_rgb(hex).ok_or(Error::InvalidOption("background must be RRGGBB hex"))?;
         options = options.with_background(rgb);
     }
-    midas::registry().convert_with(input, to, &Limits::default(), &options)
+    let registry = midas::registry();
+    match from {
+        Some(from) => registry.convert_from(input, from, to, &Limits::default(), &options),
+        None => registry.convert_with(input, to, &Limits::default(), &options),
+    }
 }
 
 /// Checked as the raw JS number so nothing wraps on the way in (300 must not become 44).
@@ -73,6 +82,8 @@ pub fn error_code(err: &midas::Error) -> &'static str {
         midas::Error::LimitExceeded(_) => "limit_exceeded",
         midas::Error::Io(_) => "io",
         midas::Error::InvalidOption(_) => "invalid_option",
+        midas::Error::ClassMismatch { .. } => "class_mismatch",
+        midas::Error::WouldLoseData(_) => "would_lose_data",
         _ => "other",
     }
 }
@@ -83,7 +94,13 @@ mod tests {
 
     #[test]
     fn unknown_target_is_unsupported_format() {
-        let err = convert_bytes(b"not an image", "xyz", None, None).unwrap_err();
+        let err = convert_bytes(b"not an image", "xyz", None, None, None).unwrap_err();
+        assert!(matches!(err, midas::Error::UnsupportedFormat));
+    }
+
+    #[test]
+    fn unknown_source_is_unsupported_format() {
+        let err = convert_bytes(b"not an image", "png", None, None, Some("nope")).unwrap_err();
         assert!(matches!(err, midas::Error::UnsupportedFormat));
     }
 
@@ -109,6 +126,17 @@ mod tests {
         assert_eq!(
             error_code(&midas::Error::InvalidOption("x")),
             "invalid_option"
+        );
+        assert_eq!(
+            error_code(&midas::Error::ClassMismatch {
+                from: midas::Class::Image,
+                to: midas::Class::Audio
+            }),
+            "class_mismatch"
+        );
+        assert_eq!(
+            error_code(&midas::Error::WouldLoseData("x")),
+            "would_lose_data"
         );
     }
 
@@ -141,7 +169,8 @@ mod tests {
     #[test]
     fn quality_out_of_range_is_invalid_option() {
         for quality in [0.0, 101.0, 300.0, 50.5, f64::NAN] {
-            let err = convert_bytes(b"not an image", "jpeg", Some(quality), None).unwrap_err();
+            let err =
+                convert_bytes(b"not an image", "jpeg", Some(quality), None, None).unwrap_err();
             assert!(
                 matches!(err, Error::InvalidOption("quality must be 1..=100")),
                 "{err:?}"
@@ -153,7 +182,7 @@ mod tests {
     #[test]
     fn malformed_background_is_invalid_option() {
         for hex in ["fff", "#ffffff", "+f+f+f", "gggggg", ""] {
-            let err = convert_bytes(b"not an image", "jpeg", None, Some(hex)).unwrap_err();
+            let err = convert_bytes(b"not an image", "jpeg", None, Some(hex), None).unwrap_err();
             assert!(
                 matches!(err, Error::InvalidOption("background must be RRGGBB hex")),
                 "{hex}: {err:?}"
@@ -182,7 +211,7 @@ mod tests {
 
     #[test]
     fn empty_input_is_unsupported_format() {
-        let err = convert_bytes(b"", "png", None, None).unwrap_err();
+        let err = convert_bytes(b"", "png", None, None, None).unwrap_err();
         assert!(matches!(err, midas::Error::UnsupportedFormat));
     }
 
