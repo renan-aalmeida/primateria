@@ -2,4 +2,5 @@
 
 mod bool_decoder;
 mod header;
+mod idct;
 mod tables;
