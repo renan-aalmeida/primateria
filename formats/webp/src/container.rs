@@ -66,6 +66,8 @@ pub(crate) struct Container<'a> {
     /// Canvas size from `VP8X`; must equal the frame size.
     pub canvas: Option<(u32, u32)>,
     pub bitstream: Bitstream<'a>,
+    /// Payload of the first `EXIF` chunk after the image chunk of a `VP8X` file.
+    pub exif: Option<&'a [u8]>,
 }
 
 const ANIMATION_FLAG: u8 = 0x02;
@@ -76,7 +78,9 @@ const ANIMATION_FLAG: u8 = 0x02;
 /// `Corrupt("webp: truncated chunk header")`, `Corrupt("webp: truncated chunk")`,
 /// `Corrupt("webp: truncated vp8x")`, `Corrupt("webp: missing image chunk")`,
 /// `UnsupportedFeature("webp: animation")` for the VP8X animation flag, `ANIM` or `ANMF`.
-/// `ICCP`, `EXIF`, `XMP ` and unknown chunks are skipped.
+/// `ICCP`, `XMP ` and unknown chunks are skipped. Chunks after the image chunk
+/// are only searched for `EXIF`, and only in `VP8X` files; a malformed one ends
+/// that search without an error.
 pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
     if input.len() < RIFF_HEADER_LEN {
         return Err(Error::Corrupt("webp: truncated riff header"));
@@ -97,7 +101,8 @@ pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
     let body = &input[RIFF_HEADER_LEN..end];
     let mut canvas = None;
     let mut alpha = None;
-    for chunk in ChunkIter::new(body) {
+    let mut chunks = ChunkIter::new(body);
+    for chunk in chunks.by_ref() {
         let chunk = chunk?;
         let bitstream = match &chunk.fourcc {
             b"VP8L" => Bitstream::Lossless(chunk.data),
@@ -124,7 +129,18 @@ pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
             }
             _ => continue,
         };
-        return Ok(Container { canvas, bitstream });
+        // The container spec puts EXIF after the image data.
+        let exif = canvas.and_then(|_| {
+            chunks
+                .map_while(Result::ok)
+                .find(|chunk| chunk.fourcc == *b"EXIF")
+                .map(|chunk| chunk.data)
+        });
+        return Ok(Container {
+            canvas,
+            bitstream,
+            exif,
+        });
     }
     Err(Error::Corrupt("webp: missing image chunk"))
 }
@@ -206,6 +222,7 @@ mod tests {
         ]);
         let container = parse(&file).unwrap();
         assert_eq!(container.canvas, Some((300, 70_000)));
+        assert_eq!(container.exif, Some(&b"exif"[..]));
         assert_eq!(
             container.bitstream,
             Bitstream::Lossy {
@@ -213,6 +230,30 @@ mod tests {
                 alpha: Some(b"a1")
             }
         );
+    }
+
+    #[test]
+    fn exif_is_read_after_the_image_of_vp8x_files_only() {
+        let header = vp8x(0x08, 4, 4);
+        let file = riff(&[
+            (b"VP8X", &header),
+            (b"VP8L", b"ll"),
+            (b"XMP ", b"xmp"),
+            (b"EXIF", b"first"),
+            (b"EXIF", b"second"),
+        ]);
+        assert_eq!(parse(&file).unwrap().exif, Some(&b"first"[..]));
+
+        let simple = riff(&[(b"VP8L", b"ll"), (b"EXIF", b"exif")]);
+        assert_eq!(parse(&simple).unwrap().exif, None);
+
+        // A truncated chunk after the image is ignored, as before.
+        let mut truncated = riff(&[(b"VP8X", &header), (b"VP8L", b"ll"), (b"EXIF", b"exif")]);
+        let len = truncated.len();
+        truncated[len - 8..len - 4].copy_from_slice(&100u32.to_le_bytes());
+        let container = parse(&truncated).unwrap();
+        assert_eq!(container.bitstream, Bitstream::Lossless(b"ll"));
+        assert_eq!(container.exif, None);
     }
 
     #[test]

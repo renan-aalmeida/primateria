@@ -1,5 +1,5 @@
 use midas_core::{
-    DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
+    exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
 };
 
 use crate::bitreader::BitReader;
@@ -37,8 +37,12 @@ impl Decoder for WebpDecoder {
         {
             return Err(Error::Corrupt("webp: canvas size mismatch"));
         }
-        let buffer = ImageBuffer::rgba8(width, height, bytes)?;
-        Ok(Object::Image(Image::new(buffer)))
+        let mut image = Image::new(ImageBuffer::rgba8(width, height, bytes)?);
+        if let Some(blob) = container.exif {
+            image.meta.orientation = exif::orientation(blob);
+            image.meta.exif = Some(blob.to_vec());
+        }
+        Ok(Object::Image(image))
     }
 }
 
