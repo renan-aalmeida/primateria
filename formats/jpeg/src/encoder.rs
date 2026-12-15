@@ -1,4 +1,5 @@
-//! Baseline JPEG encoder: `Rgba8` in, 4:4:4 `SOF0` at quality 90 out.
+//! Baseline JPEG encoder: any pixel format in (alpha is ignored), 4:4:4 `SOF0`
+//! at quality 90 out.
 //!
 //! The pipeline is RGB -> YCbCr, level shift, integer FDCT, Annex K
 //! quantisation, zig-zag, Annex K Huffman coding, `0xFF00` stuffing, and
@@ -22,19 +23,13 @@ pub(crate) const QUALITY: u32 = 90;
 pub struct JpegEncoder;
 
 impl Encoder for JpegEncoder {
-    /// `UnsupportedFeature("jpeg: only Rgba8 input is supported")` for any other
-    /// `PixelFormat`; `Corrupt("jpeg: pixel data size mismatch")` when the buffer
-    /// length is not `width * height * 4`; `LimitExceeded("dimension")` when
-    /// width or height exceeds 65535, the largest value the 16-bit `SOF0`
-    /// fields can hold.
+    /// Converts the input to `Rgba8` first. `Corrupt("jpeg: pixel data size
+    /// mismatch")` when the buffer length does not match its dimensions;
+    /// `LimitExceeded("dimension")` when width or height exceeds 65535, the
+    /// largest value the 16-bit `SOF0` fields can hold.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
-        let buffer = &image.buffer;
-        if buffer.format != PixelFormat::Rgba8 {
-            return Err(Error::UnsupportedFeature(
-                "jpeg: only Rgba8 input is supported",
-            ));
-        }
+        let buffer = image.buffer.to_format(PixelFormat::Rgba8);
         let expected = ImageBuffer::expected_len(buffer.width, buffer.height, PixelFormat::Rgba8)
             .ok_or(Error::Corrupt("jpeg: pixel data size mismatch"))?;
         if buffer.data.len() != expected || buffer.width == 0 || buffer.height == 0 {
@@ -519,16 +514,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_rgba8_input() {
+    fn rgb8_encodes_like_opaque_rgba8() {
         let buffer = ImageBuffer::new(1, 1, PixelFormat::Rgb8, vec![1, 2, 3]).unwrap();
         let object = Object::Image(Image::new(buffer));
-        let err = JpegEncoder
+        let jpeg = JpegEncoder
             .encode(&object, &EncodeOptions::default())
-            .unwrap_err();
-        assert!(matches!(
-            err,
-            Error::UnsupportedFeature("jpeg: only Rgba8 input is supported")
-        ));
+            .unwrap();
+        assert_eq!(jpeg, encode_rgba(1, 1, vec![1, 2, 3, 255]));
     }
 
     #[test]

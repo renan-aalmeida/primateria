@@ -35,39 +35,20 @@ impl Encoder for WebpEncoder {
             return Err(Error::Corrupt("webp: pixel data size mismatch"));
         }
 
-        let pixels = pack_argb(buffer.format, &buffer.data);
+        let pixels = pack_argb(&buffer.to_format(PixelFormat::Rgba8).data);
         let alpha_is_used = pixels.iter().any(|pixel| pixel >> 24 != 255);
         let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, &pixels);
         container(payload)
     }
 }
 
-/// Packs any supported format into the ARGB pixels the VP8L stream codes.
-fn pack_argb(format: PixelFormat, data: &[u8]) -> Vec<u32> {
-    let pack = |r: u8, g: u8, b: u8, a: u8| {
-        (u32::from(a) << 24) | (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
-    };
-    match format {
-        PixelFormat::Rgba8 => data
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|pixel| pack(pixel[0], pixel[1], pixel[2], pixel[3]))
-            .collect(),
-        PixelFormat::Rgb8 => data
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|pixel| pack(pixel[0], pixel[1], pixel[2], 255))
-            .collect(),
-        PixelFormat::Gray8 => data.iter().map(|&v| pack(v, v, v, 255)).collect(),
-        PixelFormat::GrayAlpha8 => data
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pixel| pack(pixel[0], pixel[0], pixel[0], pixel[1]))
-            .collect(),
-    }
+/// Packs `Rgba8` bytes into the ARGB pixels the VP8L stream codes.
+fn pack_argb(rgba: &[u8]) -> Vec<u32> {
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&[r, g, b, a]| u32::from_be_bytes([a, r, g, b]))
+        .collect()
 }
 
 /// One encoding decision: a literal, an LZ77 copy, or a colour-cache hit.

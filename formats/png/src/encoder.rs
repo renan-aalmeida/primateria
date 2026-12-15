@@ -14,24 +14,13 @@ pub struct PngEncoder;
 impl Encoder for PngEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
-        let buffer = &image.buffer;
-        encode_rgba8(buffer.width, buffer.height, buffer.format, &buffer.data)
+        let buffer = image.buffer.to_format(PixelFormat::Rgba8);
+        encode_rgba8(buffer.width, buffer.height, &buffer.data)
     }
 }
 
-/// `UnsupportedFeature("png: only Rgba8 input is supported")` for any other PixelFormat.
 /// `Corrupt("png: pixel data size mismatch")` if `data.len() != width * height * 4`.
-pub(crate) fn encode_rgba8(
-    width: u32,
-    height: u32,
-    format: PixelFormat,
-    data: &[u8],
-) -> Result<Vec<u8>> {
-    if format != PixelFormat::Rgba8 {
-        return Err(Error::UnsupportedFeature(
-            "png: only Rgba8 input is supported",
-        ));
-    }
+pub(crate) fn encode_rgba8(width: u32, height: u32, data: &[u8]) -> Result<Vec<u8>> {
     let expected = ImageBuffer::expected_len(width, height, PixelFormat::Rgba8)
         .ok_or(Error::Corrupt("png: pixel data size mismatch"))?;
     if data.len() != expected {
@@ -169,16 +158,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_rgba8_pixel_format() {
+    fn rgb8_is_written_as_opaque_rgba8() {
         let buffer = ImageBuffer::new(1, 1, PixelFormat::Rgb8, vec![1, 2, 3]).unwrap();
         let obj = Object::Image(Image::new(buffer));
-        let err = PngEncoder
-            .encode(&obj, &EncodeOptions::default())
-            .unwrap_err();
-        assert!(matches!(
-            err,
-            Error::UnsupportedFeature("png: only Rgba8 input is supported")
-        ));
+        let png = PngEncoder.encode(&obj, &EncodeOptions::default()).unwrap();
+        assert_eq!(png, encode(1, 1, vec![1, 2, 3, 255]));
     }
 
     #[test]

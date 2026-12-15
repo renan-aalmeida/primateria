@@ -10,12 +10,7 @@ pub struct GifEncoder;
 impl Encoder for GifEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
-        encode_image(
-            image.buffer.width,
-            image.buffer.height,
-            image.buffer.format,
-            &image.buffer.data,
-        )
+        encode_image(&image.buffer)
     }
 }
 
@@ -25,26 +20,22 @@ impl Encoder for GifEncoder {
 /// `LimitExceeded("gif: dimension")` above `u16::MAX`;
 /// `Corrupt("gif: pixel data size mismatch")` when `data.len()` does not match
 /// the format's expected size.
-pub(crate) fn encode_image(
-    width: u32,
-    height: u32,
-    format: PixelFormat,
-    data: &[u8],
-) -> Result<Vec<u8>> {
+pub(crate) fn encode_image(buffer: &ImageBuffer) -> Result<Vec<u8>> {
+    let (width, height) = (buffer.width, buffer.height);
     if width == 0 || height == 0 {
         return Err(Error::Corrupt("dimensions: zero"));
     }
     if width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
         return Err(Error::LimitExceeded("gif: dimension"));
     }
-    let expected = ImageBuffer::expected_len(width, height, format)
+    let expected = ImageBuffer::expected_len(width, height, buffer.format)
         .ok_or(Error::Corrupt("gif: pixel data size mismatch"))?;
-    if data.len() != expected {
+    if buffer.data.len() != expected {
         return Err(Error::Corrupt("gif: pixel data size mismatch"));
     }
 
-    let rgba = normalise(format, data);
-    let indexed = palette::index_pixels(&rgba);
+    let rgba = buffer.to_format(PixelFormat::Rgba8);
+    let indexed = palette::index_pixels(&rgba.data);
     debug_assert_eq!(
         indexed.table.entries.len(),
         usize::from(indexed.table.table_len)
@@ -84,36 +75,24 @@ pub(crate) fn encode_image(
     Ok(out)
 }
 
-fn normalise(format: PixelFormat, data: &[u8]) -> Vec<u8> {
-    match format {
-        PixelFormat::Rgba8 => data.to_vec(),
-        PixelFormat::Rgb8 => data
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .flat_map(|pixel| [pixel[0], pixel[1], pixel[2], 255])
-            .collect(),
-        PixelFormat::Gray8 => data
-            .iter()
-            .flat_map(|&value| [value, value, value, 255])
-            .collect(),
-        PixelFormat::GrayAlpha8 => data
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .flat_map(|pixel| [pixel[0], pixel[0], pixel[0], pixel[1]])
-            .collect(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::decoder::GifDecoder;
     use midas_core::{Decoder, Image, Limits};
 
+    /// Built field by field so the error tests can pass malformed buffers.
+    fn raw(width: u32, height: u32, format: PixelFormat, data: &[u8]) -> ImageBuffer {
+        ImageBuffer {
+            width,
+            height,
+            format,
+            data: data.to_vec(),
+        }
+    }
+
     fn encode(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Vec<u8> {
-        encode_image(width, height, format, &data).expect("encode")
+        encode_image(&raw(width, height, format, &data)).expect("encode")
     }
 
     fn decode_gif(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
@@ -268,11 +247,11 @@ mod tests {
     #[test]
     fn rejects_zero_dimensions() {
         assert!(matches!(
-            encode_image(0, 1, PixelFormat::Rgba8, &[]),
+            encode_image(&raw(0, 1, PixelFormat::Rgba8, &[])),
             Err(Error::Corrupt("dimensions: zero"))
         ));
         assert!(matches!(
-            encode_image(1, 0, PixelFormat::Rgba8, &[]),
+            encode_image(&raw(1, 0, PixelFormat::Rgba8, &[])),
             Err(Error::Corrupt("dimensions: zero"))
         ));
     }
@@ -280,11 +259,11 @@ mod tests {
     #[test]
     fn rejects_dimension_above_u16_max() {
         assert!(matches!(
-            encode_image(65_536, 1, PixelFormat::Rgba8, &[]),
+            encode_image(&raw(65_536, 1, PixelFormat::Rgba8, &[])),
             Err(Error::LimitExceeded("gif: dimension"))
         ));
         assert!(matches!(
-            encode_image(1, 65_536, PixelFormat::Rgba8, &[]),
+            encode_image(&raw(1, 65_536, PixelFormat::Rgba8, &[])),
             Err(Error::LimitExceeded("gif: dimension"))
         ));
     }
@@ -292,11 +271,11 @@ mod tests {
     #[test]
     fn rejects_pixel_data_size_mismatch() {
         assert!(matches!(
-            encode_image(2, 2, PixelFormat::Rgba8, &[0; 15]),
+            encode_image(&raw(2, 2, PixelFormat::Rgba8, &[0; 15])),
             Err(Error::Corrupt("gif: pixel data size mismatch"))
         ));
         assert!(matches!(
-            encode_image(1, 1, PixelFormat::Rgb8, &[0; 2]),
+            encode_image(&raw(1, 1, PixelFormat::Rgb8, &[0; 2])),
             Err(Error::Corrupt("gif: pixel data size mismatch"))
         ));
     }

@@ -21,8 +21,8 @@
 //! orientations other than 1 are rejected with named `UnsupportedFeature`
 //! errors rather than decoded.
 //!
-//! Encoding accepts `Rgb8` and `Rgba8` only and writes one deterministic,
-//! uncompressed, little-endian strip (`RowsPerStrip = height`, `Photometric = 2`,
+//! Encoding accepts every pixel format (gray is written as RGB) and writes one
+//! deterministic, uncompressed, little-endian strip (`RowsPerStrip = height`, `Photometric = 2`,
 //! `PlanarConfiguration = 1`, `ExtraSamples = 2` for RGBA). `BitsPerSample`
 //! follows the IFD and the pixel data starts at offset 140 for RGB and 154 for
 //! RGBA; bytes are copied top-down with no metadata.

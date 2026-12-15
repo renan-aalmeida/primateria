@@ -8,8 +8,8 @@
 //! always 255. Chroma upsampling is nearest-neighbour (sample replication),
 //! which differs from libjpeg's "fancy" triangle filter, so subsampled
 //! fixtures are compared to the oracle with tolerances rather than for
-//! byte equality. Encoding accepts `Rgba8` only and emits a 4:4:4 baseline
-//! JPEG with the Annex K tables at quality 90.
+//! byte equality. Encoding accepts every pixel format (alpha is ignored) and
+//! emits a 4:4:4 baseline JPEG with the Annex K tables at quality 90.
 
 mod bitreader;
 mod colour;
