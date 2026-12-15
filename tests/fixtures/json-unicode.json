@@ -1,0 +1,6 @@
+{"plain":"hello","accents":"ação café naïve","cjk":"中文 日本語 한국어","emoji":"🎉🚀","rtl":"שלום مرحبا",
+"escapes":"quote \" backslash \\ slash \/ b \b f \f n \n r \r t \t",
+"controls":"\u0000\u0001\u0007\u000b\u001b\u001f\u007f\u0080",
+"escaped_unicode":"\u00e9\u4E2D\u20ac","separators":"\u2028\u2029",
+"raw":"del  nbsp   bom ﻿ end",
+"ação":"unicode key","":"empty key","key \"quoted\"\n":1,"tab\tkey":["\t"]}
