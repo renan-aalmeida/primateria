@@ -1,6 +1,6 @@
 #![deny(unsafe_code)]
 //! Midas YAML data (a safe subset) format crate: decode one YAML 1.2
-//! document into a `Value`.
+//! document into a `Value`, and encode a `Value` as block-style YAML.
 //!
 //! Decoding reads:
 //! - block mappings and sequences, a sequence also at its key's own
@@ -27,10 +27,19 @@
 //! - `WouldLoseData`: an int outside i64, a decimal float that overflows;
 //! - `LimitExceeded("data depth" | "data nodes")`: an alias counts its full
 //!   size before it is copied, and an anchor's stored copy counts too.
+//!
+//! Encoding writes block style with 2-space indentation. A sequence under a
+//! key is indented by 2; a map in a sequence starts on the dash line. Empty
+//! collections are `{}` and `[]`, floats use Python `repr` style plus `.inf`,
+//! `-.inf` and `.nan`, and a `DateTime` is a string. A string is plain unless
+//! it would read back as another type (YAML 1.1 bools included) or is unsafe
+//! plain; then it is double-quoted with escapes.
 
 mod decoder;
+mod encoder;
 mod probe;
 mod schema;
 
 pub use decoder::YamlDecoder;
+pub use encoder::YamlEncoder;
 pub use probe::YamlProbe;
