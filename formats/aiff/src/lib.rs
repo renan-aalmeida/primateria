@@ -9,9 +9,17 @@
 //! other compression types are `UnsupportedFeature`. The sample rate is an
 //! 80-bit extended float and must be a whole number. Channels keep the
 //! file's order, as ffmpeg does.
+//!
+//! Encoding writes integer samples as plain AIFF big-endian PCM and `F32` as
+//! AIFF-C `fl32`, in the chunk layout `ffmpeg -bitexact` writes for one or two
+//! channels: `FVER` (AIFF-C only), `COMM`, `SSND` with zero offset and block
+//! size. ffmpeg adds a `CHAN` chunk for more than two channels; we have no
+//! channel layout to write, so we do not.
 
 mod decoder;
+mod encoder;
 mod probe;
 
 pub use decoder::AiffDecoder;
+pub use encoder::AiffEncoder;
 pub use probe::AiffProbe;
