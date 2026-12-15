@@ -67,6 +67,9 @@ impl Registry {
     /// 3. decoder for the probed id → `Error::UnsupportedFormat` if not compiled in
     /// 4. `decoder.decode` with a `DecodeContext` whose nested decodes go
     ///    through this registry
+    ///
+    /// The pixels stay as stored; `meta.orientation` says how to turn them
+    /// upright (see `apply_orientation`).
     pub fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
         limits.check_input_len(input.len())?;
         let from = self.probe(input).ok_or(Error::UnsupportedFormat)?;
@@ -85,7 +88,7 @@ impl Registry {
     }
 
     /// 1. `opts.validate()` → `Error::InvalidOption`, before any decoding
-    /// 2. `decode(input, limits)`
+    /// 2. `decode(input, limits)`, then `apply_orientation` so the output is upright
     /// 3. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
     /// 4. `encoder.encode(&obj, opts)`
     pub fn convert_with(
@@ -96,7 +99,9 @@ impl Registry {
         opts: &EncodeOptions,
     ) -> Result<Vec<u8>> {
         opts.validate()?;
-        let object = self.decode(input, limits)?;
+        let object = match self.decode(input, limits)? {
+            Object::Image(image) => Object::Image(crate::apply_orientation(image)?),
+        };
         let encoder = self.encoder(to).ok_or(Error::UnsupportedFormat)?;
         encoder.encode(&object, opts)
     }
