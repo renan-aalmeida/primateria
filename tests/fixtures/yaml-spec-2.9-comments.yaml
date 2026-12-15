@@ -1,0 +1,9 @@
+---
+hr: # 1998 hr ranking
+  - Mark McGwire
+  - Sammy Sosa
+# 1998 rbi ranking
+rbi:
+  # sorted by name
+  - Sammy Sosa
+  - Ken Griffey
