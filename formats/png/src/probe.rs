@@ -1,4 +1,4 @@
-use midas_core::{FormatId, Probe};
+use midas_core::{Confidence, Probe};
 
 use crate::encoder::PNG_SIGNATURE;
 
@@ -6,12 +6,12 @@ use crate::encoder::PNG_SIGNATURE;
 pub struct PngProbe;
 
 impl Probe for PngProbe {
-    /// `Some(FormatId::Png)` iff `head` starts with `PNG_SIGNATURE`.
-    fn probe(&self, head: &[u8]) -> Option<FormatId> {
-        if head.starts_with(&PNG_SIGNATURE) {
-            Some(FormatId::Png)
+    /// `Certain` iff the input starts with `PNG_SIGNATURE`, else `No`.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        if input.starts_with(&PNG_SIGNATURE) {
+            Confidence::Certain
         } else {
-            None
+            Confidence::No
         }
     }
 }
@@ -22,12 +22,12 @@ mod tests {
 
     #[test]
     fn detects_png_signature() {
-        assert_eq!(PngProbe.probe(&PNG_SIGNATURE), Some(FormatId::Png));
+        assert_eq!(PngProbe.probe(&PNG_SIGNATURE), Confidence::Certain);
     }
 
     #[test]
     fn rejects_short_or_other_input() {
-        assert_eq!(PngProbe.probe(&PNG_SIGNATURE[..7]), None);
-        assert_eq!(PngProbe.probe(b"GIF89a"), None);
+        assert_eq!(PngProbe.probe(&PNG_SIGNATURE[..7]), Confidence::No);
+        assert_eq!(PngProbe.probe(b"GIF89a"), Confidence::No);
     }
 }

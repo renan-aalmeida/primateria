@@ -1,7 +1,4 @@
-use crate::{Decoder, EncodeOptions, Encoder, Error, FormatId, Limits, Probe, Result};
-
-/// Number of leading bytes handed to `Probe::probe`.
-pub const PROBE_HEAD_LEN: usize = 16;
+use crate::{Confidence, Decoder, EncodeOptions, Encoder, Error, FormatId, Limits, Probe, Result};
 
 #[derive(Default)]
 pub struct Registry {
@@ -30,10 +27,17 @@ impl Registry {
         self
     }
 
-    /// First registered probe that returns `Some`; the returned id is the probe's own answer.
+    /// Id of the probe with the highest `Confidence`; on a tie the first
+    /// registered wins. `None` when every probe answers `No`.
     pub fn probe(&self, input: &[u8]) -> Option<FormatId> {
-        let head = &input[..input.len().min(PROBE_HEAD_LEN)];
-        self.probes.iter().find_map(|(_, probe)| probe.probe(head))
+        let mut best = (Confidence::No, None);
+        for (id, probe) in &self.probes {
+            let confidence = probe.probe(input);
+            if confidence > best.0 {
+                best = (confidence, Some(*id));
+            }
+        }
+        best.1
     }
 
     pub fn decoder(&self, id: FormatId) -> Option<&dyn Decoder> {

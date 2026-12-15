@@ -175,8 +175,8 @@ fn output_is_deterministic() {
 struct StubProbe;
 
 impl midas::Probe for StubProbe {
-    fn probe(&self, _head: &[u8]) -> Option<FormatId> {
-        None
+    fn probe(&self, _input: &[u8]) -> midas::Confidence {
+        midas::Confidence::No
     }
 }
 

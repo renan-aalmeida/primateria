@@ -15,4 +15,4 @@ pub use ir::{ColorSpace, Image, ImageBuffer, Metadata, Object, PixelFormat};
 pub use limits::Limits;
 pub use options::EncodeOptions;
 pub use registry::Registry;
-pub use traits::{Decoder, Encoder, Probe};
+pub use traits::{Confidence, Decoder, Encoder, Probe};
