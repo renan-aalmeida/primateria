@@ -9,12 +9,18 @@
 //! of 1, 4, 8, 24 or 32 bpp: below 32 bpp alpha comes from the AND mask, at
 //! 32 bpp from the alpha channel unless that is all 0. A cursor decodes like
 //! an icon; its hotspot is ignored. Output is `Rgba8`.
+//!
+//! Encoding accepts every pixel format up to 256x256 and writes a
+//! deterministic single-image ICO with a 32-bpp BGRA DIB and an AND mask set
+//! where alpha is 0.
 
 mod decoder;
 mod dir;
+mod encoder;
 #[cfg(test)]
 mod fixture_gen;
 mod probe;
 
 pub use decoder::IcoDecoder;
+pub use encoder::IcoEncoder;
 pub use probe::IcoProbe;
