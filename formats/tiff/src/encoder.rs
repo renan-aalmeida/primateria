@@ -26,7 +26,8 @@ const TYPE_LONG: u16 = 4;
 pub struct TiffEncoder;
 
 impl Encoder for TiffEncoder {
-    /// Any non-image object or a `PixelFormat` other than `Rgb8`/`Rgba8` is
+    /// Gray input is converted to `Rgb8` (`GrayAlpha8` to `Rgba8`). Any
+    /// non-image object or other `PixelFormat` is
     /// `UnsupportedFeature("tiff: only Rgb8 and Rgba8 input is supported")`.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         // `Object` has only the `Image` variant today, so this branch is
@@ -34,12 +35,13 @@ impl Encoder for TiffEncoder {
         let image = obj.as_image().ok_or(Error::UnsupportedFeature(
             "tiff: only Rgb8 and Rgba8 input is supported",
         ))?;
-        encode_image(
-            image.buffer.width,
-            image.buffer.height,
-            image.buffer.format,
-            &image.buffer.data,
-        )
+        let format = match image.buffer.format {
+            PixelFormat::Gray8 => PixelFormat::Rgb8,
+            PixelFormat::GrayAlpha8 => PixelFormat::Rgba8,
+            other => other,
+        };
+        let buffer = image.buffer.to_format(format);
+        encode_image(buffer.width, buffer.height, buffer.format, &buffer.data)
     }
 }
 
@@ -319,16 +321,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_gray8_input() {
-        let buffer = ImageBuffer::new(1, 1, PixelFormat::Gray8, vec![0]).expect("buffer");
+    fn gray8_is_written_as_rgb8() {
+        let buffer = ImageBuffer::new(1, 1, PixelFormat::Gray8, vec![7]).expect("buffer");
         let object = Object::Image(Image::new(buffer));
-        let error = TiffEncoder
+        let bytes = TiffEncoder
             .encode(&object, &EncodeOptions::default())
-            .expect_err("gray is unsupported");
-        assert!(matches!(
-            error,
-            Error::UnsupportedFeature("tiff: only Rgb8 and Rgba8 input is supported")
-        ));
+            .expect("gray encodes");
+        assert_eq!(bytes, encode_object(1, 1, PixelFormat::Rgb8, vec![7, 7, 7]));
     }
 
     #[test]

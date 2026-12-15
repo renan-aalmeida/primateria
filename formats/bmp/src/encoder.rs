@@ -19,17 +19,11 @@ pub(crate) const LCS_SRGB: u32 = 0x7352_4742;
 pub struct BmpEncoder;
 
 impl Encoder for BmpEncoder {
-    /// `UnsupportedFormat` for a non-image `Object`;
-    /// `UnsupportedFeature("bmp: only Rgba8 input is supported")` for any other
-    /// `PixelFormat`; the `encode_rgba8` errors otherwise.
+    /// `UnsupportedFormat` for a non-image `Object`; otherwise converts the
+    /// input to `Rgba8` and returns the `encode_rgba8` errors.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
-        let buffer = &image.buffer;
-        if buffer.format != PixelFormat::Rgba8 {
-            return Err(Error::UnsupportedFeature(
-                "bmp: only Rgba8 input is supported",
-            ));
-        }
+        let buffer = image.buffer.to_format(PixelFormat::Rgba8);
         encode_rgba8(buffer.width, buffer.height, &buffer.data)
     }
 }
@@ -224,16 +218,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_non_rgba8_input() {
+    fn rgb8_is_written_as_opaque_rgba8() {
         let buffer = ImageBuffer::new(1, 1, PixelFormat::Rgb8, vec![1, 2, 3]).unwrap();
         let obj = Object::Image(Image::new(buffer));
-        let err = BmpEncoder
-            .encode(&obj, &EncodeOptions::default())
-            .unwrap_err();
-        assert!(matches!(
-            err,
-            Error::UnsupportedFeature("bmp: only Rgba8 input is supported")
-        ));
+        let bmp = BmpEncoder.encode(&obj, &EncodeOptions::default()).unwrap();
+        assert_eq!(bmp, encode(1, 1, vec![1, 2, 3, 255]));
     }
 
     #[test]

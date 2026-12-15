@@ -10,7 +10,7 @@
 //! A 32-bpp `BI_RGB` image forces alpha to 255: legacy files store junk in the
 //! fourth byte, and only an explicit `BI_BITFIELDS` alpha mask is honoured.
 //!
-//! Encoding accepts `Rgba8` only and writes a deterministic 32-bpp
+//! Encoding accepts every pixel format and writes a deterministic 32-bpp
 //! `BITMAPV4HEADER` `BI_BITFIELDS` file (`bfOffBits = 134`, masks both inside
 //! the V4 header and in the 12-byte block after it) so alpha survives.
 
