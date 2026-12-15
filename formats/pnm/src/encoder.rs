@@ -14,7 +14,7 @@ impl Encoder for PnmEncoder {
     /// `Corrupt("dimensions: zero")` for a zero axis;
     /// `Corrupt("image buffer: size mismatch")` from `to_format`.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let image = obj.image()?;
         let buffer = &image.buffer;
         let (width, height) = (buffer.width, buffer.height);
         if width == 0 || height == 0 {

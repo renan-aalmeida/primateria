@@ -32,7 +32,7 @@ impl Encoder for JpegEncoder {
     /// largest value the 16-bit `SOF0` fields can hold.
     fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>> {
         opts.validate()?;
-        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let image = obj.image()?;
         let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
         let expected = ImageBuffer::expected_len(buffer.width, buffer.height, PixelFormat::Rgba8)
             .ok_or(Error::Corrupt("jpeg: pixel data size mismatch"))?;

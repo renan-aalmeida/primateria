@@ -88,7 +88,7 @@ impl Registry {
     }
 
     /// 1. `opts.validate()` → `Error::InvalidOption`, before any decoding
-    /// 2. `decode(input, limits)`, then `apply_orientation` so the output is upright
+    /// 2. `decode(input, limits)`, then `apply_orientation` so images come out upright
     /// 3. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
     /// 4. `encoder.encode(&obj, opts)`
     pub fn convert_with(
@@ -101,6 +101,7 @@ impl Registry {
         opts.validate()?;
         let object = match self.decode(input, limits)? {
             Object::Image(image) => Object::Image(crate::apply_orientation(image)?),
+            other => other,
         };
         let encoder = self.encoder(to).ok_or(Error::UnsupportedFormat)?;
         encoder.encode(&object, opts)

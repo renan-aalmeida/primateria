@@ -234,6 +234,7 @@ fn huge_declared_dimensions_are_rejected_before_allocation() {
         max_input_bytes: usize::MAX,
         max_dimension: u32::MAX,
         max_pixels: u64::MAX,
+        ..Limits::default()
     };
     assert!(matches!(
         decode_with(&with_size(file, 1 << 22, 1 << 22), &open),

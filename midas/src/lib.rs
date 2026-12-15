@@ -2,9 +2,9 @@
 //! Midas facade: the `midas-core` API plus a registry with the default format set.
 
 pub use midas_core::{
-    apply_orientation, exif, ColorSpace, Confidence, DecodeContext, Decoder, EncodeOptions,
-    Encoder, Error, FormatId, Image, ImageBuffer, Limits, Metadata, Object, PixelFormat, Probe,
-    Registry, Result,
+    apply_orientation, exif, Audio, AudioBuffer, AudioMeta, Class, ColorSpace, Confidence,
+    DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer, Limits,
+    Metadata, Object, PixelFormat, Probe, Registry, Result, Samples, Value,
 };
 
 /// Builds a `Registry` containing every format compiled into this build.

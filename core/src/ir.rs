@@ -1,17 +1,64 @@
 use std::borrow::Cow;
 
-use crate::{Error, Result};
+use crate::{Audio, Class, Error, Result, Value};
 
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Object {
     Image(Image),
+    Audio(Audio),
+    Data(Value),
 }
 
 impl Object {
+    pub fn class(&self) -> Class {
+        match self {
+            Object::Image(_) => Class::Image,
+            Object::Audio(_) => Class::Audio,
+            Object::Data(_) => Class::Data,
+        }
+    }
+
     pub fn as_image(&self) -> Option<&Image> {
         match self {
             Object::Image(image) => Some(image),
+            _ => None,
+        }
+    }
+
+    pub fn as_audio(&self) -> Option<&Audio> {
+        match self {
+            Object::Audio(audio) => Some(audio),
+            _ => None,
+        }
+    }
+
+    pub fn as_data(&self) -> Option<&Value> {
+        match self {
+            Object::Data(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// For encoders: `ClassMismatch { from: self.class(), to: Image }` unless an image.
+    pub fn image(&self) -> Result<&Image> {
+        self.as_image().ok_or(self.mismatch(Class::Image))
+    }
+
+    /// For encoders: `ClassMismatch { from: self.class(), to: Audio }` unless audio.
+    pub fn audio(&self) -> Result<&Audio> {
+        self.as_audio().ok_or(self.mismatch(Class::Audio))
+    }
+
+    /// For encoders: `ClassMismatch { from: self.class(), to: Data }` unless data.
+    pub fn data(&self) -> Result<&Value> {
+        self.as_data().ok_or(self.mismatch(Class::Data))
+    }
+
+    fn mismatch(&self, to: Class) -> Error {
+        Error::ClassMismatch {
+            from: self.class(),
+            to,
         }
     }
 }

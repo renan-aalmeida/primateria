@@ -21,7 +21,7 @@ pub struct WebpEncoder;
 
 impl Encoder for WebpEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let image = obj.image()?;
         let buffer = &image.buffer;
         if buffer.width == 0 || buffer.height == 0 {
             return Err(Error::Corrupt("webp: zero dimension"));

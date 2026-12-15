@@ -9,7 +9,7 @@ pub struct GifEncoder;
 
 impl Encoder for GifEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let image = obj.image()?;
         encode_image(&image.buffer)
     }
 }

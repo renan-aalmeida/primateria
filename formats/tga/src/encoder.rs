@@ -19,7 +19,7 @@ impl Encoder for TgaEncoder {
     /// zero")`; `LimitExceeded("tga: dimension")` above 65535;
     /// `Corrupt("image buffer: size mismatch")` from `to_format`.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let buffer = &obj.as_image().ok_or(Error::UnsupportedFormat)?.buffer;
+        let buffer = &obj.image()?.buffer;
         if buffer.width == 0 || buffer.height == 0 {
             return Err(Error::Corrupt("dimensions: zero"));
         }

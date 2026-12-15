@@ -1,14 +1,26 @@
 use crate::{Error, Result};
 
-pub const DEFAULT_MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
+/// 512 MiB: about 45 minutes of CD-quality WAV. Image memory stays bounded by
+/// the pixel limits.
+pub const DEFAULT_MAX_INPUT_BYTES: usize = 512 * 1024 * 1024;
 pub const DEFAULT_MAX_DIMENSION: u32 = 16_384;
 pub const DEFAULT_MAX_PIXELS: u64 = 64 * 1024 * 1024;
+/// About 46 minutes of 48 kHz stereo.
+pub const DEFAULT_MAX_AUDIO_SAMPLES: u64 = 1 << 28;
+pub const DEFAULT_MAX_DATA_DEPTH: u32 = 128;
+pub const DEFAULT_MAX_DATA_NODES: u64 = 1 << 24;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub max_input_bytes: usize,
     pub max_dimension: u32,
     pub max_pixels: u64,
+    /// Samples across all channels.
+    pub max_audio_samples: u64,
+    /// Nesting of arrays and maps.
+    pub max_data_depth: u32,
+    /// Values a data decoder creates, aliases included.
+    pub max_data_nodes: u64,
 }
 
 impl Default for Limits {
@@ -17,6 +29,9 @@ impl Default for Limits {
             max_input_bytes: DEFAULT_MAX_INPUT_BYTES,
             max_dimension: DEFAULT_MAX_DIMENSION,
             max_pixels: DEFAULT_MAX_PIXELS,
+            max_audio_samples: DEFAULT_MAX_AUDIO_SAMPLES,
+            max_data_depth: DEFAULT_MAX_DATA_DEPTH,
+            max_data_nodes: DEFAULT_MAX_DATA_NODES,
         }
     }
 }
@@ -45,6 +60,30 @@ impl Limits {
         }
         Ok(())
     }
+
+    /// `LimitExceeded("audio samples")` when `samples > max_audio_samples`.
+    pub fn check_audio_samples(&self, samples: u64) -> Result<()> {
+        if samples > self.max_audio_samples {
+            return Err(Error::LimitExceeded("audio samples"));
+        }
+        Ok(())
+    }
+
+    /// `LimitExceeded("data depth")` when `depth > max_data_depth`.
+    pub fn check_data_depth(&self, depth: u32) -> Result<()> {
+        if depth > self.max_data_depth {
+            return Err(Error::LimitExceeded("data depth"));
+        }
+        Ok(())
+    }
+
+    /// `LimitExceeded("data nodes")` when `nodes > max_data_nodes`.
+    pub fn check_data_nodes(&self, nodes: u64) -> Result<()> {
+        if nodes > self.max_data_nodes {
+            return Err(Error::LimitExceeded("data nodes"));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -54,9 +93,32 @@ mod tests {
     #[test]
     fn default_values_are_the_documented_ones() {
         let limits = Limits::default();
-        assert_eq!(limits.max_input_bytes, 64 * 1024 * 1024);
+        assert_eq!(limits.max_input_bytes, 512 * 1024 * 1024);
+        assert_eq!(limits.max_audio_samples, 1 << 28);
+        assert_eq!(limits.max_data_depth, 128);
+        assert_eq!(limits.max_data_nodes, 1 << 24);
         assert_eq!(limits.max_dimension, 16_384);
         assert_eq!(limits.max_pixels, 64 * 1024 * 1024);
+    }
+
+    #[test]
+    fn class_limits_accept_max_and_reject_max_plus_one() {
+        let limits = Limits::default();
+        assert!(limits.check_audio_samples(1 << 28).is_ok());
+        assert!(matches!(
+            limits.check_audio_samples((1 << 28) + 1),
+            Err(Error::LimitExceeded("audio samples"))
+        ));
+        assert!(limits.check_data_depth(128).is_ok());
+        assert!(matches!(
+            limits.check_data_depth(129),
+            Err(Error::LimitExceeded("data depth"))
+        ));
+        assert!(limits.check_data_nodes(1 << 24).is_ok());
+        assert!(matches!(
+            limits.check_data_nodes((1 << 24) + 1),
+            Err(Error::LimitExceeded("data nodes"))
+        ));
     }
 
     #[test]
