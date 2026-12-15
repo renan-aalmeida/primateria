@@ -406,9 +406,16 @@ fn convert_webp_to_jpeg_matches_oracle() {
     let decoded = image::load_from_memory(&jpeg)
         .expect("oracle decodes our jpeg")
         .to_rgba8();
-    let webp = image::load_from_memory(&std::fs::read(fixture()).expect("read webp"))
+    let mut webp = image::load_from_memory(&std::fs::read(fixture()).expect("read webp"))
         .expect("oracle decodes webp")
         .to_rgba8();
+    // 64 pixels are translucent: JPEG composites them onto the default white.
+    for pixel in webp.pixels_mut() {
+        let a = u32::from(pixel[3]);
+        for channel in 0..3 {
+            pixel[channel] = ((u32::from(pixel[channel]) * a + 255 * (255 - a) + 127) / 255) as u8;
+        }
+    }
     let mean = mean_rgb_diff(&decoded, &webp);
     assert!(mean <= 3.0, "mean abs error {mean}");
 }
@@ -672,4 +679,97 @@ fn unknown_command_exits_2() {
     let output = run(&["frobnicate"]);
     assert_eq!(code(&output), 2);
     assert!(stderr(&output).contains("usage"), "{}", stderr(&output));
+}
+
+#[test]
+fn convert_invalid_quality_exits_2() {
+    for quality in ["0", "101", "high"] {
+        let output_path = TempPath::new("bad-quality.jpg");
+        let output = run(&[
+            "convert",
+            fixture().to_str().unwrap(),
+            output_path.as_str(),
+            "--quality",
+            quality,
+        ]);
+        assert_eq!(code(&output), 2, "{quality}");
+        assert!(
+            stderr(&output).contains("invalid --quality"),
+            "{}",
+            stderr(&output)
+        );
+        assert!(!output_path.path().exists());
+    }
+}
+
+#[test]
+fn convert_invalid_background_exits_2() {
+    let output_path = TempPath::new("bad-background.jpg");
+    let output = run(&[
+        "convert",
+        fixture().to_str().unwrap(),
+        output_path.as_str(),
+        "--background",
+        "white",
+    ]);
+    assert_eq!(code(&output), 2);
+    assert!(
+        stderr(&output).contains("invalid --background"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn convert_quality_shrinks_jpeg() {
+    let photo = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/photo-like.png"
+    ));
+    let default_path = TempPath::new("quality-default.jpg");
+    let low_path = TempPath::new("quality-30.jpg");
+    let default = run(&["convert", photo.to_str().unwrap(), default_path.as_str()]);
+    assert_eq!(code(&default), 0, "{}", stderr(&default));
+    let low = run(&[
+        "convert",
+        photo.to_str().unwrap(),
+        low_path.as_str(),
+        "--quality",
+        "30",
+    ]);
+    assert_eq!(code(&low), 0, "{}", stderr(&low));
+    let default_len = std::fs::metadata(default_path.path()).unwrap().len();
+    let low_len = std::fs::metadata(low_path.path()).unwrap().len();
+    assert!(
+        low_len < default_len,
+        "q30 {low_len}, default {default_len}"
+    );
+}
+
+#[test]
+fn convert_background_fills_transparent_pixels() {
+    let input = TempPath::new("transparent.png");
+    std::fs::write(input.path(), png_bytes(16, 16, &[0u8; 16 * 16 * 4])).unwrap();
+    for (args, expected) in [
+        (&[][..], [255u8, 255, 255]),
+        (&["--background", "ff0000"][..], [255, 0, 0]),
+    ] {
+        let output_path = TempPath::new("transparent.jpg");
+        let mut argv = vec!["convert", input.as_str(), output_path.as_str()];
+        argv.extend_from_slice(args);
+        let output = run(&argv);
+        assert_eq!(code(&output), 0, "{}", stderr(&output));
+        let jpeg = std::fs::read(output_path.path()).expect("read converted jpeg");
+        let decoded = image::load_from_memory(&jpeg)
+            .expect("oracle decodes our jpeg")
+            .to_rgba8();
+        for channel in 0..3 {
+            let actual = decoded.as_raw()[channel];
+            assert!(
+                actual.abs_diff(expected[channel]) <= 2,
+                "{args:?}: channel {channel} is {actual}, want {}",
+                expected[channel]
+            );
+        }
+    }
 }

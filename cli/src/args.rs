@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use midas::FormatId;
+use midas::{EncodeOptions, FormatId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -8,6 +8,7 @@ pub(crate) enum Command {
         input: PathBuf,
         output: PathBuf,
         to: Option<FormatId>,
+        options: EncodeOptions,
     },
     Probe {
         input: PathBuf,
@@ -24,10 +25,16 @@ pub(crate) enum ParseOutcome {
 
 pub(crate) const USAGE: &str = "\
 usage:
-  midas convert <input> <output> [--to <format>]
+  midas convert <input> <output> [--to <format>] [--quality <1-100>] [--background <RRGGBB>]
   midas probe <input>
   midas formats
   midas help
+
+convert options:
+  --to <format>          target format; default: the output file's extension
+  --quality <1-100>      JPEG quality; default 90
+  --background <RRGGBB>  hex colour behind transparent pixels in formats
+                         without alpha (JPEG); default ffffff
 
 run 'midas formats' to list the formats compiled into this build
 exit codes: 0 ok, 1 conversion error, 2 usage";
@@ -55,26 +62,47 @@ pub(crate) fn parse(argv: &[String]) -> ParseOutcome {
 fn parse_convert(args: &[String]) -> ParseOutcome {
     let mut operands: Vec<PathBuf> = Vec::new();
     let mut to: Option<FormatId> = None;
+    let mut options = EncodeOptions::default();
+    let mut seen: Vec<&str> = Vec::new();
     let mut index = 0;
 
     while index < args.len() {
-        let arg = &args[index];
-        if arg == "--to" {
-            let Some(name) = args.get(index + 1) else {
-                return ParseOutcome::UsageError("missing value for --to".to_string());
-            };
-            let Some(format) = FormatId::from_name(name) else {
-                return ParseOutcome::UsageError(format!("unknown target format: {name}"));
-            };
-            if to.is_some() {
-                return ParseOutcome::UsageError("duplicate --to".to_string());
-            }
-            to = Some(format);
-            index += 2;
+        let arg = args[index].as_str();
+        if !matches!(arg, "--to" | "--quality" | "--background") {
+            operands.push(PathBuf::from(arg));
+            index += 1;
             continue;
         }
-        operands.push(PathBuf::from(arg));
-        index += 1;
+        let Some(value) = args.get(index + 1) else {
+            return ParseOutcome::UsageError(format!("missing value for {arg}"));
+        };
+        if seen.contains(&arg) {
+            return ParseOutcome::UsageError(format!("duplicate {arg}"));
+        }
+        seen.push(arg);
+        match arg {
+            "--to" => match FormatId::from_name(value) {
+                Some(format) => to = Some(format),
+                None => return ParseOutcome::UsageError(format!("unknown target format: {value}")),
+            },
+            "--quality" => match value.parse::<u8>() {
+                Ok(quality @ 1..=100) => options = options.with_quality(quality),
+                _ => {
+                    return ParseOutcome::UsageError(format!(
+                        "invalid --quality {value:?}: expected a whole number from 1 to 100"
+                    ))
+                }
+            },
+            _ => match parse_hex_rgb(value) {
+                Some(rgb) => options = options.with_background(rgb),
+                None => {
+                    return ParseOutcome::UsageError(format!(
+                    "invalid --background {value:?}: expected six hex digits RRGGBB, e.g. ffffff"
+                ))
+                }
+            },
+        }
+        index += 2;
     }
 
     match operands.len() {
@@ -83,10 +111,25 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
         2 => {
             let output = operands.pop().unwrap_or_default();
             let input = operands.pop().unwrap_or_default();
-            ParseOutcome::Run(Command::Convert { input, output, to })
+            ParseOutcome::Run(Command::Convert {
+                input,
+                output,
+                to,
+                options,
+            })
         }
         _ => ParseOutcome::UsageError(format!("unexpected argument: {}", operands[2].display())),
     }
+}
+
+/// `RRGGBB`, exactly six ASCII hex digits, either case.
+fn parse_hex_rgb(hex: &str) -> Option<[u8; 3]> {
+    // from_str_radix alone would accept a sign, as in "+f+f+f".
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
 }
 
 fn parse_probe(args: &[String]) -> ParseOutcome {
@@ -116,6 +159,7 @@ mod tests {
                 input: PathBuf::from("a.webp"),
                 output: PathBuf::from("b.png"),
                 to: None,
+                options: EncodeOptions::default(),
             })
         );
     }
@@ -129,7 +173,87 @@ mod tests {
                 input: PathBuf::from("a.webp"),
                 output: PathBuf::from("b.bin"),
                 to: Some(FormatId::Png),
+                options: EncodeOptions::default(),
             })
+        );
+    }
+
+    #[test]
+    fn parses_quality_and_background() {
+        let outcome = parse(&argv(&[
+            "convert",
+            "a.png",
+            "b.jpg",
+            "--quality",
+            "75",
+            "--background",
+            "00fF80",
+        ]));
+        assert_eq!(
+            outcome,
+            ParseOutcome::Run(Command::Convert {
+                input: PathBuf::from("a.png"),
+                output: PathBuf::from("b.jpg"),
+                to: None,
+                options: EncodeOptions::default()
+                    .with_quality(75)
+                    .with_background([0x00, 0xFF, 0x80]),
+            })
+        );
+    }
+
+    #[test]
+    fn quality_bounds_are_accepted() {
+        for quality in ["1", "100"] {
+            let outcome = parse(&argv(&["convert", "a", "b.jpg", "--quality", quality]));
+            assert!(matches!(outcome, ParseOutcome::Run(_)), "{quality}");
+        }
+    }
+
+    fn usage_error(items: &[&str]) -> String {
+        match parse(&argv(items)) {
+            ParseOutcome::UsageError(message) => message,
+            other => panic!("expected a usage error for {items:?}, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_quality() {
+        for quality in ["0", "101", "256", "-1", "abc", "7.5", ""] {
+            let message = usage_error(&["convert", "a", "b.jpg", "--quality", quality]);
+            assert!(message.contains("invalid --quality"), "{message}");
+            assert!(message.contains("1 to 100"), "{message}");
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_background() {
+        for background in [
+            "fff", "fffffff", "gggggg", "+f+f+f", "#ffffff", "ff ff ff", "",
+        ] {
+            let message = usage_error(&["convert", "a", "b.jpg", "--background", background]);
+            assert!(message.contains("invalid --background"), "{message}");
+            assert!(message.contains("RRGGBB"), "{message}");
+        }
+    }
+
+    #[test]
+    fn rejects_missing_and_duplicate_option_values() {
+        assert_eq!(
+            usage_error(&["convert", "a", "b", "--quality"]),
+            "missing value for --quality"
+        );
+        assert_eq!(
+            usage_error(&["convert", "a", "b", "--background"]),
+            "missing value for --background"
+        );
+        assert_eq!(
+            usage_error(&["convert", "a", "b", "--quality", "5", "--quality", "6"]),
+            "duplicate --quality"
+        );
+        assert_eq!(
+            usage_error(&["convert", "a", "b", "--to", "png", "--to", "png"]),
+            "duplicate --to"
         );
     }
 
