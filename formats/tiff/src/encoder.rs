@@ -27,14 +27,11 @@ pub struct TiffEncoder;
 
 impl Encoder for TiffEncoder {
     /// Gray input is converted to `Rgb8` (`GrayAlpha8` to `Rgba8`). Any
-    /// non-image object or other `PixelFormat` is
-    /// `UnsupportedFeature("tiff: only Rgb8 and Rgba8 input is supported")`.
+    /// other `PixelFormat` is
+    /// `UnsupportedFeature("tiff: only Rgb8 and Rgba8 input is supported")`,
+    /// and a non-image object is `ClassMismatch`.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        // `Object` has only the `Image` variant today, so this branch is
-        // unreachable until `Object` gains a second variant.
-        let image = obj.as_image().ok_or(Error::UnsupportedFeature(
-            "tiff: only Rgb8 and Rgba8 input is supported",
-        ))?;
+        let image = obj.image()?;
         let format = match image.buffer.format {
             PixelFormat::Gray8 => PixelFormat::Rgb8,
             PixelFormat::GrayAlpha8 => PixelFormat::Rgba8,
