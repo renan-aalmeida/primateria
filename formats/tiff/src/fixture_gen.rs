@@ -21,7 +21,7 @@ use crate::header::ByteOrder;
 use crate::tags::{
     BITS_PER_SAMPLE, COLOR_MAP, COMPRESSION, EXTRA_SAMPLES, IMAGE_LENGTH, IMAGE_WIDTH, PHOTOMETRIC,
     PLANAR_CONFIGURATION, PREDICTOR, ROWS_PER_STRIP, SAMPLES_PER_PIXEL, STRIP_BYTE_COUNTS,
-    STRIP_OFFSETS, TYPE_LONG, TYPE_SHORT,
+    STRIP_OFFSETS, TILE_BYTE_COUNTS, TILE_LENGTH, TILE_OFFSETS, TILE_WIDTH, TYPE_LONG, TYPE_SHORT,
 };
 
 pub(crate) fn fixtures_dir() -> PathBuf {
@@ -203,8 +203,10 @@ fn encode_values(out: &mut Vec<u8>, order: ByteOrder, field_type: u16, values: &
 
 fn resolved_values(tag: &Tag, strips: &[Vec<u8>], strip_offsets: &[u32]) -> Vec<u32> {
     match tag.tag {
-        STRIP_OFFSETS => strip_offsets.to_vec(),
-        STRIP_BYTE_COUNTS => strips.iter().map(|strip| strip.len() as u32).collect(),
+        STRIP_OFFSETS | TILE_OFFSETS => strip_offsets.to_vec(),
+        STRIP_BYTE_COUNTS | TILE_BYTE_COUNTS => {
+            strips.iter().map(|strip| strip.len() as u32).collect()
+        }
         _ => tag.values.clone(),
     }
 }
@@ -309,6 +311,8 @@ pub(crate) struct Raster<'a> {
     pub compression: u32,
     pub predictor: bool,
     pub rows_per_strip: u32,
+    /// TileWidth and TileLength; `None` writes strips of `rows_per_strip`.
+    pub tile: Option<(u32, u32)>,
 }
 
 /// One row of samples, horizontally differenced when the raster asks for it,
@@ -329,17 +333,31 @@ fn encode_row(raster: &Raster, mut row: Vec<u16>, stride: usize) -> Vec<u8> {
 
 pub(crate) fn raster_tiff(raster: &Raster) -> Vec<u8> {
     let samples = raster.samples as usize;
-    let row_len = raster.width as usize * samples;
-    let mut strips = Vec::new();
-    for rows in raster
-        .values
-        .chunks(row_len * raster.rows_per_strip as usize)
-    {
-        let data: Vec<u8> = rows
-            .chunks(row_len)
-            .flat_map(|row| encode_row(raster, row.to_vec(), samples))
-            .collect();
-        strips.push(compress(raster.compression, &data));
+    let (chunk_width, chunk_height) = raster.tile.unwrap_or((raster.width, raster.rows_per_strip));
+    // Samples past the right or bottom edge pad a tile with zeros.
+    let sample = |x: u32, y: u32, index: usize| -> u16 {
+        if x < raster.width && y < raster.height {
+            raster.values[(y * raster.width + x) as usize * samples + index]
+        } else {
+            0
+        }
+    };
+    let mut chunks = Vec::new();
+    for y0 in (0..raster.height).step_by(chunk_height as usize) {
+        for x0 in (0..raster.width).step_by(chunk_width as usize) {
+            let rows = match raster.tile {
+                Some(_) => chunk_height,
+                None => chunk_height.min(raster.height - y0),
+            };
+            let mut data = Vec::new();
+            for y in y0..y0 + rows {
+                let row = (x0..x0 + chunk_width)
+                    .flat_map(|x| (0..samples).map(move |index| sample(x, y, index)))
+                    .collect();
+                data.extend(encode_row(raster, row, samples));
+            }
+            chunks.push(compress(raster.compression, &data));
+        }
     }
     let bits = if raster.sixteen_bit { 16 } else { 8 };
     let mut tags = vec![
@@ -348,19 +366,28 @@ pub(crate) fn raster_tiff(raster: &Raster) -> Vec<u8> {
         Tag::short(BITS_PER_SAMPLE, &vec![bits; samples]),
         Tag::short(COMPRESSION, &[raster.compression]),
         Tag::short(PHOTOMETRIC, &[raster.photometric]),
-        Tag::long(STRIP_OFFSETS, &vec![0; strips.len()]),
         Tag::short(SAMPLES_PER_PIXEL, &[raster.samples]),
-        Tag::short(ROWS_PER_STRIP, &[raster.rows_per_strip]),
-        Tag::long(STRIP_BYTE_COUNTS, &vec![0; strips.len()]),
         Tag::short(PLANAR_CONFIGURATION, &[1]),
     ];
+    let placeholders = vec![0; chunks.len()];
+    if raster.tile.is_some() {
+        tags.push(Tag::short(TILE_WIDTH, &[chunk_width]));
+        tags.push(Tag::short(TILE_LENGTH, &[chunk_height]));
+        tags.push(Tag::long(TILE_OFFSETS, &placeholders));
+        tags.push(Tag::long(TILE_BYTE_COUNTS, &placeholders));
+    } else {
+        tags.push(Tag::long(STRIP_OFFSETS, &placeholders));
+        tags.push(Tag::short(ROWS_PER_STRIP, &[raster.rows_per_strip]));
+        tags.push(Tag::long(STRIP_BYTE_COUNTS, &placeholders));
+    }
     if raster.predictor {
         tags.push(Tag::short(PREDICTOR, &[2]));
     }
     if samples == 4 {
         tags.push(Tag::short(EXTRA_SAMPLES, &[2]));
     }
-    build_tiff(raster.order, &tags, &strips)
+    tags.sort_by_key(|tag| tag.tag);
+    build_tiff(raster.order, &tags, &chunks)
 }
 
 fn rgb_tags(width: u32, height: u32, rows_per_strip: u32, strip_count: usize) -> Vec<Tag> {
@@ -696,9 +723,50 @@ fn regenerate_fixtures() {
             compression,
             predictor: true,
             rows_per_strip: 4,
+            tile: None,
         };
         write(name, &raster_tiff(&raster), expected);
     }
+
+    // 23-24: 16x16 tiles over 40x20, so the right column and bottom row of
+    // the 3x2 grid are partial.
+    let rgb8: Vec<u16> = rgb_gradient(40, 20).into_iter().map(u16::from).collect();
+    let tiled = Raster {
+        width: 40,
+        height: 20,
+        samples: 3,
+        photometric: 2,
+        values: &rgb8,
+        sixteen_bit: false,
+        order: ByteOrder::Little,
+        compression: 1,
+        predictor: false,
+        rows_per_strip: 0,
+        tile: Some((16, 16)),
+    };
+    write("tiff-rgb8-tiled.tif", &raster_tiff(&tiled), 4808);
+    let rgba16: Vec<u16> = rgb16_pattern(40, 20)
+        .chunks(3)
+        .enumerate()
+        .flat_map(|(pixel, rgb)| {
+            let alpha = (pixel as u32 * 40503 % 65536) as u16;
+            [rgb[0], rgb[1], rgb[2], alpha]
+        })
+        .collect();
+    let tiled = Raster {
+        samples: 4,
+        values: &rgba16,
+        sixteen_bit: true,
+        order: ByteOrder::Big,
+        compression: 8,
+        predictor: true,
+        ..tiled
+    };
+    write(
+        "tiff-rgba16-tiled-predictor-deflate-be.tif",
+        &raster_tiff(&tiled),
+        1365,
+    );
 }
 
 fn set_values(tags: &mut [Tag], tag: u16, values: &[u32]) {

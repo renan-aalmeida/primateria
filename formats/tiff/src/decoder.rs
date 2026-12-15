@@ -1,4 +1,4 @@
-//! TIFF decoder: validation, limits, strip geometry and RGBA assembly.
+//! TIFF decoder: validation, limits, strip and tile geometry and RGBA assembly.
 
 use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
 
@@ -19,101 +19,115 @@ impl Decoder for TiffDecoder {
         let ifd = Ifd::parse(input, parsed.order, parsed.first_ifd)?;
         let info = read_info(&ifd)?;
         limits.check_dimensions(info.width, info.height)?;
+        if info.tiled {
+            limits.check_dimensions(info.chunk_width, info.chunk_height)?;
+        }
 
-        let strip_count = strip_count(info.height, info.rows_per_strip);
-        let strip_count =
-            usize::try_from(strip_count).map_err(|_| Error::Corrupt("tiff: image too large"))?;
-        let width = raster::to_usize(u64::from(info.width))?;
-        let samples = usize::from(info.samples);
-        let sample_bytes = if info.sixteen_bit { 2 } else { 1 };
-        let row_bytes_u64 = u64::from(info.width) * u64::from(info.samples) * sample_bytes;
-        let row_bytes = raster::to_usize(row_bytes_u64)?;
-        let out_row = width
-            .checked_mul(4)
-            .ok_or(Error::Corrupt("tiff: image too large"))?;
         let total = u64::from(info.width)
             .checked_mul(u64::from(info.height))
             .and_then(|pixels| pixels.checked_mul(4))
             .ok_or(Error::Corrupt("tiff: image too large"))?;
-        let total = raster::to_usize(total)?;
-        let mut out = vec![0u8; total];
+        let mut out = vec![0u8; raster::to_usize(total)?];
 
-        for index in 0..strip_count {
-            let offset = *info
-                .strip_offsets
-                .get(index)
-                .ok_or(Error::Corrupt("tiff: strip offsets"))?;
-            let byte_count = *info
-                .strip_byte_counts
-                .get(index)
-                .ok_or(Error::Corrupt("tiff: strip byte counts"))?;
-            let end = u64::from(offset)
-                .checked_add(u64::from(byte_count))
-                .ok_or(Error::Corrupt("tiff: truncated data"))?;
-            if end > input.len() as u64 {
-                return Err(Error::Corrupt("tiff: truncated data"));
-            }
-            let offset = raster::to_usize(u64::from(offset))?;
-            let byte_count = raster::to_usize(u64::from(byte_count))?;
-            let strip_input = header::slice(input, offset, byte_count)?;
-
-            let rows = rows_in_strip(index, info.height, info.rows_per_strip);
-            let expected = u64::from(rows)
-                .checked_mul(row_bytes_u64)
-                .ok_or(Error::Corrupt("tiff: image too large"))?;
-            let expected = raster::to_usize(expected)?;
-            let decoded = raster::decompress(info.compression, strip_input, expected)?;
-            if decoded.len() < expected {
-                return Err(Error::Corrupt("tiff: strip too short"));
-            }
-            let strip = decoded
-                .get(..expected)
-                .ok_or(Error::Corrupt("tiff: strip too short"))?;
-
-            for row in 0..rows as usize {
-                let start = row
-                    .checked_mul(row_bytes)
-                    .ok_or(Error::Corrupt("tiff: image too large"))?;
-                let end = start
-                    .checked_add(row_bytes)
-                    .ok_or(Error::Corrupt("tiff: image too large"))?;
-                let row_data = strip
-                    .get(start..end)
-                    .ok_or(Error::Corrupt("tiff: strip too short"))?;
-                let y = (index as u64) * u64::from(info.rows_per_strip) + row as u64;
-                let out_start = y
-                    .checked_mul(u64::from(info.width))
-                    .and_then(|pixel| pixel.checked_mul(4))
-                    .ok_or(Error::Corrupt("tiff: image too large"))?;
-                let out_start = raster::to_usize(out_start)?;
-                let out_end = out_start
-                    .checked_add(out_row)
-                    .ok_or(Error::Corrupt("tiff: image too large"))?;
-                let target = out
-                    .get_mut(out_start..out_end)
-                    .ok_or(Error::Corrupt("tiff: image too large"))?;
-                let row_data = raster::row_samples(
-                    row_data,
-                    info.sixteen_bit,
-                    parsed.order,
-                    info.predictor,
-                    samples,
-                );
-                raster::expand_row(
-                    &row_data,
-                    width,
-                    info.photometric,
-                    samples,
-                    info.associated_alpha,
-                    info.palette.as_ref(),
-                    target,
-                )?;
+        let across = chunk_count(info.width, info.chunk_width);
+        let down = chunk_count(info.height, info.chunk_height);
+        let mut index = 0usize;
+        for chunk_row in 0..down {
+            for chunk_col in 0..across {
+                // Both origins lie inside the image, so they fit a u32.
+                let x0 = (chunk_col * u64::from(info.chunk_width)) as u32;
+                let y0 = (chunk_row * u64::from(info.chunk_height)) as u32;
+                decode_chunk(input, &info, parsed.order, index, x0, y0, &mut out)?;
+                index += 1;
             }
         }
 
         let buffer = ImageBuffer::rgba8(info.width, info.height, out)?;
         Ok(Object::Image(Image::new(buffer)))
     }
+}
+
+/// Decodes strip or tile `index`, whose top-left pixel is (`x0`, `y0`), into
+/// its visible part of the RGBA output.
+fn decode_chunk(
+    input: &[u8],
+    info: &ImageInfo,
+    order: header::ByteOrder,
+    index: usize,
+    x0: u32,
+    y0: u32,
+    out: &mut [u8],
+) -> Result<()> {
+    let columns = info.chunk_width.min(info.width - x0);
+    let rows = info.chunk_height.min(info.height - y0);
+    // A strip holds only the rows left in the image; a tile is always whole.
+    let stored_rows = if info.tiled { info.chunk_height } else { rows };
+    let samples = usize::from(info.samples);
+    let sample_bytes = if info.sixteen_bit { 2 } else { 1 };
+    let row_bytes = u64::from(info.chunk_width) * u64::from(info.samples) * sample_bytes;
+    let expected = row_bytes
+        .checked_mul(u64::from(stored_rows))
+        .ok_or(Error::Corrupt("tiff: image too large"))?;
+    let data = read_chunk(input, info, index, raster::to_usize(expected)?)?;
+
+    let columns = raster::to_usize(u64::from(columns))?;
+    let width = raster::to_usize(u64::from(info.width))?;
+    // chunk_width and samples are validated non-zero, so rows are non-empty.
+    for (row, stored) in data
+        .chunks_exact(raster::to_usize(row_bytes)?)
+        .take(raster::to_usize(u64::from(rows))?)
+        .enumerate()
+    {
+        let values = raster::row_samples(stored, info.sixteen_bit, order, info.predictor, samples);
+        let visible = values
+            .get(..columns * samples)
+            .ok_or(Error::Corrupt("tiff: image too large"))?;
+        let start = (u64::from(y0) + row as u64)
+            .checked_mul(width as u64)
+            .and_then(|pixel| pixel.checked_add(u64::from(x0)))
+            .and_then(|pixel| pixel.checked_mul(4))
+            .ok_or(Error::Corrupt("tiff: image too large"))?;
+        let start = raster::to_usize(start)?;
+        let target = out
+            .get_mut(start..start + columns * 4)
+            .ok_or(Error::Corrupt("tiff: image too large"))?;
+        raster::expand_row(
+            visible,
+            columns,
+            info.photometric,
+            samples,
+            info.associated_alpha,
+            info.palette.as_ref(),
+            target,
+        )?;
+    }
+    Ok(())
+}
+
+/// The decompressed bytes of chunk `index`, at least `expected` long.
+fn read_chunk(input: &[u8], info: &ImageInfo, index: usize, expected: usize) -> Result<Vec<u8>> {
+    let offset = *info
+        .chunk_offsets
+        .get(index)
+        .ok_or(info.chunk_error("tiff: strip offsets", "tiff: tile offsets"))?;
+    let byte_count = *info
+        .chunk_byte_counts
+        .get(index)
+        .ok_or(info.chunk_error("tiff: strip byte counts", "tiff: tile byte counts"))?;
+    let end = u64::from(offset)
+        .checked_add(u64::from(byte_count))
+        .ok_or(Error::Corrupt("tiff: truncated data"))?;
+    if end > input.len() as u64 {
+        return Err(Error::Corrupt("tiff: truncated data"));
+    }
+    let offset = raster::to_usize(u64::from(offset))?;
+    let byte_count = raster::to_usize(u64::from(byte_count))?;
+    let chunk = header::slice(input, offset, byte_count)?;
+    let decoded = raster::decompress(info.compression, chunk, expected)?;
+    if decoded.len() < expected {
+        return Err(info.chunk_error("tiff: strip too short", "tiff: tile too short"));
+    }
+    Ok(decoded)
 }
 
 #[derive(Debug)]
@@ -125,9 +139,12 @@ pub(crate) struct ImageInfo {
     pub compression: u16,
     pub predictor: bool,
     pub photometric: Photometric,
-    pub rows_per_strip: u32,
-    pub strip_offsets: Vec<u32>,
-    pub strip_byte_counts: Vec<u32>,
+    /// Strips are `width` by RowsPerStrip; tiles are TileWidth by TileLength.
+    pub tiled: bool,
+    pub chunk_width: u32,
+    pub chunk_height: u32,
+    pub chunk_offsets: Vec<u32>,
+    pub chunk_byte_counts: Vec<u32>,
     pub associated_alpha: bool,
     pub palette: Option<PaletteMap>,
 }
@@ -212,28 +229,54 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         3 => return Err(Error::UnsupportedFeature("tiff: floating point predictor")),
         _ => return Err(Error::Corrupt("tiff: predictor")),
     };
-    if ifd.contains(tags::TILE_WIDTH) || ifd.contains(tags::TILE_LENGTH) {
-        return Err(Error::UnsupportedFeature("tiff: tiled image"));
-    }
-
-    let rows_per_strip = ifd.scalar_u32(tags::ROWS_PER_STRIP)?.unwrap_or(u32::MAX);
-    if rows_per_strip == 0 {
-        return Err(Error::Corrupt("tiff: rows per strip"));
-    }
-    let strip_count = strip_count(height, rows_per_strip);
-
-    let strip_offsets = ifd
-        .scalars_u32(tags::STRIP_OFFSETS)?
-        .ok_or(Error::Corrupt("tiff: strip offsets"))?;
-    if (strip_offsets.len() as u64) < strip_count {
-        return Err(Error::Corrupt("tiff: strip offsets"));
-    }
-    let strip_byte_counts = ifd
-        .scalars_u32(tags::STRIP_BYTE_COUNTS)?
-        .ok_or(Error::Corrupt("tiff: strip byte counts"))?;
-    if (strip_byte_counts.len() as u64) < strip_count {
-        return Err(Error::Corrupt("tiff: strip byte counts"));
-    }
+    let tiled = ifd.contains(tags::TILE_WIDTH) || ifd.contains(tags::TILE_LENGTH);
+    let (chunk_width, chunk_height) = if tiled {
+        let tile_width = ifd.scalar_u32(tags::TILE_WIDTH)?.unwrap_or(0);
+        let tile_length = ifd.scalar_u32(tags::TILE_LENGTH)?.unwrap_or(0);
+        if tile_width == 0 || tile_length == 0 {
+            return Err(Error::Corrupt("tiff: tile size"));
+        }
+        (tile_width, tile_length)
+    } else {
+        let rows_per_strip = ifd.scalar_u32(tags::ROWS_PER_STRIP)?.unwrap_or(u32::MAX);
+        if rows_per_strip == 0 {
+            return Err(Error::Corrupt("tiff: rows per strip"));
+        }
+        (width, rows_per_strip)
+    };
+    let chunks = chunk_count(width, chunk_width) * chunk_count(height, chunk_height);
+    // Strips may list spare entries; a tile table must match the grid exactly.
+    let fits = |len: usize| {
+        let len = len as u64;
+        if tiled {
+            len == chunks
+        } else {
+            len >= chunks
+        }
+    };
+    let (offsets_tag, counts_tag, offsets_error, counts_error) = if tiled {
+        (
+            tags::TILE_OFFSETS,
+            tags::TILE_BYTE_COUNTS,
+            "tiff: tile offsets",
+            "tiff: tile byte counts",
+        )
+    } else {
+        (
+            tags::STRIP_OFFSETS,
+            tags::STRIP_BYTE_COUNTS,
+            "tiff: strip offsets",
+            "tiff: strip byte counts",
+        )
+    };
+    let chunk_offsets = ifd
+        .scalars_u32(offsets_tag)?
+        .filter(|values| fits(values.len()))
+        .ok_or(Error::Corrupt(offsets_error))?;
+    let chunk_byte_counts = ifd
+        .scalars_u32(counts_tag)?
+        .filter(|values| fits(values.len()))
+        .ok_or(Error::Corrupt(counts_error))?;
 
     let extra_samples = ifd.scalars_u16(tags::EXTRA_SAMPLES)?;
     let associated_alpha = match samples {
@@ -280,25 +323,28 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         compression,
         predictor,
         photometric,
-        rows_per_strip,
-        strip_offsets,
-        strip_byte_counts,
+        tiled,
+        chunk_width,
+        chunk_height,
+        chunk_offsets,
+        chunk_byte_counts,
         associated_alpha,
         palette,
     })
 }
 
-pub(crate) fn strip_count(height: u32, rows_per_strip: u32) -> u64 {
-    if rows_per_strip == 0 {
-        return 0;
+impl ImageInfo {
+    fn chunk_error(&self, strip: &'static str, tile: &'static str) -> Error {
+        Error::Corrupt(if self.tiled { tile } else { strip })
     }
-    u64::from(height).div_ceil(u64::from(rows_per_strip))
 }
 
-fn rows_in_strip(index: usize, height: u32, rows_per_strip: u32) -> u32 {
-    let start = (index as u64) * u64::from(rows_per_strip);
-    let remaining = u64::from(height).saturating_sub(start);
-    remaining.min(u64::from(rows_per_strip)) as u32
+/// Strips or tiles needed to cover `length` pixels; zero for a zero chunk.
+fn chunk_count(length: u32, chunk: u32) -> u64 {
+    if chunk == 0 {
+        return 0;
+    }
+    u64::from(length).div_ceil(u64::from(chunk))
 }
 
 #[cfg(test)]
@@ -714,17 +760,120 @@ mod tests {
         ));
     }
 
+    /// Gray 3x3 in 2x2 tiles: a 2x2 grid whose right column and bottom row
+    /// are partial. Tiles always hold a whole tile; 99 marks the padding.
+    fn tiled_gray(tiles: &[Vec<u8>]) -> Vec<u8> {
+        let tags = vec![
+            Tag::short(tags::IMAGE_WIDTH, &[3]),
+            Tag::short(tags::IMAGE_LENGTH, &[3]),
+            Tag::short(tags::BITS_PER_SAMPLE, &[8]),
+            Tag::short(tags::COMPRESSION, &[1]),
+            Tag::short(tags::PHOTOMETRIC, &[1]),
+            Tag::short(tags::SAMPLES_PER_PIXEL, &[1]),
+            Tag::short(tags::TILE_WIDTH, &[2]),
+            Tag::short(tags::TILE_LENGTH, &[2]),
+            Tag::long(tags::TILE_OFFSETS, &vec![0; tiles.len()]),
+            Tag::long(tags::TILE_BYTE_COUNTS, &vec![0; tiles.len()]),
+        ];
+        build(&tags, tiles)
+    }
+
+    fn gray_tiles() -> Vec<Vec<u8>> {
+        vec![
+            vec![1, 2, 4, 5],
+            vec![3, 99, 6, 99],
+            vec![7, 8, 99, 99],
+            vec![9, 99, 99, 99],
+        ]
+    }
+
     #[test]
-    fn tile_width_is_unsupported() {
-        for tile_tag in [tags::TILE_WIDTH, tags::TILE_LENGTH] {
-            let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
-            tags.push(Tag::short(tile_tag, &[16]));
-            let bytes = build(&tags, &[vec![0; 3]]);
-            assert!(matches!(
-                decode_error(&bytes),
-                Error::UnsupportedFeature("tiff: tiled image")
-            ));
+    fn decodes_tiles_with_partial_right_and_bottom_edges() {
+        let object = decode(&tiled_gray(&gray_tiles())).expect("decode");
+        let image = object.as_image().expect("image");
+        let gray: Vec<u8> = image.buffer.data.iter().step_by(4).copied().collect();
+        assert_eq!(gray, vec![1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+
+    #[test]
+    fn tile_offset_past_input_is_truncated_data() {
+        let mut bytes = tiled_gray(&gray_tiles());
+        // One tile offset is out of line; point the array's last entry away.
+        let base = entry_offset(&bytes, tags::TILE_OFFSETS).expect("entry");
+        let array = u32::from_le_bytes(bytes[base + 8..base + 12].try_into().unwrap()) as usize;
+        let past = (bytes.len() + 10) as u32;
+        bytes[array + 12..array + 16].copy_from_slice(&past.to_le_bytes());
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::Corrupt("tiff: truncated data")
+        ));
+    }
+
+    #[test]
+    fn tile_counts_that_do_not_match_the_grid_are_corrupt() {
+        for (tag, count, message) in [
+            (tags::TILE_OFFSETS, 3, "tiff: tile offsets"),
+            (tags::TILE_OFFSETS, 5, "tiff: tile offsets"),
+            (tags::TILE_BYTE_COUNTS, 3, "tiff: tile byte counts"),
+            (tags::TILE_BYTE_COUNTS, 5, "tiff: tile byte counts"),
+        ] {
+            let mut bytes = tiled_gray(&gray_tiles());
+            patch_count(&mut bytes, tag, count);
+            let error = decode_error(&bytes);
+            assert!(
+                matches!(error, Error::Corrupt(found) if found == message),
+                "{tag} {count}: {error:?}"
+            );
         }
+    }
+
+    #[test]
+    fn short_tile_is_tile_too_short() {
+        let mut tiles = gray_tiles();
+        tiles[3].truncate(3);
+        assert!(matches!(
+            decode_error(&tiled_gray(&tiles)),
+            Error::Corrupt("tiff: tile too short")
+        ));
+    }
+
+    #[test]
+    fn missing_or_zero_tile_size_is_corrupt() {
+        for (tag, value) in [
+            (tags::TILE_WIDTH, None),
+            (tags::TILE_LENGTH, None),
+            (tags::TILE_WIDTH, Some(0)),
+        ] {
+            let mut bytes = tiled_gray(&gray_tiles());
+            match value {
+                // An unknown tag number hides the entry.
+                None => {
+                    let base = entry_offset(&bytes, tag).expect("entry");
+                    bytes[base..base + 2].copy_from_slice(&65000u16.to_le_bytes());
+                }
+                Some(value) => patch_value(&mut bytes, tag, value),
+            }
+            assert!(
+                matches!(decode_error(&bytes), Error::Corrupt("tiff: tile size")),
+                "{tag} {value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tile_size_over_limits_is_rejected() {
+        // A single 60000x60000 tile covers the image, so the grid is one tile.
+        let mut bytes = tiled_gray(&gray_tiles());
+        patch_value(&mut bytes, tags::TILE_WIDTH, 60000);
+        patch_value(&mut bytes, tags::TILE_LENGTH, 60000);
+        patch_count(&mut bytes, tags::TILE_OFFSETS, 1);
+        patch_count(&mut bytes, tags::TILE_BYTE_COUNTS, 1);
+        let limits = Limits {
+            max_dimension: 1000,
+            ..Limits::default()
+        };
+        let error = TiffDecoder.decode(&bytes, &limits).unwrap_err();
+        assert!(matches!(error, Error::LimitExceeded("dimension")));
     }
 
     #[test]

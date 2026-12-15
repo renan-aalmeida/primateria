@@ -61,6 +61,8 @@ fn every_fixture_matches_the_oracle() {
         ("tiff-rgb16-predictor-lzw.tif", 16, 12),
         ("tiff-rgb16-predictor-deflate-be.tif", 16, 12),
         ("tiff-rgb16-predictor-packbits.tif", 16, 12),
+        ("tiff-rgb8-tiled.tif", 40, 20),
+        ("tiff-rgba16-tiled-predictor-deflate-be.tif", 40, 20),
     ];
     for (name, width, height) in cases {
         let bytes = fixture(name);
