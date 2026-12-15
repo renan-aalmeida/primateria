@@ -163,13 +163,10 @@ fn five_to_eight(value: u16) -> u8 {
 /// `Corrupt("tga: truncated pixel data")` when the input runs out;
 /// `Corrupt("tga: RLE packet overflows the image")` past the last pixel.
 fn decode_rle(data: &[u8], pixels: usize, bpp: usize) -> Result<Vec<u8>> {
-    // A packet covers at most 128 pixels in at least 1 + bpp bytes, so a short
-    // input fails here instead of allocating for a huge declared size.
-    if data.len() / (1 + bpp) < pixels.div_ceil(128) {
-        return Err(TRUNCATED_PIXELS);
-    }
     let total = pixels * bpp;
-    let mut out = Vec::with_capacity(total);
+    // Grows with the stream (at most 128 pixels per packet), so a short input
+    // never allocates for its declared size.
+    let mut out = Vec::new();
     let mut rest = data;
     while out.len() < total {
         let (&packet, tail) = rest.split_first().ok_or(TRUNCATED_PIXELS)?;
