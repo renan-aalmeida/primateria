@@ -1,4 +1,4 @@
-//! Every registered encoder accepts every pixel format, and decoding its output
+//! Every registered image encoder accepts every pixel format, and decoding its output
 //! gives back the input converted with `ImageBuffer::to_format`.
 
 use midas::{
@@ -33,6 +33,9 @@ fn source(format: PixelFormat) -> ImageBuffer {
 fn every_encoder_accepts_every_pixel_format() {
     let registry = midas::registry();
     for id in registry.formats() {
+        if id.class() != midas::Class::Image {
+            continue;
+        }
         let Some(encoder) = registry.encoder(id) else {
             continue;
         };

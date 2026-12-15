@@ -13,7 +13,12 @@
     feature = "ico",
     feature = "pnm",
     feature = "qoi",
-    feature = "tga"
+    feature = "tga",
+    feature = "wav",
+    feature = "aiff",
+    feature = "toml",
+    feature = "csv",
+    feature = "xml"
 ))]
 
 use midas::{registry, Error, FormatId};
