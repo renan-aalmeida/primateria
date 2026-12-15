@@ -1,6 +1,8 @@
 #![deny(unsafe_code)]
-//! Midas WebP format crate: decodes still VP8L and VP8 files; encodes VP8L.
+//! Midas WebP format crate: decodes still VP8L, VP8 and VP8X (with ALPH) files;
+//! encodes VP8L.
 
+mod alpha;
 mod bitreader;
 mod bitwriter;
 mod container;

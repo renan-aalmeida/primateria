@@ -4,7 +4,7 @@ use crate::bitreader::BitReader;
 use crate::container::{self, Bitstream};
 use crate::huffman::{read_huffman_code, HuffmanCode};
 use crate::transforms::{accumulate_palette, ArgbImage, Transform};
-use crate::vp8;
+use crate::{alpha, vp8};
 
 pub(crate) const VP8L_SIGNATURE: u8 = 0x2f;
 /// Defensive cap on meta-prefix groups.
@@ -19,9 +19,13 @@ impl Decoder for WebpDecoder {
         let container = container::parse(input)?;
         let (width, height, bytes) = match container.bitstream {
             Bitstream::Lossless(stream) => decode_lossless(stream, limits)?,
-            Bitstream::Lossy { vp8, .. } => {
+            Bitstream::Lossy { vp8, alpha } => {
                 let frame = vp8::decode(vp8, limits)?;
-                (frame.width, frame.height, frame.to_rgba())
+                let mut rgba = frame.to_rgba();
+                if let Some(chunk) = alpha {
+                    alpha::apply(chunk, frame.width, frame.height, limits, &mut rgba)?;
+                }
+                (frame.width, frame.height, rgba)
             }
         };
         if container
