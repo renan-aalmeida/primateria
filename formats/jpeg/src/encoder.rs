@@ -111,7 +111,7 @@ pub(crate) fn write_jpeg(width: u16, height: u16, components: &[EncComponent<'_>
     write_app0(&mut out);
     write_dqt(&mut out, 0, &luma_quant);
     write_dqt(&mut out, 1, &chroma_quant);
-    write_sof0(&mut out, width, height, components);
+    write_sof(&mut out, 0xC0, width, height, components);
     write_dht(&mut out, 0x00, &DC_LUMA_BITS, &DC_LUMA_VALS);
     write_dht(&mut out, 0x10, &AC_LUMA_BITS, &AC_LUMA_VALS);
     write_dht(&mut out, 0x01, &DC_CHROMA_BITS, &DC_CHROMA_VALS);
@@ -128,13 +128,13 @@ pub(crate) fn write_jpeg(width: u16, height: u16, components: &[EncComponent<'_>
     out
 }
 
-fn write_app0(out: &mut Vec<u8>) {
+pub(crate) fn write_app0(out: &mut Vec<u8>) {
     out.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x10]);
     out.extend_from_slice(b"JFIF\0");
     out.extend_from_slice(&[0x01, 0x02, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
 }
 
-fn write_dqt(out: &mut Vec<u8>, table_id: u8, table: &[u16; 64]) {
+pub(crate) fn write_dqt(out: &mut Vec<u8>, table_id: u8, table: &[u16; 64]) {
     out.extend_from_slice(&[0xFF, 0xDB]);
     out.extend_from_slice(&(2u16 + 1 + 64).to_be_bytes());
     out.push(table_id & 0x0F); // Pq = 0 (8-bit), Tq = table_id
@@ -143,8 +143,15 @@ fn write_dqt(out: &mut Vec<u8>, table_id: u8, table: &[u16; 64]) {
     }
 }
 
-fn write_sof0(out: &mut Vec<u8>, width: u16, height: u16, components: &[EncComponent<'_>]) {
-    out.extend_from_slice(&[0xFF, 0xC0]);
+/// Writes a frame header; `marker` is `0xC0` here, test fixtures also use `0xC2`.
+pub(crate) fn write_sof(
+    out: &mut Vec<u8>,
+    marker: u8,
+    width: u16,
+    height: u16,
+    components: &[EncComponent<'_>],
+) {
+    out.extend_from_slice(&[0xFF, marker]);
     let length = 2 + 6 + 3 * components.len() as u16;
     out.extend_from_slice(&length.to_be_bytes());
     out.push(8); // precision
@@ -158,7 +165,7 @@ fn write_sof0(out: &mut Vec<u8>, width: u16, height: u16, components: &[EncCompo
     }
 }
 
-fn write_dht(out: &mut Vec<u8>, selector: u8, counts: &[u8; 16], symbols: &[u8]) {
+pub(crate) fn write_dht(out: &mut Vec<u8>, selector: u8, counts: &[u8; 16], symbols: &[u8]) {
     out.extend_from_slice(&[0xFF, 0xC4]);
     let length = 2 + 1 + 16 + symbols.len() as u16;
     out.extend_from_slice(&length.to_be_bytes());
@@ -221,17 +228,12 @@ fn encode_entropy(
                 };
                 for block_y in 0..u32::from(component.v) {
                     for block_x in 0..u32::from(component.h) {
-                        let block = fetch_block(
+                        let coefficients = quantized_block(
                             component,
                             mcu_x * u32::from(component.h) + block_x,
                             mcu_y * u32::from(component.v) + block_y,
+                            quant,
                         );
-                        let mut transformed = [0i32; 64];
-                        fdct_islow(&block, &mut transformed);
-                        let mut coefficients = [0i32; 64];
-                        for (index, &value) in transformed.iter().enumerate() {
-                            coefficients[index] = quantize_at(value, index, quant);
-                        }
                         encode_block(
                             &mut writer,
                             &coefficients,
@@ -245,6 +247,22 @@ fn encode_entropy(
         }
     }
     writer.finish()
+}
+
+/// FDCT and quantisation of one block, in natural (row-major) order.
+pub(crate) fn quantized_block(
+    component: &EncComponent<'_>,
+    block_x: u32,
+    block_y: u32,
+    quant: &[u16; 64],
+) -> [i32; 64] {
+    let mut transformed = [0i32; 64];
+    fdct_islow(&fetch_block(component, block_x, block_y), &mut transformed);
+    let mut coefficients = [0i32; 64];
+    for (index, &value) in transformed.iter().enumerate() {
+        coefficients[index] = quantize_at(value, index, quant);
+    }
+    coefficients
 }
 
 fn fetch_block(component: &EncComponent<'_>, block_x: u32, block_y: u32) -> [i32; 64] {
@@ -315,7 +333,7 @@ fn encode_block(
     }
 }
 
-fn magnitude(value: i32) -> (u32, u32) {
+pub(crate) fn magnitude(value: i32) -> (u32, u32) {
     if value == 0 {
         return (0, 0);
     }
@@ -335,14 +353,14 @@ fn write_huffman(writer: &mut BitWriter, table: &EncodeTable, symbol: u8) {
     writer.write_bits(u32::from(code), u32::from(length));
 }
 
-struct BitWriter {
+pub(crate) struct BitWriter {
     out: Vec<u8>,
     accumulator: u32,
     bits: u32,
 }
 
 impl BitWriter {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         BitWriter {
             out: Vec::new(),
             accumulator: 0,
@@ -350,7 +368,7 @@ impl BitWriter {
         }
     }
 
-    fn write_bits(&mut self, value: u32, count: u32) {
+    pub(crate) fn write_bits(&mut self, value: u32, count: u32) {
         let mut remaining = count;
         while remaining > 0 {
             remaining -= 1;
@@ -373,7 +391,7 @@ impl BitWriter {
         self.bits = 0;
     }
 
-    fn finish(mut self) -> Vec<u8> {
+    pub(crate) fn finish(mut self) -> Vec<u8> {
         if self.bits > 0 {
             let padding = 8 - self.bits;
             self.accumulator = (self.accumulator << padding) | ((1u32 << padding) - 1);
