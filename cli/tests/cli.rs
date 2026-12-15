@@ -328,8 +328,97 @@ fn formats_lists_compiled_formats() {
     assert_eq!(code(&output), 0);
     assert_eq!(
         stdout(&output),
-        "png\nwebp\njpeg\nbmp\ngif\ntiff\nico\npnm\nqoi\ntga\n"
+        "png\timage\nwebp\timage\njpeg\timage\nbmp\timage\ngif\timage\n\
+         tiff\timage\nico\timage\npnm\timage\nqoi\timage\ntga\timage\n"
     );
+}
+
+fn png_fixture() -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/photo-like.png"
+    ))
+}
+
+#[test]
+fn convert_from_flag_forces_the_source_format() {
+    let input = TempPath::new("x.dat");
+    std::fs::copy(png_fixture(), input.path()).expect("copy png fixture");
+
+    let output_path = TempPath::new("from-dat.bmp");
+    let output = run(&[
+        "convert",
+        input.as_str(),
+        output_path.as_str(),
+        "--from",
+        "png",
+    ]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let bmp = std::fs::read(output_path.path()).expect("read converted bmp");
+    assert_eq!(&bmp[..2], b"BM");
+    let decoded = image::load_from_memory(&bmp)
+        .expect("oracle decodes our bmp")
+        .to_rgba8();
+    let png = image::load_from_memory(&std::fs::read(png_fixture()).expect("read png"))
+        .expect("oracle decodes png")
+        .to_rgba8();
+    assert_eq!(decoded.dimensions(), png.dimensions());
+    assert_eq!(decoded.as_raw(), png.as_raw());
+
+    // Forced, not probed: the BMP decoder gets the PNG bytes and rejects them.
+    let wrong = run(&[
+        "convert",
+        input.as_str(),
+        output_path.as_str(),
+        "--from",
+        "bmp",
+    ]);
+    assert_eq!(code(&wrong), 1, "{}", stderr(&wrong));
+    assert!(stderr(&wrong).contains("error:"), "{}", stderr(&wrong));
+}
+
+#[test]
+fn convert_unknown_from_flag_exits_2() {
+    let output_path = TempPath::new("bad-from.png");
+    let output = run(&[
+        "convert",
+        png_fixture().to_str().unwrap(),
+        output_path.as_str(),
+        "--from",
+        "nope",
+    ]);
+    assert_eq!(code(&output), 2);
+    assert!(
+        stderr(&output).contains("unknown source format: nope"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!output_path.path().exists());
+}
+
+/// 22 bytes that both the ICO probe (a CUR header whose entry points past the
+/// end) and the TGA probe (a 1x1 24-bit image) answer `Weak` on. ICO is
+/// registered first, so it wins unless the extension says TGA.
+const ICO_OR_TGA: [u8; 22] = [
+    0, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 0, 0, 0, 0,
+];
+
+#[test]
+fn input_extension_is_the_source_hint() {
+    let unhinted = TempPath::new("weak.bin");
+    let hinted = TempPath::new("weak.tga");
+    std::fs::write(unhinted.path(), ICO_OR_TGA).unwrap();
+    std::fs::write(hinted.path(), ICO_OR_TGA).unwrap();
+
+    assert_eq!(stdout(&run(&["probe", unhinted.as_str()])), "ico\n");
+    assert_eq!(stdout(&run(&["probe", hinted.as_str()])), "tga\n");
+
+    let output_path = TempPath::new("from-hinted-tga.png");
+    let output = run(&["convert", hinted.as_str(), output_path.as_str()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let png = std::fs::read(output_path.path()).expect("read converted png");
+    let decoded = image::load_from_memory(&png).expect("oracle decodes our png");
+    assert_eq!((decoded.width(), decoded.height()), (1, 1));
 }
 
 #[test]
