@@ -29,8 +29,14 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Gif);
     #[cfg(feature = "tiff")]
     ids.push(FormatId::Tiff);
+    #[cfg(feature = "ico")]
+    ids.push(FormatId::Ico);
     #[cfg(feature = "pnm")]
     ids.push(FormatId::Pnm);
+    #[cfg(feature = "qoi")]
+    ids.push(FormatId::Qoi);
+    #[cfg(feature = "tga")]
+    ids.push(FormatId::Tga);
     ids
 }
 
@@ -46,7 +52,10 @@ fn registry_lists_every_enabled_format() {
     feature = "bmp",
     feature = "gif",
     feature = "tiff",
-    feature = "pnm"
+    feature = "ico",
+    feature = "pnm",
+    feature = "qoi",
+    feature = "tga"
 ))]
 #[test]
 fn default_features_register_every_format() {
@@ -65,7 +74,10 @@ fn default_features_register_every_format() {
     feature = "bmp",
     feature = "gif",
     feature = "tiff",
-    feature = "pnm"
+    feature = "ico",
+    feature = "pnm",
+    feature = "qoi",
+    feature = "tga"
 )))]
 #[test]
 fn no_features_registers_nothing() {
@@ -113,6 +125,19 @@ fn known_fixtures() -> Vec<(&'static str, FormatId)> {
     cases.push(("gif87a-static.gif", FormatId::Gif));
     #[cfg(feature = "tiff")]
     cases.push(("tiff-rgb8-none.tif", FormatId::Tiff));
+    #[cfg(feature = "ico")]
+    cases.push(("ico-png.ico", FormatId::Ico));
+    #[cfg(feature = "ico")]
+    cases.push(("ico-cursor.cur", FormatId::Ico));
+    #[cfg(feature = "pnm")]
+    cases.push(("pnm-p6.ppm", FormatId::Pnm));
+    #[cfg(feature = "qoi")]
+    cases.push(("qoi-rgb.qoi", FormatId::Qoi));
+    #[cfg(feature = "tga")]
+    cases.push(("tga-ffmpeg-bgr24-64x48.tga", FormatId::Tga));
+    // No 2.0 footer: the TGA probe only answers `Weak`, and still wins.
+    #[cfg(feature = "tga")]
+    cases.push(("tga-origin-top-left.tga", FormatId::Tga));
     cases
 }
 

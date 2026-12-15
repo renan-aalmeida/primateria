@@ -312,9 +312,12 @@ dependencies = [
  "midas-core",
  "midas-format-bmp",
  "midas-format-gif",
+ "midas-format-ico",
  "midas-format-jpeg",
  "midas-format-png",
  "midas-format-pnm",
+ "midas-format-qoi",
+ "midas-format-tga",
  "midas-format-tiff",
  "midas-format-webp",
 ]

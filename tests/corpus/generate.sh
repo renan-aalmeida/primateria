@@ -57,6 +57,18 @@ gen pnm-p6-16.ppm 63x47 format=rgb48be -pix_fmt rgb48be
 gen pnm-p5.pgm 64x48 format=gray -pix_fmt gray
 gen pnm-p4.pbm 64x48 format=monob -pix_fmt monob
 gen pnm-pam-rgba.pam 64x48 "$A" -pix_fmt rgba
+# ICO
+gen ico-png.ico 32x32 "$A" -c:v png -pix_fmt rgba
+gen ico-bmp.ico 32x32 "$A" -c:v bmp -pix_fmt bgra
+# QOI
+gen qoi-rgb.qoi 64x48 format=rgb24 -pix_fmt rgb24
+gen qoi-rgba.qoi 64x48 "$A" -pix_fmt rgba
+# TGA (ffmpeg compresses TGA unless told otherwise)
+gen tga-bgr24.tga 64x48 format=bgr24 -pix_fmt bgr24 -rle 0
+gen tga-bgra.tga 64x48 "$A" -pix_fmt bgra -rle 0
+gen tga-gray.tga 64x48 format=gray -pix_fmt gray -rle 0
+gen tga-pal8.tga 64x48 format=pal8 -pix_fmt pal8 -rle 0
+gen tga-rle.tga 64x48 format=bgr24 -pix_fmt bgr24 -rle 1
 
 # Classify by running the converter: ok/ if it converts to PNG, unsupported/ if
 # the error is UnsupportedFeature. Anything else is a bug: stop and report it.

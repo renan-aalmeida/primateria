@@ -21,7 +21,10 @@ impl FormatId {
         FormatId::Bmp,
         FormatId::Gif,
         FormatId::Tiff,
+        FormatId::Ico,
         FormatId::Pnm,
+        FormatId::Qoi,
+        FormatId::Tga,
     ];
 
     /// `"png" | "webp" | "jpeg" | "bmp" | "gif" | "tiff" | "ico" | "pnm" | "qoi" | "tga"`.
@@ -90,14 +93,6 @@ mod tests {
         assert_eq!(FormatId::from_name("tif"), Some(FormatId::Tiff));
         for netpbm in ["pbm", "pgm", "ppm", "pam"] {
             assert_eq!(FormatId::from_name(netpbm), Some(FormatId::Pnm));
-        }
-    }
-
-    #[test]
-    fn wave_three_names_roundtrip() {
-        // Not in `ALL` until each format is registered by the facade.
-        for id in [FormatId::Ico, FormatId::Pnm, FormatId::Qoi, FormatId::Tga] {
-            assert_eq!(FormatId::from_name(id.as_str()), Some(id));
         }
     }
 
