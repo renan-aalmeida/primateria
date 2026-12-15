@@ -2,6 +2,20 @@
 //! real-world variants convert. When a format fix lands, the test names the
 //! file to `git mv` from `unsupported/` to `ok/`.
 
+// The corpus holds every format, so it only runs with every format compiled in.
+#![cfg(all(
+    feature = "png",
+    feature = "webp",
+    feature = "jpeg",
+    feature = "bmp",
+    feature = "gif",
+    feature = "tiff",
+    feature = "ico",
+    feature = "pnm",
+    feature = "qoi",
+    feature = "tga"
+))]
+
 use midas::{registry, Error, FormatId};
 use std::path::PathBuf;
 
