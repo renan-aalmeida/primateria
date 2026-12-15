@@ -10,7 +10,7 @@
 //! its `max_h / h_i` by `max_v / v_i` output region.
 
 use midas_core::{
-    DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
+    exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
 };
 
 use crate::bitreader::BitReader;
@@ -306,8 +306,12 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
         }
     }
 
-    let buffer = ImageBuffer::rgba8(width, height, rgba)?;
-    Ok(Object::Image(Image::new(buffer)))
+    let mut image = Image::new(ImageBuffer::rgba8(width, height, rgba)?);
+    if let Some(exif) = parser.exif {
+        image.meta.orientation = exif::orientation(exif);
+        image.meta.exif = Some(exif.to_vec());
+    }
+    Ok(Object::Image(image))
 }
 
 /// The Huffman table a scan selector names; the parser has already checked

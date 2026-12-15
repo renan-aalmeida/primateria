@@ -113,6 +113,8 @@ pub(crate) struct Parser<'a> {
     pub dc_tables: [Option<DecodeTable>; 4],
     pub ac_tables: [Option<DecodeTable>; 4],
     pub restart_interval: u16,
+    /// Payload of the first `APP1` segment that starts `Exif\0\0`, without those 6 bytes.
+    pub exif: Option<&'a [u8]>,
 }
 
 impl<'a> Parser<'a> {
@@ -124,6 +126,7 @@ impl<'a> Parser<'a> {
             dc_tables: std::array::from_fn(|_| None),
             ac_tables: std::array::from_fn(|_| None),
             restart_interval: 0,
+            exif: None,
         })
     }
 
@@ -144,7 +147,11 @@ impl<'a> Parser<'a> {
         loop {
             let marker = self.reader.next_marker()?;
             match marker {
-                // APPn, COM, JPGn: skipped by length.
+                0xE1 => {
+                    let payload = self.reader.read_segment()?;
+                    self.exif = self.exif.or(payload.strip_prefix(b"Exif\0\0"));
+                }
+                // Other APPn, COM, JPGn: skipped by length.
                 0xE0..=0xFE => self.reader.skip_segment()?,
                 // TEM carries no length.
                 0x01 => {}
@@ -585,6 +592,20 @@ mod tests {
         assert!(!frame.progressive);
         assert_eq!(scan.unwrap().components.len(), 1);
         assert_eq!(parser.position(), header.len());
+    }
+
+    #[test]
+    fn keeps_the_first_exif_app1_without_its_prefix() {
+        let header = minimal_header();
+        let mut input = header[..2].to_vec();
+        input.extend(segment(0xE1, b"http://ns.adobe.com/xap/1.0/\0<x/>"));
+        input.extend(segment(0xE1, b"Exif\0\0first"));
+        input.extend(segment(0xE1, b"Exif\0\0second"));
+        input.extend_from_slice(&header[2..]);
+        let (parser, scan) = first_scan(&input).unwrap();
+        assert!(scan.is_some());
+        assert_eq!(parser.exif, Some(&b"first"[..]));
+        assert_eq!(first_scan(&header).unwrap().0.exif, None);
     }
 
     #[test]

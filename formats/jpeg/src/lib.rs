@@ -8,9 +8,11 @@
 //! always 255. Chroma upsampling is nearest-neighbour (sample replication),
 //! which differs from libjpeg's "fancy" triangle filter, so subsampled
 //! fixtures are compared to the oracle with tolerances rather than for
-//! byte equality. Encoding accepts every pixel format, composites alpha onto
-//! `EncodeOptions::background` (white by default) and emits a 4:4:4 baseline
-//! JPEG with the Annex K tables scaled to `EncodeOptions::quality` (default 90).
+//! byte equality. The first `APP1` `Exif` segment fills `meta.exif` and
+//! `meta.orientation`; the pixels stay as stored. Encoding accepts every pixel
+//! format, composites alpha onto `EncodeOptions::background` (white by
+//! default) and emits a 4:4:4 baseline JPEG with the Annex K tables scaled to
+//! `EncodeOptions::quality` (default 90).
 
 mod bitreader;
 mod colour;
