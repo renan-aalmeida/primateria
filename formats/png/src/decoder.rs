@@ -1,4 +1,5 @@
-//! PNG decoder: 8-bit, all colour types, non-interlaced.
+//! PNG decoder: every colour type and bit depth, plain or Adam7, into `Rgba8`.
+//! For APNG only the default image (IDAT) is decoded.
 
 use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
 
@@ -6,7 +7,8 @@ use crate::encoder::PNG_SIGNATURE;
 use crate::reader::ChunkReader;
 use crate::unfilter::unfilter;
 
-/// Decodes non-interlaced, 8-bit PNGs of every colour type into `Rgba8`.
+/// Decodes every valid PNG into `Rgba8`: 16-bit samples round with
+/// `(v + 128) / 257`, low-depth gray scales to 0..255.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PngDecoder;
 
@@ -58,11 +60,23 @@ impl Decoder for PngDecoder {
     }
 }
 
+/// Adam7 passes as `(x0, y0, dx, dy)`: first pixel and step of each sub-image.
+const ADAM7: [(usize, usize, usize, usize); 7] = [
+    (0, 0, 8, 8),
+    (4, 0, 8, 8),
+    (0, 4, 4, 8),
+    (2, 0, 4, 4),
+    (0, 2, 2, 4),
+    (1, 0, 2, 2),
+    (0, 1, 1, 2),
+];
+
 struct Header {
     width: u32,
     height: u32,
     bit_depth: u8,
     colour_type: u8,
+    interlaced: bool,
 }
 
 impl Header {
@@ -79,8 +93,8 @@ impl Header {
         if data[11] != 0 {
             return Err(Error::Corrupt("png: unsupported filter method"));
         }
-        if data[12] != 0 {
-            return Err(Error::UnsupportedFeature("png: interlace"));
+        if data[12] > 1 {
+            return Err(Error::Corrupt("png: invalid interlace method"));
         }
         if !matches!(bit_depth, 1 | 2 | 4 | 8 | 16) {
             return Err(Error::Corrupt("png: invalid bit depth"));
@@ -98,6 +112,7 @@ impl Header {
             height,
             bit_depth,
             colour_type,
+            interlaced: data[12] == 1,
         })
     }
 
@@ -227,13 +242,35 @@ impl State {
             return Err(Error::Corrupt("png: missing palette"));
         }
 
+        const TOO_LARGE: Error = Error::Corrupt("png: image too large");
         let width = self.header.width as usize;
         let height = self.header.height as usize;
-        let row_len = self.header.row_len(width)?;
-        let expected = row_len
-            .checked_add(1)
-            .and_then(|stride| stride.checked_mul(height))
-            .ok_or(Error::Corrupt("png: image too large"))?;
+        let grid: &[_] = if self.header.interlaced {
+            &ADAM7
+        } else {
+            &[(0, 0, 1, 1)]
+        };
+        // Each pass is a sub-image; an empty one has no bytes, not even filter bytes.
+        let passes = grid.iter().filter_map(|&(x0, y0, dx, dy)| {
+            let pass_width = width.saturating_sub(x0).div_ceil(dx);
+            let pass_height = height.saturating_sub(y0).div_ceil(dy);
+            (pass_width > 0 && pass_height > 0).then_some((x0, y0, dx, dy, pass_width, pass_height))
+        });
+        // (row length, bytes including filter bytes) of a pass.
+        let pass_len = |pass_width: usize, pass_height: usize| -> Result<(usize, usize)> {
+            let row_len = self.header.row_len(pass_width)?;
+            let len = row_len
+                .checked_add(1)
+                .and_then(|stride| stride.checked_mul(pass_height))
+                .ok_or(TOO_LARGE)?;
+            Ok((row_len, len))
+        };
+        let mut expected = 0usize;
+        for (.., pass_width, pass_height) in passes.clone() {
+            expected = expected
+                .checked_add(pass_len(pass_width, pass_height)?.1)
+                .ok_or(TOO_LARGE)?;
+        }
 
         let raw = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&self.idat, expected)
             .map_err(|_| Error::Corrupt("png: corrupt deflate stream"))?;
@@ -241,23 +278,27 @@ impl State {
             return Err(Error::Corrupt("png: unexpected decompressed size"));
         }
 
-        let pixels = unfilter(&raw, row_len, height, self.header.filter_bpp())?;
-        let out_row = width
-            .checked_mul(4)
-            .ok_or(Error::Corrupt("png: image too large"))?;
-        let mut rgba = vec![
-            0u8;
-            out_row
-                .checked_mul(height)
-                .ok_or(Error::Corrupt("png: image too large"))?
-        ];
-        // `check_dimensions` guarantees width >= 1, so both chunk sizes are non-zero.
-        for (row, out) in pixels
-            .chunks_exact(row_len)
-            .zip(rgba.chunks_exact_mut(out_row))
-        {
-            for (x, pixel) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                *pixel = self.pixel(row, x)?;
+        let size = width
+            .checked_mul(height)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or(TOO_LARGE)?;
+        let mut rgba = vec![0u8; size];
+        let mut rest = raw.as_slice();
+        for (x0, y0, dx, dy, pass_width, pass_height) in passes {
+            let (row_len, len) = pass_len(pass_width, pass_height)?;
+            let (data, tail) = rest
+                .split_at_checked(len)
+                .ok_or(Error::Corrupt("png: unexpected decompressed size"))?;
+            rest = tail;
+            let pixels = unfilter(data, row_len, pass_height, self.header.filter_bpp())?;
+            // pass_width >= 1, so row_len >= 1.
+            for (py, row) in pixels.chunks_exact(row_len).enumerate() {
+                for px in 0..pass_width {
+                    // Inside the image by construction, so below the checked `size`.
+                    let at = ((y0 + py * dy) * width + x0 + px * dx) * 4;
+                    let out = rgba.get_mut(at..at + 4).ok_or(TOO_LARGE)?;
+                    out.copy_from_slice(&self.pixel(row, px)?);
+                }
             }
         }
 
@@ -948,12 +989,76 @@ mod tests {
         ));
     }
 
+    /// Byte-aligned Adam7 scanlines (filter 0) of `pixels`, `bpp` bytes each.
+    fn adam7_scanlines(width: usize, height: usize, bpp: usize, pixels: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (x0, y0, dx, dy) in ADAM7 {
+            if x0 >= width || y0 >= height {
+                continue;
+            }
+            for y in (y0..height).step_by(dy) {
+                out.push(0);
+                for x in (x0..width).step_by(dx) {
+                    let at = (y * width + x) * bpp;
+                    out.extend_from_slice(&pixels[at..at + bpp]);
+                }
+            }
+        }
+        out
+    }
+
     #[test]
-    fn interlace_is_unsupported() {
-        let png = assemble(1, 1, 8, 0, 1, &[(b"IDAT", &[]), (b"IEND", &[])]);
+    fn adam7_matches_the_progressive_image() {
+        for (width, height) in [(1usize, 1usize), (3, 2), (2, 5), (5, 7), (8, 8), (9, 11)] {
+            let pixels: Vec<u8> = (0..width * height * 4).map(|i| (i * 37) as u8).collect();
+            let (w, h) = (width as u32, height as u32);
+            let progressive = scanlines(w, h, 4, 0, &pixels);
+            let interlaced = adam7_scanlines(width, height, 4, &pixels);
+            let expected = decode(&build(ihdr_bytes(w, h, 8, 6, 0), None, None, &progressive));
+            let png = build(ihdr_bytes(w, h, 8, 6, 1), None, None, &interlaced);
+            assert_eq!(decode(&png), expected, "{width}x{height}");
+        }
+    }
+
+    #[test]
+    fn adam7_empty_passes_carry_no_filter_bytes() {
+        // 1x1: only pass 1 has pixels, so the stream is one filter byte + one pixel.
+        let png = build(ihdr_bytes(1, 1, 8, 6, 1), None, None, &[0, 1, 2, 3, 4]);
+        assert_eq!(decode(&png).2, vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn adam7_packs_sub_byte_rows_per_pass() {
+        // 1-bit 3x3, all ones: passes 1, 4, 5, 6 and 7 hold 1, 1, 2, 2 and 3 px.
+        let raw = [0, 0x80, 0, 0x80, 0, 0xC0, 0, 0x80, 0, 0x80, 0, 0xE0];
+        let png = build(ihdr_bytes(3, 3, 1, 0, 1), None, None, &raw);
+        assert_eq!(decode(&png).2, vec![255; 3 * 3 * 4]);
+    }
+
+    #[test]
+    fn truncated_adam7_data_is_corrupt() {
+        let pixels: Vec<u8> = (0..5 * 7 * 4).map(|i| i as u8).collect();
+        let mut raw = adam7_scanlines(5, 7, 4, &pixels);
+        raw.pop();
+        let png = build(ihdr_bytes(5, 7, 8, 6, 1), None, None, &raw);
         assert!(matches!(
             error(&png),
-            Error::UnsupportedFeature("png: interlace")
+            Error::Corrupt("png: unexpected decompressed size")
+        ));
+
+        let png = build(ihdr_bytes(5, 7, 8, 6, 1), None, None, &[]);
+        assert!(matches!(
+            error(&png),
+            Error::Corrupt("png: unexpected decompressed size")
+        ));
+    }
+
+    #[test]
+    fn unknown_interlace_method_is_corrupt() {
+        let png = assemble(1, 1, 8, 0, 2, &[(b"IDAT", &[]), (b"IEND", &[])]);
+        assert!(matches!(
+            error(&png),
+            Error::Corrupt("png: invalid interlace method")
         ));
     }
 
