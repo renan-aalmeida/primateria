@@ -25,6 +25,7 @@ fn source(format: PixelFormat) -> ImageBuffer {
     ImageBuffer::rgba8(8, 8, rgba)
         .unwrap()
         .to_format(format)
+        .unwrap()
         .into_owned()
 }
 
@@ -47,7 +48,7 @@ fn every_encoder_accepts_every_pixel_format() {
                 .unwrap_or_else(|err| panic!("{id} from {format:?} does not decode: {err}"));
             let decoded = &decoded.as_image().expect("image").buffer;
             assert_eq!((decoded.width, decoded.height), (8, 8), "{id} {format:?}");
-            let mut expected = input.to_format(decoded.format).into_owned().data;
+            let mut expected = input.to_format(decoded.format).unwrap().into_owned().data;
             let channels = decoded.format.bytes_per_pixel();
             match id {
                 FormatId::Jpeg => {

@@ -40,7 +40,7 @@ impl Encoder for TiffEncoder {
             PixelFormat::GrayAlpha8 => PixelFormat::Rgba8,
             other => other,
         };
-        let buffer = image.buffer.to_format(format);
+        let buffer = image.buffer.to_format(format)?;
         encode_image(buffer.width, buffer.height, buffer.format, &buffer.data)
     }
 }

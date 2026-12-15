@@ -14,7 +14,7 @@ pub struct PngEncoder;
 impl Encoder for PngEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
-        let buffer = image.buffer.to_format(PixelFormat::Rgba8);
+        let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
         encode_rgba8(buffer.width, buffer.height, &buffer.data)
     }
 }
@@ -155,6 +155,21 @@ mod tests {
         let first = encode(4, 4, (0..64).collect());
         let second = encode(4, 4, (0..64).collect());
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn rejects_rgb8_buffer_with_an_extra_byte() {
+        let buffer = ImageBuffer {
+            width: 1,
+            height: 1,
+            format: PixelFormat::Rgb8,
+            data: vec![1, 2, 3, 4],
+        };
+        let obj = Object::Image(Image::new(buffer));
+        let err = PngEncoder
+            .encode(&obj, &EncodeOptions::default())
+            .unwrap_err();
+        assert!(matches!(err, Error::Corrupt("image buffer: size mismatch")));
     }
 
     #[test]
