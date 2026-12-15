@@ -11,6 +11,7 @@ mod huffman_writer;
 mod matcher;
 mod probe;
 mod transforms;
+mod vp8;
 
 pub use decoder::WebpDecoder;
 pub use encoder::WebpEncoder;
