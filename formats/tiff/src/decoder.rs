@@ -25,7 +25,8 @@ impl Decoder for TiffDecoder {
             usize::try_from(strip_count).map_err(|_| Error::Corrupt("tiff: image too large"))?;
         let width = raster::to_usize(u64::from(info.width))?;
         let samples = usize::from(info.samples);
-        let row_bytes_u64 = u64::from(info.width) * u64::from(info.samples);
+        let sample_bytes = if info.sixteen_bit { 2 } else { 1 };
+        let row_bytes_u64 = u64::from(info.width) * u64::from(info.samples) * sample_bytes;
         let row_bytes = raster::to_usize(row_bytes_u64)?;
         let out_row = width
             .checked_mul(4)
@@ -91,8 +92,9 @@ impl Decoder for TiffDecoder {
                 let target = out
                     .get_mut(out_start..out_end)
                     .ok_or(Error::Corrupt("tiff: image too large"))?;
+                let row_data = raster::row_samples(row_data, info.sixteen_bit, parsed.order);
                 raster::expand_row(
-                    row_data,
+                    &row_data,
                     width,
                     info.photometric,
                     samples,
@@ -113,6 +115,7 @@ pub(crate) struct ImageInfo {
     pub width: u32,
     pub height: u32,
     pub samples: u8,
+    pub sixteen_bit: bool,
     pub compression: u16,
     pub photometric: Photometric,
     pub rows_per_strip: u32,
@@ -157,8 +160,17 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
     if bits.len() != 1 && bits.len() != usize::from(samples) {
         return Err(Error::UnsupportedFeature("tiff: bits per sample"));
     }
-    if bits.iter().any(|&value| value != 8) {
+    let sixteen_bit = match bits.first() {
+        Some(8) => false,
+        Some(16) if photometric != Photometric::Palette => true,
+        _ => return Err(Error::UnsupportedFeature("tiff: bits per sample")),
+    };
+    if bits.iter().any(|&value| Some(&value) != bits.first()) {
         return Err(Error::UnsupportedFeature("tiff: bits per sample"));
+    }
+    let formats = ifd.scalars_u16(tags::SAMPLE_FORMAT)?.unwrap_or_default();
+    if formats.iter().any(|&format| format != 1) {
+        return Err(Error::UnsupportedFeature("tiff: sample format"));
     }
 
     let matrix_ok = matches!(
@@ -254,6 +266,7 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         width,
         height,
         samples,
+        sixteen_bit,
         compression,
         photometric,
         rows_per_strip,
@@ -280,7 +293,7 @@ fn rows_in_strip(index: usize, height: u32, rows_per_strip: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixture_gen::{build_tiff, Tag};
+    use crate::fixture_gen::{build_tiff, words, Tag};
     use crate::header::ByteOrder;
 
     fn standard(
@@ -457,6 +470,87 @@ mod tests {
             decode_error(&bytes),
             Error::UnsupportedFeature("tiff: bits per sample")
         ));
+    }
+
+    #[test]
+    fn decodes_rgb16_in_both_byte_orders_with_image_rounding() {
+        // (v + 128) / 257, the `image` crate's u16 -> u8 rounding.
+        let values = [0u16, 128, 129, 65535, 32767, 383];
+        for order in [ByteOrder::Little, ByteOrder::Big] {
+            let mut tags = standard(2, 1, 2, 3, 1, 1, 1);
+            set(&mut tags, Tag::short(tags::BITS_PER_SAMPLE, &[16, 16, 16]));
+            let bytes = build_tiff(order, &tags, &[words(order, &values)]);
+            let object = decode(&bytes).expect("decode");
+            let image = object.as_image().expect("image");
+            assert_eq!(
+                image.buffer.data,
+                vec![0, 0, 1, 255, 255, 127, 1, 255],
+                "{order:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn decodes_gray16_white_is_zero() {
+        let mut tags = standard(3, 1, 0, 1, 1, 1, 1);
+        set(&mut tags, Tag::short(tags::BITS_PER_SAMPLE, &[16]));
+        let bytes = build(&tags, &[words(ByteOrder::Little, &[0, 65535, 384])]);
+        let object = decode(&bytes).expect("decode");
+        let image = object.as_image().expect("image");
+        assert_eq!(
+            image.buffer.data,
+            vec![255, 255, 255, 255, 0, 0, 0, 255, 254, 254, 254, 255]
+        );
+    }
+
+    #[test]
+    fn short_sixteen_bit_strip_is_strip_too_short() {
+        let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
+        set(&mut tags, Tag::short(tags::BITS_PER_SAMPLE, &[16, 16, 16]));
+        let bytes = build(&tags, &[vec![0; 5]]);
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::Corrupt("tiff: strip too short")
+        ));
+    }
+
+    #[test]
+    fn mixed_bit_depths_are_unsupported() {
+        let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
+        set(&mut tags, Tag::short(tags::BITS_PER_SAMPLE, &[8, 16, 8]));
+        let bytes = build(&tags, &[vec![0; 4]]);
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::UnsupportedFeature("tiff: bits per sample")
+        ));
+    }
+
+    #[test]
+    fn sixteen_bit_palette_is_unsupported() {
+        let mut tags = standard(1, 1, 3, 1, 1, 1, 1);
+        set(&mut tags, Tag::short(tags::BITS_PER_SAMPLE, &[16]));
+        let bytes = build(&tags, &[vec![0; 2]]);
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::UnsupportedFeature("tiff: bits per sample")
+        ));
+    }
+
+    #[test]
+    fn non_uint_sample_format_is_unsupported() {
+        for (bits, format) in [(16u32, 3u32), (8, 2)] {
+            let mut tags = standard(1, 1, 1, 1, 1, 1, 1);
+            set(&mut tags, Tag::short(tags::BITS_PER_SAMPLE, &[bits]));
+            tags.push(Tag::short(tags::SAMPLE_FORMAT, &[format]));
+            let bytes = build(&tags, &[vec![0; 2]]);
+            assert!(
+                matches!(
+                    decode_error(&bytes),
+                    Error::UnsupportedFeature("tiff: sample format")
+                ),
+                "bits {bits} format {format}"
+            );
+        }
     }
 
     #[test]
