@@ -5,8 +5,9 @@ use wasm_bindgen::prelude::*;
 
 use crate::convert::{convert_bytes, error_code, format_names, probe_bytes};
 
-/// Converts `input` to the format named by `to`. `quality` (1-100) and
-/// `background` (hex `"RRGGBB"`) may be `undefined` for the encoder defaults.
+/// Converts `input` to the format named by `to`. `quality` (a whole number
+/// 1-100) and `background` (hex `"RRGGBB"`) may be `undefined` for the encoder
+/// defaults.
 ///
 /// Unknown target names throw `Error: midas:unknown_format: unknown target format "..."`;
 /// invalid options throw `Error: midas:invalid_option: <display>`; data errors
@@ -15,7 +16,7 @@ use crate::convert::{convert_bytes, error_code, format_names, probe_bytes};
 pub fn convert(
     input: &[u8],
     to: &str,
-    quality: Option<u8>,
+    quality: Option<f64>,
     background: Option<String>,
 ) -> Result<Vec<u8>, JsError> {
     if midas::FormatId::from_name(to).is_none() {

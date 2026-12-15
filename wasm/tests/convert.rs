@@ -76,7 +76,7 @@ fn formats_contains_all_default_formats() {
 fn quality_and_background_reach_the_jpeg_encoder() {
     let photo = fixture("photo-like.png");
     let default = convert_bytes(&photo, "jpeg", None, None).unwrap();
-    let low = convert_bytes(&photo, "jpeg", Some(30), None).unwrap();
+    let low = convert_bytes(&photo, "jpeg", Some(30.0), None).unwrap();
     assert!(
         low.len() < default.len(),
         "{} vs {}",
