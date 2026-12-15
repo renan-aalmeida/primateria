@@ -32,16 +32,40 @@ pub(crate) fn to_usize(value: u64) -> Result<usize> {
 }
 
 /// One decoded row as 8-bit samples. 16-bit samples are read in the file's
-/// byte order and rounded to 8 bits as `(v + 128) / 257`, which is what the
-/// `image` crate's `to_rgba8()` does; a trailing odd byte is ignored.
-pub(crate) fn row_samples(row: &[u8], sixteen_bit: bool, order: ByteOrder) -> Vec<u8> {
-    if !sixteen_bit {
-        return row.to_vec();
+/// byte order; a trailing odd byte is ignored. With `predictor` the horizontal
+/// differences (Predictor 2) are summed across `stride` samples per pixel, in
+/// the sample's own width, before 16-bit values are rounded to 8 bits as
+/// `(v + 128) / 257`, which is what the `image` crate's `to_rgba8()` does.
+pub(crate) fn row_samples(
+    row: &[u8],
+    sixteen_bit: bool,
+    order: ByteOrder,
+    predictor: bool,
+    stride: usize,
+) -> Vec<u8> {
+    let (mut values, mask): (Vec<u16>, u16) = if sixteen_bit {
+        let pairs = row.as_chunks::<2>().0;
+        (
+            pairs.iter().map(|&pair| order.read_u16(pair)).collect(),
+            0xffff,
+        )
+    } else {
+        (row.iter().map(|&byte| u16::from(byte)).collect(), 0x00ff)
+    };
+    if predictor {
+        for index in stride..values.len() {
+            values[index] = values[index].wrapping_add(values[index - stride]) & mask;
+        }
     }
-    row.as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&pair| ((u32::from(order.read_u16(pair)) + 128) / 257) as u8)
+    values
+        .into_iter()
+        .map(|value| {
+            if sixteen_bit {
+                ((u32::from(value) + 128) / 257) as u8
+            } else {
+                value as u8
+            }
+        })
         .collect()
 }
 
@@ -322,12 +346,15 @@ mod tests {
         for value in 0..=u16::MAX {
             let expected = (f64::from(value) * 255.0 / 65535.0).round() as u8;
             assert_eq!(
-                row_samples(&value.to_be_bytes(), true, ByteOrder::Big),
+                row_samples(&value.to_be_bytes(), true, ByteOrder::Big, false, 1),
                 vec![expected],
                 "{value}"
             );
         }
-        assert_eq!(row_samples(&[1, 2, 3], false, ByteOrder::Little), [1, 2, 3]);
+        assert_eq!(
+            row_samples(&[1, 2, 3], false, ByteOrder::Little, false, 1),
+            [1, 2, 3]
+        );
     }
 
     #[test]

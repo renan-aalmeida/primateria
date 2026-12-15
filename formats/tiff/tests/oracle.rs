@@ -53,6 +53,14 @@ fn every_fixture_matches_the_oracle() {
         ("tiff-gray16-none.tif", 32, 24),
         ("tiff-rgb16-big-endian.tif", 8, 6),
         ("tiff-gray16-white-is-zero-be.tif", 8, 6),
+        ("tiff-rgb8-predictor-none.tif", 16, 12),
+        ("tiff-rgb8-predictor-lzw.tif", 16, 12),
+        ("tiff-rgb8-predictor-deflate.tif", 16, 12),
+        ("tiff-rgb8-predictor-packbits.tif", 16, 12),
+        ("tiff-rgb16-predictor-none-be.tif", 16, 12),
+        ("tiff-rgb16-predictor-lzw.tif", 16, 12),
+        ("tiff-rgb16-predictor-deflate-be.tif", 16, 12),
+        ("tiff-rgb16-predictor-packbits.tif", 16, 12),
     ];
     for (name, width, height) in cases {
         let bytes = fixture(name);
