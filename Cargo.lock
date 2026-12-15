@@ -310,7 +310,9 @@ version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
+ "midas-format-aiff",
  "midas-format-bmp",
+ "midas-format-csv",
  "midas-format-gif",
  "midas-format-ico",
  "midas-format-jpeg",
@@ -319,7 +321,11 @@ dependencies = [
  "midas-format-qoi",
  "midas-format-tga",
  "midas-format-tiff",
+ "midas-format-toml",
+ "midas-format-wav",
  "midas-format-webp",
+ "midas-format-xml",
+ "midas-format-yaml",
 ]
 
 [[package]]

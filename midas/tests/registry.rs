@@ -41,6 +41,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Wav);
     #[cfg(feature = "aiff")]
     ids.push(FormatId::Aiff);
+    #[cfg(feature = "yaml")]
+    ids.push(FormatId::Yaml);
     #[cfg(feature = "toml")]
     ids.push(FormatId::Toml);
     #[cfg(feature = "csv")]
@@ -68,6 +70,7 @@ fn registry_lists_every_enabled_format() {
     feature = "tga",
     feature = "wav",
     feature = "aiff",
+    feature = "yaml",
     feature = "toml",
     feature = "csv",
     feature = "xml"
@@ -103,6 +106,7 @@ fn default_features_register_every_format() {
     feature = "tga",
     feature = "wav",
     feature = "aiff",
+    feature = "yaml",
     feature = "toml",
     feature = "csv",
     feature = "xml"
@@ -178,6 +182,9 @@ fn known_fixtures() -> Vec<(&'static str, FormatId)> {
     cases.push(("csv-simple.csv", FormatId::Csv));
     #[cfg(feature = "xml")]
     cases.push(("xml-rss.xml", FormatId::Xml));
+    // YAML reads almost any text, so it answers `Weak` and is registered last.
+    #[cfg(feature = "yaml")]
+    cases.push(("yaml-docker-compose.yaml", FormatId::Yaml));
     cases
 }
 

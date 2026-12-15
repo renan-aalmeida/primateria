@@ -243,7 +243,8 @@ fn probe_prints_webp() {
 #[test]
 fn probe_unknown_input_exits_1() {
     let input = TempPath::new("hello.bin");
-    std::fs::write(input.path(), b"hello").unwrap();
+    // Binary, not text: YAML claims any UTF-8 text.
+    std::fs::write(input.path(), b"\xffhello\x00").unwrap();
     let output = run(&["probe", input.as_str()]);
     assert_eq!(code(&output), 1);
     assert!(stderr(&output).contains("unknown"), "{}", stderr(&output));
@@ -330,7 +331,8 @@ fn formats_lists_compiled_formats() {
         stdout(&output),
         "png\timage\nwebp\timage\njpeg\timage\nbmp\timage\ngif\timage\n\
          tiff\timage\nico\timage\npnm\timage\nqoi\timage\ntga\timage\n\
-         wav\taudio\naiff\taudio\ntoml\tdata\ncsv\tdata\nxml\tdata\n"
+         wav\taudio\naiff\taudio\nyaml\tdata\ntoml\tdata\ncsv\tdata\n\
+         xml\tdata\n"
     );
 }
 

@@ -31,6 +31,7 @@ midas-format-aiff = { path = "../formats/aiff" }
 midas-format-toml = { path = "../formats/toml" }
 midas-format-csv = { path = "../formats/csv" }
 midas-format-xml = { path = "../formats/xml" }
+midas-format-yaml = { path = "../formats/yaml" }
 
 [profile.release]
 debug = 1
@@ -136,6 +137,13 @@ bench = false
 [[bin]]
 name = "xml"
 path = "fuzz_targets/xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "yaml"
+path = "fuzz_targets/yaml.rs"
 test = false
 doc = false
 bench = false

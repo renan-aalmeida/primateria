@@ -140,5 +140,13 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Csv, Box::new(midas_format_csv::CsvEncoder));
     }
 
+    #[cfg(feature = "yaml")]
+    {
+        registry
+            .register_probe(FormatId::Yaml, Box::new(midas_format_yaml::YamlProbe))
+            .register_decoder(FormatId::Yaml, Box::new(midas_format_yaml::YamlDecoder))
+            .register_encoder(FormatId::Yaml, Box::new(midas_format_yaml::YamlEncoder));
+    }
+
     registry
 }
