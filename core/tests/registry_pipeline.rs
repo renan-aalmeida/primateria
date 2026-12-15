@@ -122,6 +122,31 @@ fn convert_probes_decodes_and_encodes() {
 }
 
 #[test]
+fn convert_applies_orientation_but_decode_does_not() {
+    let mut image = Image::new(ImageBuffer::rgba8(2, 1, vec![1, 2, 3, 4, 5, 6, 7, 8]).unwrap());
+    image.meta.orientation = Some(6);
+    let (registry, _head, _calls, _enc, encode_width) =
+        registry_with(Confidence::Certain, Ok(Object::Image(image)));
+
+    let decoded = registry.decode(&[1], &Limits::default()).unwrap();
+    let decoded = decoded.as_image().unwrap();
+    assert_eq!(decoded.buffer.width, 2, "decode keeps the stored pixels");
+    assert_eq!(decoded.meta.orientation, Some(6));
+
+    registry.convert(&[1], FormatId::Png).unwrap();
+    assert_eq!(
+        encode_width.load(Ordering::SeqCst),
+        1,
+        "2x1 turned into 1x2"
+    );
+    encode_width.store(0, Ordering::SeqCst);
+    registry
+        .convert_with_limits(&[1], &Limits::default(), FormatId::Png)
+        .unwrap();
+    assert_eq!(encode_width.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn convert_without_probe_match_is_unsupported_format() {
     let (registry, _head, decode_calls, _enc, _w) =
         registry_with(Confidence::No, Ok(one_pixel_image()));
