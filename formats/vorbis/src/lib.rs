@@ -15,4 +15,9 @@
 //! granule position, and no start trim (see `decoder::output_frames`).
 
 mod bits;
+mod codebook;
+mod floor;
+mod header;
+mod mapping;
 mod ogg;
+mod residue;
