@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.18", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[project]
+name = "example-package"
+dynamic = ["version"]
+description = "An example pyproject file"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+  { name = "Example Author", email = "author@example.com" },
+  { name = "Second Author" },
+]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+dependencies = [
+  "requests>=2.31",
+  'tomli>=1.1.0; python_version < "3.11"',
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7", "pytest-cov"]
+docs = ["sphinx"]
+
+[project.urls]
+Homepage = "https://example.com/example-package"
+"Bug Tracker" = "https://example.com/example-package/issues"
+
+[project.scripts]
+example-cli = "example_package.cli:main"
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-ra -q"
+testpaths = ["tests"]
+
+[tool.coverage.report]
+fail_under = 87.5
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:"]
+
+[[tool.mypy.overrides]]
+module = "requests.*"
+ignore_missing_imports = true

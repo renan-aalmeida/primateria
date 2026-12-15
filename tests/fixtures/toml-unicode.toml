@@ -1,0 +1,19 @@
+# Unicode keys must be quoted; values may hold any Unicode.
+
+"ʎǝʞ" = "value"
+"café" = "crème brûlée"
+'日本語' = "にほんご"
+"emoji 🦀" = "crab"
+"éscaped" = "a key with an escape"
+"" = "the empty key"
+plain = "Grüße, 世界 🌍"
+
+["σ-table"]
+"π" = 3.14159
+"ключ" = "значение"
+
+[[ "списки" ]]
+"имя" = "первый"
+
+[[ "списки" ]]
+"имя" = "второй"

@@ -1,0 +1,66 @@
+{
+  "name": "dotted",
+  "physical": {
+    "color": "orange",
+    "shape": "round"
+  },
+  "site": {
+    "google.com": true
+  },
+  "a": {
+    "b": {
+      "c": {
+        "d": 1
+      },
+      "e": 2
+    }
+  },
+  "quoted key": {
+    "inner": 3
+  },
+  "3": {
+    "14159": "pi"
+  },
+  "spaced": {
+    "out": "fine",
+    "header": {
+      "keys": {
+        "ok": true
+      }
+    }
+  },
+  "fruit": {
+    "apple": {
+      "color": "red",
+      "taste": {
+        "sweet": true
+      },
+      "texture": {
+        "smooth": true
+      }
+    }
+  },
+  "x": {
+    "y": {
+      "z": {
+        "w": {
+          "deep": true
+        }
+      },
+      "middle": 1
+    },
+    "later": "x appears before this key"
+  },
+  "dog": {
+    "tater.man": {
+      "type": {
+        "name": "pug"
+      }
+    }
+  },
+  "literal": {
+    "key": {
+      "lit": "yes"
+    }
+  }
+}

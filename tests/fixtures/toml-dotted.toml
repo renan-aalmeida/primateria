@@ -1,0 +1,36 @@
+# Dotted keys and nested tables, in the order Python sees them.
+
+name = "dotted"
+physical.color = "orange"
+physical.shape = "round"
+site."google.com" = true
+a.b.c.d = 1
+a.b.e = 2
+"quoted key".inner = 3
+3.14159 = "pi"
+spaced . out = "fine"
+
+[fruit]
+apple.color = "red"
+apple.taste.sweet = true
+
+[fruit.apple.texture]  # a sub-table inside a dotted-key table
+smooth = true
+
+[x.y.z.w]  # x, x.y and x.y.z are created implicitly
+deep = true
+
+[x]  # defining an implicit table later is allowed
+later = "x appears before this key"
+
+[x.y]
+middle = 1
+
+[dog."tater.man"]
+type.name = "pug"
+
+[ spaced . header . "keys" ]
+ok = true
+
+['literal'.key]
+lit = 'yes'
