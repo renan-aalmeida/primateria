@@ -4,10 +4,12 @@ use midas_core::{Error, Result};
 
 pub(crate) const MAGIC: &[u8; 4] = b"qoif";
 pub(crate) const HEADER_LEN: usize = 14;
+pub(crate) const END_MARKER: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];
 
 pub(crate) const OP_INDEX: u8 = 0x00;
 pub(crate) const OP_DIFF: u8 = 0x40;
 pub(crate) const OP_LUMA: u8 = 0x80;
+pub(crate) const OP_RUN: u8 = 0xC0;
 pub(crate) const OP_RGB: u8 = 0xFE;
 pub(crate) const OP_RGBA: u8 = 0xFF;
 /// Longest `QOI_OP_RUN`: lengths 63 and 64 would be the RGB and RGBA tags.
