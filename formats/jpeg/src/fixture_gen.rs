@@ -85,6 +85,10 @@ pub(crate) const YCC_NON_INTERLEAVED: &[ScanSpec] = &[
     scan(&[1], 0, 63, 0, 0),
     scan(&[2], 0, 63, 0, 0),
 ];
+/// Sequential, Cr first on its own, then Y and Cb interleaved.
+pub(crate) const YCC_PARTLY_INTERLEAVED: &[ScanSpec] =
+    &[scan(&[2], 0, 63, 0, 0), scan(&[0, 1], 0, 63, 0, 0)];
+
 pub(crate) const YCC_444: &[(u8, u8)] = &[(1, 1), (1, 1), (1, 1)];
 pub(crate) const YCC_420: &[(u8, u8)] = &[(2, 2), (1, 1), (1, 1)];
 pub(crate) const GRAY: &[(u8, u8)] = &[(1, 1)];

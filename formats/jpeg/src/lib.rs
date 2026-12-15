@@ -1,5 +1,7 @@
 #![deny(unsafe_code)]
-//! Midas JPEG format crate. Baseline sequential Huffman (`SOF0`) only.
+//! Midas JPEG format crate. Decodes 8-bit Huffman-coded sequential
+//! (`SOF0`/`SOF1`, interleaved or not) JPEG; progressive, arithmetic coding,
+//! 12-bit, lossless, hierarchical and CMYK are refused as unsupported.
 //!
 //! Decoding produces `Rgba8`; grayscale is replicated to RGB and alpha is
 //! always 255. Chroma upsampling is nearest-neighbour (sample replication),

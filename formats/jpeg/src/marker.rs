@@ -1,4 +1,7 @@
-//! Marker and segment parsing for the baseline header, ending at `SOS`.
+//! Marker and segment parsing, one scan at a time.
+//!
+//! Tables, the restart interval and the frame header persist across scans;
+//! `Parser::next_scan` reads segments up to the next `SOS` (or `EOI`).
 
 use midas_core::{Error, Result};
 
@@ -13,10 +16,11 @@ pub(crate) struct Component {
     pub quant_table: usize,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Frame {
     pub width: u16,
     pub height: u16,
+    pub progressive: bool,
     pub components: Vec<Component>,
 }
 
@@ -28,16 +32,14 @@ pub(crate) struct ScanComponent {
 }
 
 #[derive(Debug)]
-pub(crate) struct ParsedHeader {
-    pub frame: Frame,
-    pub quant_tables: [Option<[u16; 64]>; 4],
-    pub dc_tables: [Option<DecodeTable>; 4],
-    pub ac_tables: [Option<DecodeTable>; 4],
-    pub scan: Vec<ScanComponent>,
-    pub restart_interval: u16,
-    pub entropy_start: usize,
+pub(crate) struct Scan {
+    pub components: Vec<ScanComponent>,
+    pub spectral_start: u8,
+    pub spectral_end: u8,
+    pub ah: u8,
 }
 
+#[derive(Debug)]
 struct MarkerReader<'a> {
     data: &'a [u8],
     pos: usize,
@@ -49,10 +51,6 @@ impl<'a> MarkerReader<'a> {
             return Err(Error::Corrupt("jpeg: missing SOI"));
         }
         Ok(MarkerReader { data, pos: 2 })
-    }
-
-    fn position(&self) -> usize {
-        self.pos
     }
 
     /// Reads the next marker code, skipping `0xFF` fill bytes.
@@ -105,71 +103,101 @@ impl<'a> MarkerReader<'a> {
     }
 }
 
-pub(crate) fn parse_header(input: &[u8]) -> Result<ParsedHeader> {
-    let mut reader = MarkerReader::new(input)?;
-    let mut frame: Option<Frame> = None;
-    let mut quant_tables: [Option<[u16; 64]>; 4] = [None, None, None, None];
-    let mut dc_tables: [Option<DecodeTable>; 4] = std::array::from_fn(|_| None);
-    let mut ac_tables: [Option<DecodeTable>; 4] = std::array::from_fn(|_| None);
-    let mut restart_interval = 0u16;
+/// Header state that persists across scans.
+#[derive(Debug)]
+pub(crate) struct Parser<'a> {
+    reader: MarkerReader<'a>,
+    pub frame: Option<Frame>,
+    pub quant_tables: [Option<[u16; 64]>; 4],
+    pub dc_tables: [Option<DecodeTable>; 4],
+    pub ac_tables: [Option<DecodeTable>; 4],
+    pub restart_interval: u16,
+}
 
-    loop {
-        let marker = reader.next_marker()?;
-        match marker {
-            // APPn, COM, JPGn: skipped by length.
-            0xE0..=0xFE => reader.skip_segment()?,
-            // TEM carries no length.
-            0x01 => {}
-            0xDB => {
-                let payload = reader.read_segment()?;
-                parse_dqt(payload, &mut quant_tables)?;
+impl<'a> Parser<'a> {
+    pub(crate) fn new(input: &'a [u8]) -> Result<Self> {
+        Ok(Parser {
+            reader: MarkerReader::new(input)?,
+            frame: None,
+            quant_tables: [None, None, None, None],
+            dc_tables: std::array::from_fn(|_| None),
+            ac_tables: std::array::from_fn(|_| None),
+            restart_interval: 0,
+        })
+    }
+
+    /// Byte offset just past the last segment read; after `next_scan`
+    /// returns a scan, this is where its entropy-coded data starts.
+    pub(crate) fn position(&self) -> usize {
+        self.reader.pos
+    }
+
+    /// Resumes marker parsing at `pos`, the end of a scan's entropy data.
+    pub(crate) fn seek(&mut self, pos: usize) {
+        self.reader.pos = pos;
+    }
+
+    /// Reads segments up to the next `SOS` and returns its validated scan,
+    /// or `None` at `EOI`.
+    pub(crate) fn next_scan(&mut self) -> Result<Option<Scan>> {
+        loop {
+            let marker = self.reader.next_marker()?;
+            match marker {
+                // APPn, COM, JPGn: skipped by length.
+                0xE0..=0xFE => self.reader.skip_segment()?,
+                // TEM carries no length.
+                0x01 => {}
+                0xDB => {
+                    let payload = self.reader.read_segment()?;
+                    parse_dqt(payload, &mut self.quant_tables)?;
+                }
+                0xC4 => {
+                    let payload = self.reader.read_segment()?;
+                    parse_dht(payload, &mut self.dc_tables, &mut self.ac_tables)?;
+                }
+                0xDD => {
+                    let payload = self.reader.read_segment()?;
+                    self.restart_interval = parse_dri(payload)?;
+                }
+                0xC0..=0xC2 => {
+                    if self.frame.is_some() {
+                        return Err(Error::Corrupt("jpeg: multiple frames"));
+                    }
+                    let payload = self.reader.read_segment()?;
+                    self.frame = Some(parse_sof(payload, marker == 0xC2)?);
+                }
+                0xC3 => return Err(Error::UnsupportedFeature("jpeg: lossless JPEG")),
+                0xC5..=0xC7 | 0xDE | 0xDF => {
+                    return Err(Error::UnsupportedFeature("jpeg: hierarchical JPEG"))
+                }
+                0xC9..=0xCF => {
+                    return Err(Error::UnsupportedFeature("jpeg: arithmetic-coded JPEG"))
+                }
+                0xDC => return Err(Error::UnsupportedFeature("jpeg: DNL height")),
+                0xDA => {
+                    let frame = self
+                        .frame
+                        .as_ref()
+                        .ok_or(Error::Corrupt("jpeg: missing frame"))?;
+                    let payload = self.reader.read_segment()?;
+                    let scan = parse_sos(payload, frame)?;
+                    validate_scan_tables(
+                        &scan,
+                        frame,
+                        &self.quant_tables,
+                        &self.dc_tables,
+                        &self.ac_tables,
+                    )?;
+                    return Ok(Some(scan));
+                }
+                0xD9 => return Ok(None),
+                _ => return Err(Error::Corrupt("jpeg: unexpected marker")),
             }
-            0xC4 => {
-                let payload = reader.read_segment()?;
-                parse_dht(payload, &mut dc_tables, &mut ac_tables)?;
-            }
-            0xDD => {
-                let payload = reader.read_segment()?;
-                restart_interval = parse_dri(payload)?;
-            }
-            0xC0 => {
-                let payload = reader.read_segment()?;
-                frame = Some(parse_sof0(payload)?);
-            }
-            0xC2 | 0xC6 | 0xCA | 0xCE => {
-                return Err(Error::UnsupportedFeature("jpeg: progressive JPEG"))
-            }
-            0xC9 | 0xCD | 0xCC => {
-                return Err(Error::UnsupportedFeature("jpeg: arithmetic-coded JPEG"))
-            }
-            0xC1 | 0xC3 | 0xC5 | 0xC7 | 0xCB | 0xCF => {
-                return Err(Error::UnsupportedFeature("jpeg: unsupported frame type"))
-            }
-            0xDC => return Err(Error::UnsupportedFeature("jpeg: DNL height")),
-            0xDE | 0xDF => return Err(Error::UnsupportedFeature("jpeg: hierarchical JPEG")),
-            0xDA => {
-                let frame = frame.ok_or(Error::Corrupt("jpeg: missing frame"))?;
-                let payload = reader.read_segment()?;
-                let scan = parse_sos(payload, &frame)?;
-                validate_scan_tables(&scan, &frame, &quant_tables, &dc_tables, &ac_tables)?;
-                return Ok(ParsedHeader {
-                    frame,
-                    quant_tables,
-                    dc_tables,
-                    ac_tables,
-                    scan,
-                    restart_interval,
-                    entropy_start: reader.position(),
-                });
-            }
-            0xD9 => return Err(Error::Corrupt("jpeg: missing scan")),
-            0xD0..=0xD8 => return Err(Error::Corrupt("jpeg: unexpected marker")),
-            _ => return Err(Error::Corrupt("jpeg: unexpected marker")),
         }
     }
 }
 
-fn parse_sof0(payload: &[u8]) -> Result<Frame> {
+fn parse_sof(payload: &[u8], progressive: bool) -> Result<Frame> {
     if payload.len() < 6 {
         return Err(Error::Corrupt("jpeg: invalid frame header"));
     }
@@ -234,6 +262,7 @@ fn parse_sof0(payload: &[u8]) -> Result<Frame> {
     Ok(Frame {
         width,
         height,
+        progressive,
         components,
     })
 }
@@ -337,7 +366,7 @@ fn parse_dri(payload: &[u8]) -> Result<u16> {
     Ok(u16::from_be_bytes([payload[0], payload[1]]))
 }
 
-fn parse_sos(payload: &[u8], frame: &Frame) -> Result<Vec<ScanComponent>> {
+fn parse_sos(payload: &[u8], frame: &Frame) -> Result<Scan> {
     if payload.is_empty() {
         return Err(Error::Corrupt("jpeg: invalid segment length"));
     }
@@ -345,22 +374,29 @@ fn parse_sos(payload: &[u8], frame: &Frame) -> Result<Vec<ScanComponent>> {
     if payload.len() != 1 + 2 * count + 3 {
         return Err(Error::Corrupt("jpeg: invalid segment length"));
     }
+    if count == 0 || count > 4 {
+        return Err(Error::Corrupt("jpeg: invalid scan header"));
+    }
 
-    let mut scan = Vec::with_capacity(count);
+    let mut components: Vec<ScanComponent> = Vec::with_capacity(count);
     for index in 0..count {
         let component_id = payload[1 + 2 * index];
         let selectors = payload[2 + 2 * index];
-        let dc_table = usize::from(selectors >> 4);
-        let ac_table = usize::from(selectors & 0x0F);
         let component_index = frame
             .components
             .iter()
             .position(|component| component.id == component_id)
             .ok_or(Error::Corrupt("jpeg: unknown scan component"))?;
-        scan.push(ScanComponent {
+        if components
+            .iter()
+            .any(|existing| existing.index == component_index)
+        {
+            return Err(Error::Corrupt("jpeg: invalid scan header"));
+        }
+        components.push(ScanComponent {
             index: component_index,
-            dc_table,
-            ac_table,
+            dc_table: usize::from(selectors >> 4),
+            ac_table: usize::from(selectors & 0x0F),
         });
     }
 
@@ -370,34 +406,54 @@ fn parse_sos(payload: &[u8], frame: &Frame) -> Result<Vec<ScanComponent>> {
     let ah = approximation >> 4;
     let al = approximation & 0x0F;
 
-    if count != frame.components.len() {
-        return Err(Error::UnsupportedFeature("jpeg: non-interleaved scan"));
-    }
-    if spectral_start != 0 || spectral_end != 63 || ah != 0 || al != 0 {
-        return Err(Error::UnsupportedFeature("jpeg: non-baseline scan"));
+    // T.81 G.1.1.1: a DC scan carries only coefficient 0, an AC scan one
+    // component, and each refinement adds exactly one bit (Al <= 13 as in libjpeg).
+    let valid = if frame.progressive {
+        let band = if spectral_start == 0 {
+            spectral_end == 0
+        } else {
+            spectral_start <= spectral_end && spectral_end <= 63 && count == 1
+        };
+        band && al <= 13 && (ah == 0 || ah == al + 1)
+    } else {
+        spectral_start == 0 && spectral_end == 63 && ah == 0 && al == 0
+    };
+    if !valid {
+        return Err(Error::Corrupt("jpeg: invalid scan parameters"));
     }
 
-    Ok(scan)
+    Ok(Scan {
+        components,
+        spectral_start,
+        spectral_end,
+        ah,
+    })
 }
 
+/// Checks that every table the scan will use is defined. DC refinement
+/// scans use no Huffman table and AC scans no DC table.
 fn validate_scan_tables(
-    scan: &[ScanComponent],
+    scan: &Scan,
     frame: &Frame,
     quant_tables: &[Option<[u16; 64]>; 4],
     dc_tables: &[Option<DecodeTable>; 4],
     ac_tables: &[Option<DecodeTable>; 4],
 ) -> Result<()> {
-    for scan_component in scan {
+    let needs_dc = scan.spectral_start == 0 && scan.ah == 0;
+    let needs_ac = scan.spectral_end > 0;
+    for scan_component in &scan.components {
         let component = &frame.components[scan_component.index];
         let quant_ok = quant_tables
             .get(component.quant_table)
             .is_some_and(Option::is_some);
-        let dc_ok = dc_tables
-            .get(scan_component.dc_table)
-            .is_some_and(Option::is_some);
-        let ac_ok = ac_tables
-            .get(scan_component.ac_table)
-            .is_some_and(Option::is_some);
+        let dc_ok = !needs_dc
+            || dc_tables
+                .get(scan_component.dc_table)
+                .is_some_and(Option::is_some);
+        let ac_ok = !needs_ac
+            || ac_tables
+                .get(scan_component.ac_table)
+                .is_some_and(Option::is_some);
         if !quant_ok || !dc_ok || !ac_ok {
             return Err(Error::Corrupt("jpeg: missing table"));
         }
@@ -439,7 +495,7 @@ mod tests {
 
     #[test]
     fn sof0_reads_height_before_width() {
-        let frame = parse_sof0(&[8, 0, 2, 0, 3, 1, 1, 0x11, 0]).unwrap();
+        let frame = parse_sof(&[8, 0, 2, 0, 3, 1, 1, 0x11, 0], false).unwrap();
         assert_eq!(frame.height, 2);
         assert_eq!(frame.width, 3);
         assert_eq!(frame.components.len(), 1);
@@ -511,37 +567,45 @@ mod tests {
         assert!(parse_dri(&[0x00, 0x01, 0x00]).is_err());
     }
 
+    fn first_scan(input: &[u8]) -> Result<(Parser<'_>, Option<Scan>)> {
+        let mut parser = Parser::new(input)?;
+        let scan = parser.next_scan()?;
+        Ok((parser, scan))
+    }
+
     #[test]
     fn parses_a_header_skipping_appn_and_com() {
         let header = minimal_header();
-        let parsed = parse_header(&header).unwrap();
-        assert_eq!(parsed.frame.width, 8);
-        assert_eq!(parsed.frame.height, 8);
-        assert_eq!(parsed.scan.len(), 1);
-        assert_eq!(parsed.entropy_start, header.len());
+        let (parser, scan) = first_scan(&header).unwrap();
+        let frame = parser.frame.as_ref().unwrap();
+        assert_eq!(frame.width, 8);
+        assert_eq!(frame.height, 8);
+        assert!(!frame.progressive);
+        assert_eq!(scan.unwrap().components.len(), 1);
+        assert_eq!(parser.position(), header.len());
     }
 
     #[test]
     fn rejects_missing_soi() {
-        let err = parse_header(b"not a jpeg").unwrap_err();
+        let err = first_scan(b"not a jpeg").unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: missing SOI")));
     }
 
     #[test]
     fn rejects_a_second_soi() {
-        let err = parse_header(&[0xFF, 0xD8, 0xFF, 0xD8]).unwrap_err();
+        let err = first_scan(&[0xFF, 0xD8, 0xFF, 0xD8]).unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: unexpected marker")));
     }
 
     #[test]
     fn rejects_truncated_length_field() {
-        let err = parse_header(&[0xFF, 0xD8, 0xFF, 0xDB, 0x00]).unwrap_err();
+        let err = first_scan(&[0xFF, 0xD8, 0xFF, 0xDB, 0x00]).unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: truncated data")));
     }
 
     #[test]
     fn rejects_invalid_segment_length() {
-        let err = parse_header(&[0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x01]).unwrap_err();
+        let err = first_scan(&[0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x01]).unwrap_err();
         assert!(matches!(
             err,
             Error::Corrupt("jpeg: invalid segment length")
@@ -550,7 +614,7 @@ mod tests {
 
     #[test]
     fn rejects_segment_past_end() {
-        let err = parse_header(&[0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x10, 0x00]).unwrap_err();
+        let err = first_scan(&[0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x10, 0x00]).unwrap_err();
         assert!(matches!(
             err,
             Error::Corrupt("jpeg: invalid segment length")
@@ -558,27 +622,68 @@ mod tests {
     }
 
     #[test]
-    fn rejects_eoi_before_sos() {
-        let err = parse_header(&[0xFF, 0xD8, 0xFF, 0xD9]).unwrap_err();
-        assert!(matches!(err, Error::Corrupt("jpeg: missing scan")));
+    fn eoi_ends_the_scan_sequence() {
+        let (_, scan) = first_scan(&[0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
+        assert!(scan.is_none());
     }
 
     #[test]
     fn rejects_sos_before_sof() {
         let mut stream = vec![0xFF, 0xD8];
         stream.extend(segment(0xDA, &[1, 1, 0x00, 0, 63, 0]));
-        let err = parse_header(&stream).unwrap_err();
+        let err = first_scan(&stream).unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: missing frame")));
     }
 
     #[test]
+    fn rejects_a_second_frame_header() {
+        let mut stream = vec![0xFF, 0xD8];
+        stream.extend(segment(0xC0, &[8, 0, 8, 0, 8, 1, 1, 0x11, 0]));
+        stream.extend(segment(0xC2, &[8, 0, 8, 0, 8, 1, 1, 0x11, 0]));
+        let err = first_scan(&stream).unwrap_err();
+        assert!(matches!(err, Error::Corrupt("jpeg: multiple frames")));
+    }
+
+    #[test]
+    fn sof1_is_sequential_and_sof2_is_progressive() {
+        for (marker, progressive) in [(0xC1, false), (0xC2, true)] {
+            let mut stream = vec![0xFF, 0xD8];
+            stream.extend(segment(marker, &[8, 0, 8, 0, 8, 1, 1, 0x11, 0]));
+            stream.extend_from_slice(&[0xFF, 0xD9]);
+            let (parser, _) = first_scan(&stream).unwrap();
+            assert_eq!(parser.frame.unwrap().progressive, progressive);
+        }
+    }
+
+    #[test]
+    fn other_frame_types_stay_unsupported() {
+        let cases: [(u8, &str); 7] = [
+            (0xC3, "jpeg: lossless JPEG"),
+            (0xC5, "jpeg: hierarchical JPEG"),
+            (0xC6, "jpeg: hierarchical JPEG"),
+            (0xC7, "jpeg: hierarchical JPEG"),
+            (0xC9, "jpeg: arithmetic-coded JPEG"),
+            (0xCA, "jpeg: arithmetic-coded JPEG"),
+            (0xCB, "jpeg: arithmetic-coded JPEG"),
+        ];
+        for (marker, expected) in cases {
+            let mut stream = vec![0xFF, 0xD8];
+            stream.extend(segment(marker, &[8, 0, 8, 0, 8, 1, 1, 0x11, 0]));
+            match first_scan(&stream) {
+                Err(Error::UnsupportedFeature(message)) => assert_eq!(message, expected),
+                other => panic!("marker {marker:#04X}: {:?}", other.err()),
+            }
+        }
+    }
+
+    #[test]
     fn rejects_bad_sampling_factors() {
-        let zero = parse_sof0(&[8, 0, 8, 0, 8, 1, 1, 0x00, 0]).unwrap_err();
+        let zero = parse_sof(&[8, 0, 8, 0, 8, 1, 1, 0x00, 0], false).unwrap_err();
         assert!(matches!(
             zero,
             Error::Corrupt("jpeg: invalid sampling factors")
         ));
-        let too_many = parse_sof0(&[8, 0, 8, 0, 8, 1, 1, 0x44, 0]).unwrap_err();
+        let too_many = parse_sof(&[8, 0, 8, 0, 8, 1, 1, 0x44, 0], false).unwrap_err();
         assert!(matches!(
             too_many,
             Error::Corrupt("jpeg: invalid sampling factors")
@@ -587,19 +692,25 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_frame_types() {
-        let four = parse_sof0(&[
-            8, 0, 8, 0, 8, 4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0,
-        ])
+        let four = parse_sof(
+            &[
+                8, 0, 8, 0, 8, 4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0,
+            ],
+            false,
+        )
         .unwrap_err();
         assert!(matches!(four, Error::UnsupportedFeature("jpeg: CMYK/YCCK")));
-        let twelve = parse_sof0(&[12, 0, 8, 0, 8, 1, 1, 0x11, 0]).unwrap_err();
+        let twelve = parse_sof(&[12, 0, 8, 0, 8, 1, 1, 0x11, 0], false).unwrap_err();
         assert!(matches!(
             twelve,
             Error::UnsupportedFeature("jpeg: 12-bit samples")
         ));
-        let five = parse_sof0(&[
-            8, 0, 8, 0, 8, 5, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0, 5, 0x11, 0,
-        ])
+        let five = parse_sof(
+            &[
+                8, 0, 8, 0, 8, 5, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0, 5, 0x11, 0,
+            ],
+            false,
+        )
         .unwrap_err();
         assert!(matches!(
             five,
@@ -609,59 +720,123 @@ mod tests {
 
     #[test]
     fn rejects_zero_height_as_dnl() {
-        let err = parse_sof0(&[8, 0, 0, 0, 8, 1, 1, 0x11, 0]).unwrap_err();
+        let err = parse_sof(&[8, 0, 0, 0, 8, 1, 1, 0x11, 0], false).unwrap_err();
         assert!(matches!(err, Error::UnsupportedFeature("jpeg: DNL height")));
     }
 
-    #[test]
-    fn rejects_non_interleaved_scan() {
-        let frame = Frame {
+    fn three_component_frame(progressive: bool) -> Frame {
+        let component = |id, quant_table| Component {
+            id,
+            h: 1,
+            v: 1,
+            quant_table,
+        };
+        Frame {
             width: 8,
             height: 8,
-            components: vec![
-                Component {
-                    id: 1,
-                    h: 1,
-                    v: 1,
-                    quant_table: 0,
-                },
-                Component {
-                    id: 2,
-                    h: 1,
-                    v: 1,
-                    quant_table: 1,
-                },
-                Component {
-                    id: 3,
-                    h: 1,
-                    v: 1,
-                    quant_table: 1,
-                },
-            ],
-        };
-        let err = parse_sos(&[1, 1, 0x00, 0, 63, 0], &frame).unwrap_err();
-        assert!(matches!(
-            err,
-            Error::UnsupportedFeature("jpeg: non-interleaved scan")
-        ));
+            progressive,
+            components: vec![component(1, 0), component(2, 1), component(3, 1)],
+        }
     }
 
     #[test]
-    fn rejects_non_baseline_scan() {
-        let frame = Frame {
-            width: 8,
-            height: 8,
-            components: vec![Component {
-                id: 1,
-                h: 1,
-                v: 1,
-                quant_table: 0,
-            }],
-        };
-        let err = parse_sos(&[1, 1, 0x00, 1, 5, 0], &frame).unwrap_err();
-        assert!(matches!(
-            err,
-            Error::UnsupportedFeature("jpeg: non-baseline scan")
-        ));
+    fn accepts_non_interleaved_sequential_scan() {
+        let frame = three_component_frame(false);
+        let scan = parse_sos(&[1, 2, 0x11, 0, 63, 0], &frame).unwrap();
+        assert_eq!(scan.components.len(), 1);
+        assert_eq!(scan.components[0].index, 1);
+        assert_eq!(scan.components[0].dc_table, 1);
+    }
+
+    #[test]
+    fn rejects_non_sequential_parameters_in_a_sequential_frame() {
+        let frame = three_component_frame(false);
+        for parameters in [[1, 5, 0], [0, 62, 0], [0, 63, 0x10], [0, 63, 0x01]] {
+            let mut payload = vec![1, 1, 0x00];
+            payload.extend_from_slice(&parameters);
+            let err = parse_sos(&payload, &frame).unwrap_err();
+            assert!(
+                matches!(err, Error::Corrupt("jpeg: invalid scan parameters")),
+                "{parameters:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_valid_progressive_scans() {
+        let frame = three_component_frame(true);
+        let dc_first = parse_sos(&[3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 0, 0x01], &frame).unwrap();
+        assert_eq!(dc_first.components.len(), 3);
+        assert_eq!(dc_first.ah, 0);
+        let dc_refine = parse_sos(&[1, 1, 0x00, 0, 0, 0x10], &frame).unwrap();
+        assert_eq!(dc_refine.ah, 1);
+        let ac_first = parse_sos(&[1, 1, 0x00, 1, 5, 0x02], &frame).unwrap();
+        assert_eq!((ac_first.spectral_start, ac_first.spectral_end), (1, 5));
+        let ac_refine = parse_sos(&[1, 1, 0x00, 6, 63, 0x21], &frame).unwrap();
+        assert_eq!(ac_refine.ah, 2);
+        parse_sos(&[1, 1, 0x00, 63, 63, 0x0D], &frame).unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_progressive_scan_parameters() {
+        let frame = three_component_frame(true);
+        let cases: [&[u8]; 9] = [
+            &[1, 1, 0x00, 0, 5, 0x00],                    // DC scan with AC band
+            &[1, 1, 0x00, 6, 5, 0x00],                    // Ss > Se
+            &[1, 1, 0x00, 1, 64, 0x00],                   // Se past 63
+            &[1, 1, 0x00, 64, 64, 0x00],                  // Ss past 63
+            &[3, 1, 0x00, 2, 0x11, 3, 0x11, 1, 63, 0x00], // interleaved AC
+            &[1, 1, 0x00, 1, 63, 0x20],                   // Ah = 2, Al = 0
+            &[1, 1, 0x00, 1, 63, 0x12],                   // Al > Ah - 1
+            &[1, 1, 0x00, 0, 0, 0x0E],                    // Al = 14
+            &[1, 1, 0x00, 0, 0, 0xFE],                    // Ah = 15, Al = 14
+        ];
+        for payload in cases {
+            let err = parse_sos(payload, &frame).unwrap_err();
+            assert!(
+                matches!(err, Error::Corrupt("jpeg: invalid scan parameters")),
+                "{payload:?}: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_empty_oversized_and_duplicate_scan_component_lists() {
+        let frame = three_component_frame(true);
+        let cases: [&[u8]; 3] = [
+            &[0, 0, 0, 0],
+            &[5, 1, 0, 2, 0, 3, 0, 1, 0, 2, 0, 0, 0, 0],
+            &[2, 1, 0x00, 1, 0x00, 0, 0, 0],
+        ];
+        for payload in cases {
+            let err = parse_sos(payload, &frame).unwrap_err();
+            assert!(
+                matches!(err, Error::Corrupt("jpeg: invalid scan header")),
+                "{payload:?}: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_tables_the_scan_uses_must_exist() {
+        let frame = three_component_frame(true);
+        let quant = [Some([1u16; 64]), Some([1u16; 64]), None, None];
+        let table =
+            || DecodeTable::from_dht(&[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], vec![0]);
+        let dc: [Option<DecodeTable>; 4] = [Some(table().unwrap()), None, None, None];
+        let ac: [Option<DecodeTable>; 4] = [Some(table().unwrap()), None, None, None];
+
+        // DC refinement needs no Huffman table, even with bogus selectors.
+        let refine = parse_sos(&[1, 1, 0xFF, 0, 0, 0x10], &frame).unwrap();
+        validate_scan_tables(&refine, &frame, &quant, &dc, &ac).unwrap();
+        // An AC scan ignores its DC selector but needs its AC table.
+        let ac_scan = parse_sos(&[1, 1, 0xF0, 1, 63, 0], &frame).unwrap();
+        validate_scan_tables(&ac_scan, &frame, &quant, &dc, &ac).unwrap();
+        let undefined = parse_sos(&[1, 1, 0x01, 1, 63, 0], &frame).unwrap();
+        let err = validate_scan_tables(&undefined, &frame, &quant, &dc, &ac).unwrap_err();
+        assert!(matches!(err, Error::Corrupt("jpeg: missing table")));
+        let undefined_dc = parse_sos(&[1, 1, 0x10, 0, 0, 0], &frame).unwrap();
+        let err = validate_scan_tables(&undefined_dc, &frame, &quant, &dc, &ac).unwrap_err();
+        assert!(matches!(err, Error::Corrupt("jpeg: missing table")));
     }
 }
