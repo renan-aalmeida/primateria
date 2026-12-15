@@ -1,4 +1,7 @@
-use crate::{Confidence, Decoder, EncodeOptions, Encoder, Error, FormatId, Limits, Probe, Result};
+use crate::{
+    Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Limits, Object,
+    Probe, Result,
+};
 
 #[derive(Default)]
 pub struct Registry {
@@ -62,19 +65,25 @@ impl Registry {
     /// 1. `limits.check_input_len(input.len())`
     /// 2. `probe` → `Error::UnsupportedFormat` if nothing matches
     /// 3. decoder for the probed id → `Error::UnsupportedFormat` if not compiled in
-    /// 4. `decoder.decode(input, limits)`
-    /// 5. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
-    /// 6. `encoder.encode(&obj, &EncodeOptions::default())`
+    /// 4. `decoder.decode` with a `DecodeContext` whose nested decodes go
+    ///    through this registry
+    pub fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
+        limits.check_input_len(input.len())?;
+        let from = self.probe(input).ok_or(Error::UnsupportedFormat)?;
+        let decoder = self.decoder(from).ok_or(Error::UnsupportedFormat)?;
+        decoder.decode(input, &DecodeContext::with_registry(limits, self))
+    }
+
+    /// 1. `decode(input, limits)`
+    /// 2. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
+    /// 3. `encoder.encode(&obj, &EncodeOptions::default())`
     pub fn convert_with_limits(
         &self,
         input: &[u8],
         limits: &Limits,
         to: FormatId,
     ) -> Result<Vec<u8>> {
-        limits.check_input_len(input.len())?;
-        let from = self.probe(input).ok_or(Error::UnsupportedFormat)?;
-        let decoder = self.decoder(from).ok_or(Error::UnsupportedFormat)?;
-        let object = decoder.decode(input, limits)?;
+        let object = self.decode(input, limits)?;
         let encoder = self.encoder(to).ok_or(Error::UnsupportedFormat)?;
         encoder.encode(&object, &EncodeOptions::default())
     }

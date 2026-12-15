@@ -29,11 +29,7 @@ fn name(path: &std::path::Path) -> String {
 }
 
 fn dimensions(bytes: &[u8]) -> (u32, u32) {
-    let reg = registry();
-    let id = reg.probe(bytes).expect("probe");
-    let object = reg
-        .decoder(id)
-        .expect("decoder")
+    let object = registry()
         .decode(bytes, &Default::default())
         .expect("decode");
     let buffer = &object.as_image().expect("image").buffer;

@@ -1,6 +1,8 @@
 //! Differential tests against the `image` crate's TIFF codec.
 
-use midas_core::{Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object};
+use midas_core::{
+    DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
+};
 use midas_format_tiff::{TiffDecoder, TiffEncoder};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -13,7 +15,7 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn our_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let object = TiffDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("our decoder accepts the file");
     let image = object.as_image().expect("image object");
     (
@@ -182,7 +184,7 @@ fn palette_fixture_decodes_to_expected_rgba() {
 fn bigtiff_fixture_is_unsupported() {
     let bytes = fixture("tiff-bigtiff.tif");
     let error = TiffDecoder
-        .decode(&bytes, &Limits::default())
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
         .expect_err("BigTIFF is unsupported");
     assert!(matches!(error, Error::UnsupportedFeature("tiff: BigTIFF")));
 }
@@ -283,7 +285,7 @@ fn random_mutations_never_panic() {
             buffer[index] = next() as u8;
         }
         // Must return Ok or Err, never panic.
-        let _ = TiffDecoder.decode(&buffer, &limits);
+        let _ = TiffDecoder.decode(&buffer, &DecodeContext::new(&limits));
     }
 }
 
@@ -323,7 +325,7 @@ fn feature_fixture_mutations_never_panic() {
                 buffer[index] = next() as u8;
             }
             // Must return Ok or Err, never panic.
-            let _ = TiffDecoder.decode(&buffer, &limits);
+            let _ = TiffDecoder.decode(&buffer, &DecodeContext::new(&limits));
         }
     }
 }

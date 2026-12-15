@@ -1,6 +1,6 @@
 //! BMP decoder: orchestration, uncompressed unpacking and row order.
 
-use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
+use midas_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
 
 use crate::header::{parse_file_header, parse_info_header, InfoHeader, RawMasks};
 use crate::masks::{self, Masks};
@@ -16,8 +16,8 @@ use crate::rle::decode_rle;
 pub struct BmpDecoder;
 
 impl Decoder for BmpDecoder {
-    fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
-        let (width, height, rgba) = decode_rgba(input, limits)?;
+    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+        let (width, height, rgba) = decode_rgba(input, ctx.limits())?;
         let buffer = ImageBuffer::rgba8(width, height, rgba)?;
         Ok(Object::Image(Image::new(buffer)))
     }
@@ -196,7 +196,7 @@ fn row_stride(width: u32, bpp: u16) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{ColorSpace, Decoder, Limits, PixelFormat};
+    use midas_core::{ColorSpace, DecodeContext, Decoder, Limits, PixelFormat};
 
     struct BmpBuilder {
         width: u32,
@@ -331,7 +331,7 @@ mod tests {
 
     fn decode(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
         let object = BmpDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode");
         let image = object.as_image().expect("image object");
         (
@@ -343,7 +343,7 @@ mod tests {
 
     fn decode_error(bytes: &[u8]) -> Error {
         BmpDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect_err("must fail")
     }
 
@@ -665,7 +665,9 @@ mod tests {
             max_dimension: 2,
             ..Limits::default()
         };
-        let err = BmpDecoder.decode(&bytes, &limits).unwrap_err();
+        let err = BmpDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(err, Error::LimitExceeded("dimension")));
     }
 
@@ -676,7 +678,9 @@ mod tests {
             max_input_bytes: 10,
             ..Limits::default()
         };
-        let err = BmpDecoder.decode(&bytes, &limits).unwrap_err();
+        let err = BmpDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(err, Error::LimitExceeded("input bytes")));
     }
 
@@ -720,7 +724,7 @@ mod tests {
     fn output_is_rgba8_srgb() {
         let bytes = BmpBuilder::new(1, 1, 24).pixels(&[30, 20, 10, 0]).build();
         let object = BmpDecoder
-            .decode(&bytes, &Limits::default())
+            .decode(&bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode");
         let image = object.as_image().expect("image object");
         assert_eq!(image.buffer.format, PixelFormat::Rgba8);

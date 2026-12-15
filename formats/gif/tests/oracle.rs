@@ -1,6 +1,8 @@
 //! Differential tests against the `image` crate's GIF codec.
 
-use midas_core::{Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object};
+use midas_core::{
+    DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object,
+};
 use midas_format_gif::{GifDecoder, GifEncoder};
 
 const FIXTURES: [&str; 6] = [
@@ -22,7 +24,7 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn our_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let object = GifDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("our decoder accepts the file");
     let image = object.as_image().expect("image object");
     (
@@ -206,7 +208,7 @@ fn truncated_fixtures_never_panic() {
     for name in FIXTURES {
         let bytes = fixture(name);
         for end in 0..bytes.len().min(512) {
-            let _ = GifDecoder.decode(&bytes[..end], &Limits::default());
+            let _ = GifDecoder.decode(&bytes[..end], &DecodeContext::new(&Limits::default()));
         }
     }
 }
@@ -230,6 +232,6 @@ fn random_gif_prefixed_buffers_never_panic() {
         for byte in &mut buffer[6..] {
             *byte = next() as u8;
         }
-        let _ = GifDecoder.decode(&buffer, &limits);
+        let _ = GifDecoder.decode(&buffer, &DecodeContext::new(&limits));
     }
 }

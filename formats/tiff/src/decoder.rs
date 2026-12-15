@@ -1,6 +1,6 @@
 //! TIFF decoder: validation, limits, strip and tile geometry and RGBA assembly.
 
-use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
+use midas_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
 
 use crate::header;
 use crate::raster::{self, PaletteMap, Photometric, YCbCr};
@@ -10,7 +10,8 @@ use crate::tags::{self, Ifd};
 pub struct TiffDecoder;
 
 impl Decoder for TiffDecoder {
-    fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
+    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+        let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let parsed = header::parse_header(input)?;
         if parsed.big_tiff {
@@ -532,6 +533,7 @@ mod tests {
     use super::*;
     use crate::fixture_gen::{build_tiff, words, Tag};
     use crate::header::ByteOrder;
+    use midas_core::Limits;
 
     fn standard(
         width: u32,
@@ -569,12 +571,12 @@ mod tests {
     }
 
     fn decode(bytes: &[u8]) -> Result<Object> {
-        TiffDecoder.decode(bytes, &Limits::default())
+        TiffDecoder.decode(bytes, &DecodeContext::new(&Limits::default()))
     }
 
     fn decode_error(bytes: &[u8]) -> Error {
         TiffDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect_err("must fail")
     }
 
@@ -1336,7 +1338,9 @@ mod tests {
             max_dimension: 1000,
             ..Limits::default()
         };
-        let error = TiffDecoder.decode(&bytes, &limits).unwrap_err();
+        let error = TiffDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(error, Error::LimitExceeded("dimension")));
     }
 
@@ -1459,7 +1463,9 @@ mod tests {
             max_pixels: 100,
             ..Limits::default()
         };
-        let error = TiffDecoder.decode(&bytes, &limits).unwrap_err();
+        let error = TiffDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(error, Error::LimitExceeded("pixels")));
     }
 
@@ -1470,7 +1476,9 @@ mod tests {
             max_dimension: 4,
             ..Limits::default()
         };
-        let error = TiffDecoder.decode(&bytes, &limits).unwrap_err();
+        let error = TiffDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(error, Error::LimitExceeded("dimension")));
     }
 
@@ -1481,7 +1489,9 @@ mod tests {
             max_input_bytes: 8,
             ..Limits::default()
         };
-        let error = TiffDecoder.decode(&bytes, &limits).unwrap_err();
+        let error = TiffDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(error, Error::LimitExceeded("input bytes")));
     }
 

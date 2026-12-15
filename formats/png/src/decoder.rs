@@ -1,7 +1,7 @@
 //! PNG decoder: every colour type and bit depth, plain or Adam7, into `Rgba8`.
 //! For APNG only the default image (IDAT) is decoded.
 
-use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
+use midas_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
 
 use crate::encoder::PNG_SIGNATURE;
 use crate::reader::ChunkReader;
@@ -13,7 +13,8 @@ use crate::unfilter::unfilter;
 pub struct PngDecoder;
 
 impl Decoder for PngDecoder {
-    fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
+    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+        let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let rest = input
             .strip_prefix(&PNG_SIGNATURE[..])
@@ -395,7 +396,7 @@ impl State {
 mod tests {
     use super::*;
     use crate::chunk::write_chunk;
-    use midas_core::Decoder;
+    use midas_core::{Decoder, Limits};
 
     fn ihdr_bytes(
         width: u32,
@@ -470,7 +471,9 @@ mod tests {
     }
 
     fn decode(png: &[u8]) -> (u32, u32, Vec<u8>) {
-        let object = PngDecoder.decode(png, &Limits::default()).expect("decode");
+        let object = PngDecoder
+            .decode(png, &DecodeContext::new(&Limits::default()))
+            .expect("decode");
         let image = object.as_image().expect("image object");
         (
             image.buffer.width,
@@ -481,7 +484,7 @@ mod tests {
 
     fn error(png: &[u8]) -> Error {
         PngDecoder
-            .decode(png, &Limits::default())
+            .decode(png, &DecodeContext::new(&Limits::default()))
             .expect_err("must fail")
     }
 

@@ -2,7 +2,9 @@
 //! compression and filter, VP8X + VP8L, metadata chunks, size mismatches and
 //! animation. Each decodable file is compared with the `image` oracle.
 
-use midas_core::{Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object};
+use midas_core::{
+    DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
+};
 use midas_format_webp::{WebpDecoder, WebpEncoder};
 
 const ALPHA_FLAG: u8 = 0x10;
@@ -53,7 +55,7 @@ fn chunk<'a>(file: &'a [u8], fourcc: &[u8; 4]) -> &'a [u8] {
 }
 
 fn decode(file: &[u8]) -> Result<Vec<u8>, Error> {
-    let object = WebpDecoder.decode(file, &Limits::default())?;
+    let object = WebpDecoder.decode(file, &DecodeContext::new(&Limits::default()))?;
     Ok(object.as_image().expect("image").buffer.data.clone())
 }
 

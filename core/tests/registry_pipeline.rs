@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use midas_core::{
-    Confidence, Decoder, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer, Limits,
-    Object, Probe, Registry, Result,
+    Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Image,
+    ImageBuffer, Limits, Object, Probe, Registry, Result,
 };
 
 struct MockProbe {
@@ -26,7 +26,7 @@ struct MockDecoder {
 }
 
 impl Decoder for MockDecoder {
-    fn decode(&self, _input: &[u8], _limits: &Limits) -> Result<Object> {
+    fn decode(&self, _input: &[u8], _ctx: &DecodeContext<'_>) -> Result<Object> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         match &self.result {
             Ok(obj) => Ok(obj.clone()),
@@ -264,4 +264,102 @@ fn probe_with_every_answer_no_is_none() {
         None
     );
     assert_eq!(probe_with(&[]), None);
+}
+
+/// Decodes its input as a nested `FormatId::Png` payload and counts its calls.
+struct NestingDecoder {
+    calls: Arc<AtomicUsize>,
+}
+
+impl Decoder for NestingDecoder {
+    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        ctx.decode_nested(FormatId::Png, input)
+    }
+}
+
+/// Records the limits it was handed and returns one pixel.
+struct LimitsDecoder {
+    seen_max_pixels: Arc<AtomicU64>,
+}
+
+impl Decoder for LimitsDecoder {
+    fn decode(&self, _input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+        self.seen_max_pixels
+            .store(ctx.limits().max_pixels, Ordering::SeqCst);
+        Ok(one_pixel_image())
+    }
+}
+
+fn nesting_registry(png: Box<dyn Decoder>) -> Registry {
+    let mut registry = Registry::new();
+    registry
+        .register_probe(FormatId::Webp, Box::new(FixedProbe(Confidence::Certain)))
+        .register_decoder(
+            FormatId::Webp,
+            Box::new(NestingDecoder {
+                calls: Arc::new(AtomicUsize::new(0)),
+            }),
+        )
+        .register_decoder(FormatId::Png, png);
+    registry
+}
+
+#[test]
+fn nested_decode_uses_the_registered_decoder_and_the_same_limits() {
+    let seen_max_pixels = Arc::new(AtomicU64::new(0));
+    let registry = nesting_registry(Box::new(LimitsDecoder {
+        seen_max_pixels: seen_max_pixels.clone(),
+    }));
+    let limits = Limits {
+        max_pixels: 7,
+        ..Limits::default()
+    };
+
+    assert_eq!(registry.decode(b"x", &limits).unwrap(), one_pixel_image());
+    assert_eq!(seen_max_pixels.load(Ordering::SeqCst), 7);
+}
+
+#[test]
+fn nesting_deeper_than_two_is_limit_exceeded() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let registry = nesting_registry(Box::new(NestingDecoder {
+        calls: calls.clone(),
+    }));
+
+    // Depth 0 is the Webp decoder; the Png decoder runs at depths 1 and 2,
+    // and its request for depth 3 is refused.
+    let err = registry.decode(b"x", &Limits::default()).unwrap_err();
+    assert!(matches!(err, Error::LimitExceeded("nesting")), "{err:?}");
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn nested_decode_without_registry_or_decoder_is_unsupported() {
+    let limits = Limits::default();
+    let err = DecodeContext::new(&limits)
+        .decode_nested(FormatId::Png, b"x")
+        .unwrap_err();
+    assert!(matches!(err, Error::UnsupportedFeature("nested image")));
+
+    let mut registry = Registry::new();
+    registry
+        .register_probe(FormatId::Webp, Box::new(FixedProbe(Confidence::Certain)))
+        .register_decoder(
+            FormatId::Webp,
+            Box::new(NestingDecoder {
+                calls: Arc::new(AtomicUsize::new(0)),
+            }),
+        );
+    let err = registry.decode(b"x", &limits).unwrap_err();
+    assert!(matches!(err, Error::UnsupportedFeature("nested image")));
+}
+
+#[test]
+fn decoder_without_registry_sees_the_given_limits() {
+    let limits = Limits {
+        max_dimension: 3,
+        ..Limits::default()
+    };
+    assert_eq!(DecodeContext::new(&limits).limits(), &limits);
 }

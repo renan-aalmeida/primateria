@@ -20,7 +20,7 @@
 
 use std::path::PathBuf;
 
-use midas_core::{Decoder, Limits};
+use midas_core::{DecodeContext, Decoder, Limits};
 
 use crate::chunk::write_chunk;
 use crate::decoder::ADAM7;
@@ -210,7 +210,9 @@ fn oracle_sweep_matches_image() {
                                 trns,
                             };
                             let bytes = png(spec);
-                            let ours = PngDecoder.decode(&bytes, &Limits::default()).unwrap();
+                            let ours = PngDecoder
+                                .decode(&bytes, &DecodeContext::new(&Limits::default()))
+                                .unwrap();
                             let oracle = image::load_from_memory(&bytes).unwrap().to_rgba8();
                             assert_eq!(
                                 ours.as_image().unwrap().buffer.data,

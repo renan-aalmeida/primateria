@@ -1,6 +1,8 @@
 //! Differential tests against the `image` crate (zune-jpeg) oracle.
 
-use midas_core::{Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object};
+use midas_core::{
+    DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
+};
 use midas_format_jpeg::{JpegDecoder, JpegEncoder};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -13,7 +15,7 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn our_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let object = JpegDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("our decoder accepts the fixture");
     let image = object.as_image().expect("image object");
     (
@@ -178,7 +180,7 @@ fn every_prefix_of_a_progressive_fixture_is_rejected_without_panicking() {
     for length in 0..bytes.len() {
         assert!(
             JpegDecoder
-                .decode(&bytes[..length], &Limits::default())
+                .decode(&bytes[..length], &DecodeContext::new(&Limits::default()))
                 .is_err(),
             "prefix of {length} bytes"
         );
@@ -205,7 +207,7 @@ fn truncated_refinement_data_is_corrupt() {
         }
         truncated.extend_from_slice(&[0xFF, 0xD9]);
         let err = JpegDecoder
-            .decode(&truncated, &Limits::default())
+            .decode(&truncated, &DecodeContext::new(&Limits::default()))
             .unwrap_err();
         assert!(matches!(err, Error::Corrupt(_)), "keep {keep}: {err:?}");
     }
@@ -257,7 +259,9 @@ fn patched_sof0_as_progressive_has_an_invalid_scan() {
     let mut bytes = fixture("baseline-444.jpg");
     let sof = find_sof0(&bytes);
     bytes[sof + 1] = 0xC2;
-    let err = JpegDecoder.decode(&bytes, &Limits::default()).unwrap_err();
+    let err = JpegDecoder
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
+        .unwrap_err();
     assert!(matches!(
         err,
         Error::Corrupt("jpeg: invalid scan parameters")
@@ -269,7 +273,9 @@ fn patched_sof0_is_rejected_as_arithmetic() {
     let mut bytes = fixture("baseline-444.jpg");
     let sof = find_sof0(&bytes);
     bytes[sof + 1] = 0xC9;
-    let err = JpegDecoder.decode(&bytes, &Limits::default()).unwrap_err();
+    let err = JpegDecoder
+        .decode(&bytes, &DecodeContext::new(&Limits::default()))
+        .unwrap_err();
     assert!(matches!(
         err,
         Error::UnsupportedFeature("jpeg: arithmetic-coded JPEG")
@@ -293,6 +299,6 @@ fn random_buffers_never_panic() {
             *byte = next() as u8;
         }
         // Must return Ok or Err, never panic.
-        let _ = JpegDecoder.decode(&buffer, &Limits::default());
+        let _ = JpegDecoder.decode(&buffer, &DecodeContext::new(&Limits::default()));
     }
 }

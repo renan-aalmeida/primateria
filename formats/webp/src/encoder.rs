@@ -282,8 +282,8 @@ mod tests {
     use super::*;
     use crate::decoder::WebpDecoder;
     use midas_core::{
-        ColorSpace, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Metadata, Object,
-        PixelFormat,
+        ColorSpace, DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits,
+        Metadata, Object, PixelFormat,
     };
 
     fn object(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Object {
@@ -299,7 +299,7 @@ mod tests {
 
     fn decode_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
         let object = WebpDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode");
         let image = object.as_image().expect("image object");
         (

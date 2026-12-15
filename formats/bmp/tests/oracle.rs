@@ -1,6 +1,8 @@
 //! Differential tests against the `image` crate's BMP codec.
 
-use midas_core::{Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object};
+use midas_core::{
+    DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object,
+};
 use midas_format_bmp::{BmpDecoder, BmpEncoder};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -13,7 +15,7 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn our_rgba(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let object = BmpDecoder
-        .decode(bytes, &Limits::default())
+        .decode(bytes, &DecodeContext::new(&Limits::default()))
         .expect("our decoder accepts the file");
     let image = object.as_image().expect("image object");
     (
@@ -279,6 +281,6 @@ fn random_buffers_never_panic() {
             *byte = next() as u8;
         }
         // Must return Ok or Err, never panic.
-        let _ = BmpDecoder.decode(&buffer, &limits);
+        let _ = BmpDecoder.decode(&buffer, &DecodeContext::new(&limits));
     }
 }

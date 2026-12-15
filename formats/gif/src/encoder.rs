@@ -79,7 +79,7 @@ pub(crate) fn encode_image(buffer: &ImageBuffer) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::decoder::GifDecoder;
-    use midas_core::{Decoder, Image, Limits};
+    use midas_core::{DecodeContext, Decoder, Image, Limits};
 
     /// Built field by field so the error tests can pass malformed buffers.
     fn raw(width: u32, height: u32, format: PixelFormat, data: &[u8]) -> ImageBuffer {
@@ -97,7 +97,7 @@ mod tests {
 
     fn decode_gif(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
         let object = GifDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode");
         let image = object.as_image().expect("image object");
         (

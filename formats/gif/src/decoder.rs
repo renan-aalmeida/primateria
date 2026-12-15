@@ -1,6 +1,8 @@
 //! GIF container parser and first-frame compositor.
 
-use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result};
+use midas_core::{
+    DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
+};
 
 use crate::lzw;
 use crate::reader::Reader;
@@ -13,8 +15,8 @@ use crate::reader::Reader;
 pub struct GifDecoder;
 
 impl Decoder for GifDecoder {
-    fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
-        let (width, height, rgba) = decode_rgba(input, limits)?;
+    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+        let (width, height, rgba) = decode_rgba(input, ctx.limits())?;
         let buffer = ImageBuffer::rgba8(width, height, rgba)?;
         Ok(Object::Image(Image::new(buffer)))
     }
@@ -163,7 +165,7 @@ fn table_from_bytes(bytes: &[u8]) -> Vec<[u8; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{ColorSpace, Decoder, Limits, PixelFormat};
+    use midas_core::{ColorSpace, DecodeContext, Decoder, Limits, PixelFormat};
 
     struct GifBuilder {
         width: u16,
@@ -340,7 +342,7 @@ mod tests {
 
     fn decode_gif(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
         let object = GifDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect("decode");
         let image = object.as_image().expect("image object");
         (
@@ -352,7 +354,7 @@ mod tests {
 
     fn decode_error(bytes: &[u8]) -> Error {
         GifDecoder
-            .decode(bytes, &Limits::default())
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
             .expect_err("must fail")
     }
 
@@ -452,7 +454,9 @@ mod tests {
             .global_table(&[[1, 2, 3]])
             .image(0, 0, 1, 1, 0, &[0], 2)
             .build();
-        let object = GifDecoder.decode(&bytes, &Limits::default()).unwrap();
+        let object = GifDecoder
+            .decode(&bytes, &DecodeContext::new(&Limits::default()))
+            .unwrap();
         let image = object.as_image().unwrap();
         assert_eq!(image.buffer.format, PixelFormat::Rgba8);
         assert_eq!(image.color, ColorSpace::Srgb);
@@ -687,7 +691,9 @@ mod tests {
             max_dimension: 2,
             ..Limits::default()
         };
-        let err = GifDecoder.decode(&bytes, &limits).unwrap_err();
+        let err = GifDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(err, Error::LimitExceeded("dimension")));
     }
 
@@ -701,7 +707,9 @@ mod tests {
             max_pixels: 3,
             ..Limits::default()
         };
-        let err = GifDecoder.decode(&bytes, &limits).unwrap_err();
+        let err = GifDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(err, Error::LimitExceeded("pixels")));
     }
 
@@ -715,7 +723,9 @@ mod tests {
             max_input_bytes: 10,
             ..Limits::default()
         };
-        let err = GifDecoder.decode(&bytes, &limits).unwrap_err();
+        let err = GifDecoder
+            .decode(&bytes, &DecodeContext::new(&limits))
+            .unwrap_err();
         assert!(matches!(err, Error::LimitExceeded("input bytes")));
     }
 }

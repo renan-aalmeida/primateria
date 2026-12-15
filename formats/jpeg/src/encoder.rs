@@ -590,7 +590,10 @@ mod tests {
         let source = gradient(width, height);
         let jpeg = encode_rgba(width, height, source.clone());
         let object = crate::decoder::JpegDecoder
-            .decode(&jpeg, &midas_core::Limits::default())
+            .decode(
+                &jpeg,
+                &midas_core::DecodeContext::new(&midas_core::Limits::default()),
+            )
             .unwrap();
         let decoded = object.as_image().unwrap();
         assert_eq!(decoded.buffer.width, width);

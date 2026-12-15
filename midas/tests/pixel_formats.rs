@@ -1,7 +1,9 @@
 //! Every registered encoder accepts every pixel format, and decoding its output
 //! gives back the input converted with `ImageBuffer::to_format`.
 
-use midas::{EncodeOptions, FormatId, Image, ImageBuffer, Limits, Object, PixelFormat};
+use midas::{
+    DecodeContext, EncodeOptions, FormatId, Image, ImageBuffer, Limits, Object, PixelFormat,
+};
 
 const PIXEL_FORMATS: [PixelFormat; 4] = [
     PixelFormat::Rgba8,
@@ -41,7 +43,7 @@ fn every_encoder_accepts_every_pixel_format() {
                 .encode(&object, &EncodeOptions::default())
                 .unwrap_or_else(|err| panic!("{id} rejects {format:?}: {err}"));
             let decoded = decoder
-                .decode(&bytes, &Limits::default())
+                .decode(&bytes, &DecodeContext::new(&Limits::default()))
                 .unwrap_or_else(|err| panic!("{id} from {format:?} does not decode: {err}"));
             let decoded = &decoded.as_image().expect("image").buffer;
             assert_eq!((decoded.width, decoded.height), (8, 8), "{id} {format:?}");

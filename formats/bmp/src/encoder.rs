@@ -118,7 +118,7 @@ fn push_i32(out: &mut Vec<u8>, value: i32) {
 mod tests {
     use super::*;
     use crate::decoder::BmpDecoder;
-    use midas_core::{Decoder, Image, Limits};
+    use midas_core::{DecodeContext, Decoder, Image, Limits};
 
     fn encode(width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
         let buffer = ImageBuffer::rgba8(width, height, data).unwrap();
@@ -272,7 +272,7 @@ mod tests {
         }
         let bmp = encode(width, height, source.clone());
         let object = BmpDecoder
-            .decode(&bmp, &Limits::default())
+            .decode(&bmp, &DecodeContext::new(&Limits::default()))
             .expect("decode our bmp");
         let image = object.as_image().expect("image object");
         assert_eq!(image.buffer.width, width);

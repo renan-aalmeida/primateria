@@ -1,4 +1,4 @@
-use crate::{EncodeOptions, Limits, Object, Result};
+use crate::{DecodeContext, EncodeOptions, Object, Result};
 
 /// How sure a probe is that the input is its format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -15,7 +15,7 @@ pub trait Probe {
 }
 
 pub trait Decoder {
-    fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object>;
+    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object>;
 }
 
 pub trait Encoder {
