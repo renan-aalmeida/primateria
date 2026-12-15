@@ -14,10 +14,16 @@
 //! (BLACKANDWHITE, GRAYSCALE, RGB and their `_ALPHA` forms) and ENDHDR.
 //! Without a TUPLTYPE, DEPTH 1-4 means grey, grey+alpha, RGB, RGBA. Any
 //! other DEPTH/TUPLTYPE pair is `UnsupportedFeature`.
+//!
+//! Encoding accepts every pixel format and writes maxval 255: P5 (grey) or
+//! P6 (colour) when every alpha value is 255, else P7 with
+//! `TUPLTYPE GRAYSCALE_ALPHA` or `RGB_ALPHA`.
 
 mod decoder;
+mod encoder;
 mod header;
 mod probe;
 
 pub use decoder::PnmDecoder;
+pub use encoder::PnmEncoder;
 pub use probe::PnmProbe;
