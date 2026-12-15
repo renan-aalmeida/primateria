@@ -1,4 +1,7 @@
-//! Baseline sequential (`SOF0`) JPEG decoder producing `Rgba8`.
+//! Sequential (`SOF0`/`SOF1`) Huffman JPEG decoder producing `Rgba8`.
+//!
+//! Scans may interleave components or carry one each; every block is
+//! inverse-transformed as it decodes.
 //!
 //! Grayscale input is replicated to RGB and alpha is always 255. Chroma
 //! upsampling is nearest-neighbour, i.e. each chroma sample is repeated over
@@ -10,7 +13,7 @@ use crate::bitreader::BitReader;
 use crate::colour::DecodeTables;
 use crate::huffman::{receive_extend, DecodeTable};
 use crate::idct::idct_islow;
-use crate::marker::{self, ParsedHeader};
+use crate::marker::{Frame, Parser, Scan, ScanComponent};
 use crate::quant::ZIGZAG;
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -19,8 +22,7 @@ pub struct JpegDecoder;
 impl Decoder for JpegDecoder {
     fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
         limits.check_input_len(input.len())?;
-        let header = marker::parse_header(input)?;
-        decode_frame(input, header, limits)
+        decode_frame(input, limits)
     }
 }
 
@@ -70,7 +72,7 @@ impl Plane {
 }
 
 /// Largest horizontal and vertical sampling factors among the components.
-fn max_sampling(frame: &marker::Frame) -> (u32, u32) {
+fn max_sampling(frame: &Frame) -> (u32, u32) {
     let max_h = frame
         .components
         .iter()
@@ -91,16 +93,32 @@ fn mcu_grid(width: u32, height: u32, max_h: u32, max_v: u32) -> (u32, u32) {
     (width.div_ceil(max_h * 8), height.div_ceil(max_v * 8))
 }
 
-fn decode_frame(input: &[u8], header: ParsedHeader, limits: &Limits) -> Result<Object> {
-    let width = u32::from(header.frame.width);
-    let height = u32::from(header.frame.height);
+/// Per-scan entropy decoder state, cleared at every restart marker.
+struct ScanState {
+    predictors: Vec<i32>,
+}
+
+fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
+    let mut parser = Parser::new(input)?;
+    let mut scan = parser
+        .next_scan()?
+        .ok_or(Error::Corrupt("jpeg: missing scan"))?;
+    let frame = parser
+        .frame
+        .clone()
+        .ok_or(Error::Corrupt("jpeg: missing frame"))?;
+    if frame.progressive {
+        return Err(Error::UnsupportedFeature("jpeg: progressive JPEG"));
+    }
+    let width = u32::from(frame.width);
+    let height = u32::from(frame.height);
     limits.check_dimensions(width, height)?;
 
-    let (max_h, max_v) = max_sampling(&header.frame);
+    let (max_h, max_v) = max_sampling(&frame);
     let (mcu_cols, mcu_rows) = mcu_grid(width, height, max_h, max_v);
 
-    let mut planes = Vec::with_capacity(header.frame.components.len());
-    for component in &header.frame.components {
+    let mut planes = Vec::with_capacity(frame.components.len());
+    for component in &frame.components {
         let blocks_wide = mcu_cols
             .checked_mul(u32::from(component.h))
             .ok_or(Error::LimitExceeded("pixels"))?;
@@ -110,63 +128,63 @@ fn decode_frame(input: &[u8], header: ParsedHeader, limits: &Limits) -> Result<O
         planes.push(Plane::new(blocks_wide, blocks_high)?);
     }
 
-    let mut bit_reader = BitReader::new(input, header.entropy_start);
-    let mut predictors = vec![0i32; header.frame.components.len()];
-    let mut restart_count = 0u32;
-    let mut mcu_index = 0u64;
-
-    for mcu_y in 0..mcu_rows {
-        for mcu_x in 0..mcu_cols {
-            if header.restart_interval != 0
-                && mcu_index != 0
-                && mcu_index.is_multiple_of(u64::from(header.restart_interval))
-            {
-                let expected = 0xD0 + (restart_count & 7) as u8;
-                bit_reader.read_restart(expected)?;
-                predictors.iter_mut().for_each(|predictor| *predictor = 0);
-                restart_count = restart_count.wrapping_add(1);
+    let component_count = frame.components.len();
+    // Quantisation tables are latched at a component's first scan (as in
+    // libjpeg), so a later DQT cannot change already-decoded coefficients.
+    let mut quant: Vec<Option<[u16; 64]>> = vec![None; component_count];
+    let mut scanned = vec![false; component_count];
+    loop {
+        for scan_component in &scan.components {
+            let index = scan_component.index;
+            if scanned[index] && !frame.progressive {
+                return Err(Error::Corrupt("jpeg: multiple scans"));
             }
-
-            for scan_component in &header.scan {
-                let component = &header.frame.components[scan_component.index];
-                let dc_table = header.dc_tables[scan_component.dc_table]
-                    .as_ref()
-                    .ok_or(Error::Corrupt("jpeg: missing table"))?;
-                let ac_table = header.ac_tables[scan_component.ac_table]
-                    .as_ref()
-                    .ok_or(Error::Corrupt("jpeg: missing table"))?;
-                let quant = header.quant_tables[component.quant_table]
-                    .as_ref()
-                    .ok_or(Error::Corrupt("jpeg: missing table"))?;
-
-                for block_y in 0..u32::from(component.v) {
-                    for block_x in 0..u32::from(component.h) {
-                        let mut coefficients = [0i32; 64];
-                        decode_block(
-                            &mut bit_reader,
-                            dc_table,
-                            ac_table,
-                            &mut predictors[scan_component.index],
-                            &mut coefficients,
-                        )?;
-                        let mut samples = [0u8; 64];
-                        idct_islow(&coefficients, quant, &mut samples);
-                        let plane_col = mcu_x * u32::from(component.h) + block_x;
-                        let plane_row = mcu_y * u32::from(component.v) + block_y;
-                        planes[scan_component.index].write_block(plane_col, plane_row, &samples);
-                    }
-                }
+            scanned[index] = true;
+            if quant[index].is_none() {
+                quant[index] = parser.quant_tables[frame.components[index].quant_table];
             }
-            mcu_index += 1;
+        }
+
+        let mut bit_reader = BitReader::new(input, parser.position());
+        let mut state = ScanState {
+            predictors: vec![0; component_count],
+        };
+        let restart_interval = parser.restart_interval;
+        for_each_block(
+            &mut bit_reader,
+            &frame,
+            &scan,
+            restart_interval,
+            &mut state,
+            |bit_reader, state, scan_component, col, row| {
+                let index = scan_component.index;
+                let quant = quant[index]
+                    .as_ref()
+                    .ok_or(Error::Corrupt("jpeg: missing table"))?;
+                let mut coefficients = [0i32; 64];
+                decode_block(
+                    bit_reader,
+                    table(&parser.dc_tables, scan_component.dc_table)?,
+                    table(&parser.ac_tables, scan_component.ac_table)?,
+                    &mut state.predictors[index],
+                    &mut coefficients,
+                )?;
+                let mut samples = [0u8; 64];
+                idct_islow(&coefficients, quant, &mut samples);
+                planes[index].write_block(col, row, &samples);
+                Ok(())
+            },
+        )?;
+
+        bit_reader.align();
+        parser.seek(bit_reader.position());
+        match parser.next_scan()? {
+            Some(next) => scan = next,
+            None => break,
         }
     }
-
-    // The scan must end at EOI; a second SOS means multiple scans.
-    bit_reader.align();
-    match bit_reader.read_marker()? {
-        0xD9 => {}
-        0xDA => return Err(Error::Corrupt("jpeg: multiple scans")),
-        _ => return Err(Error::Corrupt("jpeg: unexpected marker")),
+    if scanned.contains(&false) {
+        return Err(Error::Corrupt("jpeg: missing scan"));
     }
 
     let output_len = ImageBuffer::expected_len(width, height, PixelFormat::Rgba8)
@@ -174,7 +192,7 @@ fn decode_frame(input: &[u8], header: ParsedHeader, limits: &Limits) -> Result<O
     let mut rgba = vec![0u8; output_len];
     let width_usize = width as usize;
 
-    if header.frame.components.len() == 1 {
+    if frame.components.len() == 1 {
         let luma = &planes[0];
         for y in 0..height as usize {
             for x in 0..width_usize {
@@ -184,7 +202,7 @@ fn decode_frame(input: &[u8], header: ParsedHeader, limits: &Limits) -> Result<O
             }
         }
     } else {
-        let components = &header.frame.components;
+        let components = &frame.components;
         let chroma = [&components[1], &components[2]];
         let color = DecodeTables::new();
         let luma_h = usize::from(components[0].h);
@@ -209,6 +227,88 @@ fn decode_frame(input: &[u8], header: ParsedHeader, limits: &Limits) -> Result<O
 
     let buffer = ImageBuffer::rgba8(width, height, rgba)?;
     Ok(Object::Image(Image::new(buffer)))
+}
+
+/// The Huffman table a scan selector names; the parser has already checked
+/// that the tables a scan uses exist.
+fn table(tables: &[Option<DecodeTable>; 4], id: usize) -> Result<&DecodeTable> {
+    tables
+        .get(id)
+        .and_then(Option::as_ref)
+        .ok_or(Error::Corrupt("jpeg: missing table"))
+}
+
+/// Walks a scan's blocks in stream order and handles restart markers.
+///
+/// An interleaved scan visits MCUs of `h x v` blocks per component; a
+/// single-component scan visits that component's own block grid, one block
+/// per MCU (T.81 A.2). `decode` receives the block's column and row in its
+/// component's grid.
+fn for_each_block<F>(
+    bit_reader: &mut BitReader<'_>,
+    frame: &Frame,
+    scan: &Scan,
+    restart_interval: u16,
+    state: &mut ScanState,
+    mut decode: F,
+) -> Result<()>
+where
+    F: FnMut(&mut BitReader<'_>, &mut ScanState, &ScanComponent, u32, u32) -> Result<()>,
+{
+    let width = u32::from(frame.width);
+    let height = u32::from(frame.height);
+    let (max_h, max_v) = max_sampling(frame);
+    let interleaved = scan.components.len() > 1;
+    let (cols, rows) = match scan.components.first() {
+        Some(only) if !interleaved => {
+            let component = &frame.components[only.index];
+            let samples_wide = (width * u32::from(component.h)).div_ceil(max_h);
+            let samples_high = (height * u32::from(component.v)).div_ceil(max_v);
+            (samples_wide.div_ceil(8), samples_high.div_ceil(8))
+        }
+        _ => mcu_grid(width, height, max_h, max_v),
+    };
+
+    let mut restart_count = 0u32;
+    let mut mcu_index = 0u64;
+    for row in 0..rows {
+        for col in 0..cols {
+            if restart_interval != 0
+                && mcu_index != 0
+                && mcu_index.is_multiple_of(u64::from(restart_interval))
+            {
+                let expected = 0xD0 + (restart_count & 7) as u8;
+                bit_reader.read_restart(expected)?;
+                state
+                    .predictors
+                    .iter_mut()
+                    .for_each(|predictor| *predictor = 0);
+                restart_count = restart_count.wrapping_add(1);
+            }
+
+            for scan_component in &scan.components {
+                let component = &frame.components[scan_component.index];
+                let (h, v) = if interleaved {
+                    (u32::from(component.h), u32::from(component.v))
+                } else {
+                    (1, 1)
+                };
+                for block_y in 0..v {
+                    for block_x in 0..h {
+                        decode(
+                            bit_reader,
+                            state,
+                            scan_component,
+                            col * h + block_x,
+                            row * v + block_y,
+                        )?;
+                    }
+                }
+            }
+            mcu_index += 1;
+        }
+    }
+    Ok(())
 }
 
 fn decode_block(
@@ -262,7 +362,10 @@ fn decode_block(
 mod tests {
     use super::*;
     use crate::encoder::{write_jpeg, EncComponent};
-    use crate::marker::{Component, Frame};
+    use crate::fixture_gen::{
+        with_components, write_scans, YCC_420, YCC_444, YCC_NON_INTERLEAVED, YCC_PARTLY_INTERLEAVED,
+    };
+    use crate::marker::Component;
 
     fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
         let mut out = vec![0xFF, marker];
@@ -343,6 +446,7 @@ mod tests {
         let frame = Frame {
             width,
             height,
+            progressive: false,
             components,
         };
         let (max_h, max_v) = max_sampling(&frame);
@@ -624,16 +728,19 @@ mod tests {
     }
 
     #[test]
-    fn progressive_and_arithmetic_frames_are_unsupported() {
+    fn progressive_frame_with_a_sequential_scan_is_corrupt() {
         let mut stream = grayscale_stream(8, 8, &[0x3F]);
         let sof = find_sof(&stream);
         stream[sof + 1] = 0xC2;
         let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
         assert!(matches!(
             err,
-            Error::UnsupportedFeature("jpeg: progressive JPEG")
+            Error::Corrupt("jpeg: invalid scan parameters")
         ));
+    }
 
+    #[test]
+    fn arithmetic_frames_are_unsupported() {
         let mut stream = grayscale_stream(8, 8, &[0x3F]);
         let sof = find_sof(&stream);
         stream[sof + 1] = 0xC9;
@@ -669,5 +776,60 @@ mod tests {
         stream.extend(segment(0xDA, &[1, 1, 0x00, 0, 63, 0]));
         let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: multiple scans")));
+    }
+
+    /// Encodes the same planes with the baseline encoder and with `script`,
+    /// and checks that both decode to identical pixels: the coefficients are
+    /// the same, only their coding differs.
+    fn assert_scans_match_baseline(
+        factors: &[(u8, u8)],
+        marker: u8,
+        script: &[crate::fixture_gen::ScanSpec],
+        restart: u16,
+    ) {
+        let (width, height) = (37u16, 29u16);
+        let (baseline, scans) = with_components(width, height, factors, |components| {
+            (
+                write_jpeg(width, height, components),
+                write_scans(marker, width, height, components, script, restart),
+            )
+        });
+        assert_eq!(
+            decode_rgba(&scans),
+            decode_rgba(&baseline),
+            "{factors:?} marker {marker:#04X} restart {restart}"
+        );
+    }
+
+    const LAYOUTS: [&[(u8, u8)]; 7] = [
+        YCC_444,
+        &[(2, 1), (1, 1), (1, 1)],
+        YCC_420,
+        &[(4, 1), (1, 1), (1, 1)],
+        &[(1, 2), (1, 1), (1, 1)],
+        &[(1, 1), (2, 2), (2, 2)],
+        &[(3, 2), (1, 1), (1, 2)],
+    ];
+
+    #[test]
+    fn non_interleaved_sequential_scans_match_baseline() {
+        for factors in LAYOUTS {
+            for marker in [0xC0, 0xC1] {
+                for script in [YCC_NON_INTERLEAVED, YCC_PARTLY_INTERLEAVED] {
+                    for restart in [0, 2] {
+                        assert_scans_match_baseline(factors, marker, script, restart);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_component_without_a_scan_is_corrupt() {
+        let stream = with_components(16, 16, YCC_444, |components| {
+            write_scans(0xC0, 16, 16, components, &YCC_NON_INTERLEAVED[..2], 0)
+        });
+        let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
+        assert!(matches!(err, Error::Corrupt("jpeg: missing scan")));
     }
 }

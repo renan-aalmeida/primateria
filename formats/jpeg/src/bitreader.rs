@@ -44,6 +44,11 @@ impl<'a> BitReader<'a> {
         Ok(value)
     }
 
+    /// Offset of the next unread byte.
+    pub(crate) fn position(&self) -> usize {
+        self.pos
+    }
+
     /// Discards the remaining bits of the current byte.
     pub(crate) fn align(&mut self) {
         self.bit_count = 0;

@@ -122,14 +122,15 @@ fn find_sof0(bytes: &[u8]) -> usize {
 }
 
 #[test]
-fn patched_sof0_is_rejected_as_progressive() {
+fn patched_sof0_as_progressive_has_an_invalid_scan() {
+    // A sequential scan (Ss = 0, Se = 63) is not a valid progressive scan.
     let mut bytes = fixture("baseline-444.jpg");
     let sof = find_sof0(&bytes);
     bytes[sof + 1] = 0xC2;
     let err = JpegDecoder.decode(&bytes, &Limits::default()).unwrap_err();
     assert!(matches!(
         err,
-        Error::UnsupportedFeature("jpeg: progressive JPEG")
+        Error::Corrupt("jpeg: invalid scan parameters")
     ));
 }
 
