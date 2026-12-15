@@ -7,6 +7,13 @@
 //! This is the only place in the crate that touches the filesystem. The pixel
 //! content and the container layout are pinned so the committed fixture sizes
 //! are reproducible.
+//!
+//! The fixtures that come from ffmpeg (`testsrc2`, ffmpeg 6.0 on PATH) are
+//! rebuilt separately:
+//!
+//! ```text
+//! cargo test -p midas-format-tiff --lib -- --ignored regenerate_ffmpeg_fixtures
+//! ```
 
 use std::path::PathBuf;
 
@@ -54,6 +61,30 @@ pub(crate) fn gray_ramp(width: u32, height: u32) -> Vec<u8> {
         }
     }
     data
+}
+
+/// Three samples per pixel with distinct high and low bytes, so 16-bit decoding
+/// exercises both byte orders and the 16-to-8 rounding.
+pub(crate) fn rgb16_pattern(width: u32, height: u32) -> Vec<u16> {
+    let mut data = Vec::with_capacity((width * height * 3) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            for channel in 0..3 {
+                data.push(((x * 9029 + y * 3361 + channel * 21011) * 7 % 65536) as u16);
+            }
+        }
+    }
+    data
+}
+
+pub(crate) fn words(order: ByteOrder, values: &[u16]) -> Vec<u8> {
+    values
+        .iter()
+        .flat_map(|value| match order {
+            ByteOrder::Little => value.to_le_bytes(),
+            ByteOrder::Big => value.to_be_bytes(),
+        })
+        .collect()
 }
 
 /// MSB-first, one code per input byte, early change identical to the decoder.
@@ -483,6 +514,86 @@ fn regenerate_fixtures() {
     bigtiff.extend_from_slice(&0u16.to_le_bytes());
     bigtiff.extend_from_slice(&16u64.to_le_bytes());
     write("tiff-bigtiff.tif", &bigtiff, 16);
+
+    // 13: big-endian 16-bit RGB in two strips.
+    let mut tags = rgb_tags(8, 6, 3, 2);
+    set_values(&mut tags, BITS_PER_SAMPLE, &[16, 16, 16]);
+    let strips: Vec<Vec<u8>> = rgb16_pattern(8, 6)
+        .chunks(3 * 8 * 3)
+        .map(|rows| words(ByteOrder::Big, rows))
+        .collect();
+    write(
+        "tiff-rgb16-big-endian.tif",
+        &build_tiff(ByteOrder::Big, &tags, &strips),
+        444,
+    );
+
+    // 14: big-endian 16-bit WhiteIsZero gray.
+    let gray: Vec<u16> = rgb16_pattern(8, 6).into_iter().step_by(3).collect();
+    let tags = vec![
+        Tag::short(IMAGE_WIDTH, &[8]),
+        Tag::short(IMAGE_LENGTH, &[6]),
+        Tag::short(BITS_PER_SAMPLE, &[16]),
+        Tag::short(COMPRESSION, &[1]),
+        Tag::short(PHOTOMETRIC, &[0]),
+        Tag::long(STRIP_OFFSETS, &[0]),
+        Tag::short(SAMPLES_PER_PIXEL, &[1]),
+        Tag::short(ROWS_PER_STRIP, &[6]),
+        Tag::long(STRIP_BYTE_COUNTS, &[0]),
+        Tag::short(PLANAR_CONFIGURATION, &[1]),
+    ];
+    write(
+        "tiff-gray16-white-is-zero-be.tif",
+        &build_tiff(ByteOrder::Big, &tags, &[words(ByteOrder::Big, &gray)]),
+        230,
+    );
+}
+
+fn set_values(tags: &mut [Tag], tag: u16, values: &[u32]) {
+    for existing in tags.iter_mut().filter(|existing| existing.tag == tag) {
+        existing.values = values.to_vec();
+    }
+}
+
+fn ffmpeg(args: &[&str]) {
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(args)
+        .status()
+        .expect("run ffmpeg");
+    assert!(status.success(), "ffmpeg {args:?}");
+}
+
+#[test]
+#[ignore]
+fn regenerate_ffmpeg_fixtures() {
+    let dir = fixtures_dir();
+    let source = [
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=32x24:rate=1",
+        "-frames:v",
+        "1",
+    ];
+    for (name, pixel_format, compression) in [
+        ("tiff-rgb16-lzw.tif", "rgb48le", "lzw"),
+        ("tiff-rgb16-deflate.tif", "rgb48le", "deflate"),
+        ("tiff-rgb16-packbits.tif", "rgb48le", "packbits"),
+        ("tiff-rgba16-none.tif", "rgba64le", "raw"),
+        ("tiff-gray16-none.tif", "gray16le", "raw"),
+    ] {
+        let path = dir.join(name);
+        let path = path.to_str().expect("utf-8 path");
+        let encode = [
+            "-pix_fmt",
+            pixel_format,
+            "-compression_algo",
+            compression,
+            path,
+        ];
+        ffmpeg(&[&source[..], &encode[..]].concat());
+    }
 }
 
 struct BitWriter {

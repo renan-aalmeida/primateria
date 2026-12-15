@@ -21,6 +21,7 @@ pub(crate) const COLOR_MAP: u16 = 320;
 pub(crate) const TILE_WIDTH: u16 = 322;
 pub(crate) const TILE_LENGTH: u16 = 323;
 pub(crate) const EXTRA_SAMPLES: u16 = 338;
+pub(crate) const SAMPLE_FORMAT: u16 = 339;
 
 pub(crate) const TYPE_BYTE: u16 = 1; // size 1
 pub(crate) const TYPE_ASCII: u16 = 2; // size 1

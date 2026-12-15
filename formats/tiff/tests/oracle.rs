@@ -46,6 +46,13 @@ fn every_fixture_matches_the_oracle() {
         ("tiff-rgb8-deflate.tif", 8, 6),
         ("tiff-rgb8-big-endian.tif", 8, 6),
         ("tiff-multipage.tif", 8, 6),
+        ("tiff-rgb16-lzw.tif", 32, 24),
+        ("tiff-rgb16-deflate.tif", 32, 24),
+        ("tiff-rgb16-packbits.tif", 32, 24),
+        ("tiff-rgba16-none.tif", 32, 24),
+        ("tiff-gray16-none.tif", 32, 24),
+        ("tiff-rgb16-big-endian.tif", 8, 6),
+        ("tiff-gray16-white-is-zero-be.tif", 8, 6),
     ];
     for (name, width, height) in cases {
         let bytes = fixture(name);
@@ -57,6 +64,19 @@ fn every_fixture_matches_the_oracle() {
         assert_eq!(our_height, oracle_height, "{name}: oracle height");
         assert_eq!(ours, oracle, "{name}: RGBA bytes");
     }
+}
+
+#[test]
+fn every_sixteen_bit_value_rounds_like_the_oracle() {
+    let values: Vec<u16> = (0..=u16::MAX).collect();
+    let gray =
+        image::ImageBuffer::<image::Luma<u16>, _>::from_raw(256, 256, values).expect("buffer");
+    let mut tiff = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageLuma16(gray)
+        .write_to(&mut tiff, image::ImageFormat::Tiff)
+        .expect("encode");
+    let bytes = tiff.into_inner();
+    assert_eq!(our_rgba(&bytes), oracle_rgba(&bytes));
 }
 
 #[test]
