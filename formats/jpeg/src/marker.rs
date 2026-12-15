@@ -37,6 +37,7 @@ pub(crate) struct Scan {
     pub spectral_start: u8,
     pub spectral_end: u8,
     pub ah: u8,
+    pub al: u8,
 }
 
 #[derive(Debug)]
@@ -427,6 +428,7 @@ fn parse_sos(payload: &[u8], frame: &Frame) -> Result<Scan> {
         spectral_start,
         spectral_end,
         ah,
+        al,
     })
 }
 
@@ -767,13 +769,13 @@ mod tests {
         let frame = three_component_frame(true);
         let dc_first = parse_sos(&[3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 0, 0x01], &frame).unwrap();
         assert_eq!(dc_first.components.len(), 3);
-        assert_eq!(dc_first.ah, 0);
+        assert_eq!((dc_first.ah, dc_first.al), (0, 1));
         let dc_refine = parse_sos(&[1, 1, 0x00, 0, 0, 0x10], &frame).unwrap();
-        assert_eq!(dc_refine.ah, 1);
+        assert_eq!((dc_refine.ah, dc_refine.al), (1, 0));
         let ac_first = parse_sos(&[1, 1, 0x00, 1, 5, 0x02], &frame).unwrap();
         assert_eq!((ac_first.spectral_start, ac_first.spectral_end), (1, 5));
         let ac_refine = parse_sos(&[1, 1, 0x00, 6, 63, 0x21], &frame).unwrap();
-        assert_eq!(ac_refine.ah, 2);
+        assert_eq!((ac_refine.ah, ac_refine.al), (2, 1));
         parse_sos(&[1, 1, 0x00, 63, 63, 0x0D], &frame).unwrap();
     }
 

@@ -1,6 +1,6 @@
 [package]
 name = "midas-format-jpeg"
-description = "Midas JPEG format crate (baseline encode and decode)"
+description = "Midas JPEG format crate (baseline encode, baseline and progressive decode)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
