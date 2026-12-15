@@ -139,6 +139,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas-format-mp3"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-png"
 version = "1.0.0"
 dependencies = [
@@ -177,6 +184,13 @@ dependencies = [
 
 [[package]]
 name = "midas-format-toml"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-vorbis"
 version = "1.0.0"
 dependencies = [
  "midas-core",
@@ -224,12 +238,14 @@ dependencies = [
  "midas-format-ico",
  "midas-format-jpeg",
  "midas-format-json",
+ "midas-format-mp3",
  "midas-format-png",
  "midas-format-pnm",
  "midas-format-qoi",
  "midas-format-tga",
  "midas-format-tiff",
  "midas-format-toml",
+ "midas-format-vorbis",
  "midas-format-wav",
  "midas-format-webp",
  "midas-format-xml",

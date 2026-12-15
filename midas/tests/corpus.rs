@@ -22,6 +22,7 @@
     feature = "wav",
     feature = "aiff",
     feature = "flac",
+    feature = "mp3",
     feature = "vorbis",
     feature = "json",
     feature = "yaml",
@@ -112,8 +113,15 @@ fn survives(
             }
         }
         (Object::Data(original), Object::Data(decoded)) => {
-            if from == to && original != decoded {
-                return Err("value changed on a round trip".into());
+            // JSON and YAML share one value model, so they convert both ways
+            // unchanged; other pairs may legitimately reshape (CSV strings,
+            // XML `#text`, TOML datetimes).
+            let same_model = matches!(
+                (from, to),
+                (FormatId::Json, FormatId::Yaml) | (FormatId::Yaml, FormatId::Json)
+            );
+            if (from == to || same_model) && original != decoded {
+                return Err("value changed".into());
             }
         }
         _ => return Err(format!("decoded as {} instead", decoded.class())),

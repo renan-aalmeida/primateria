@@ -318,6 +318,7 @@ dependencies = [
  "midas-format-ico",
  "midas-format-jpeg",
  "midas-format-json",
+ "midas-format-mp3",
  "midas-format-png",
  "midas-format-pnm",
  "midas-format-qoi",

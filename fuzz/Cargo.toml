@@ -35,6 +35,7 @@ midas-format-yaml = { path = "../formats/yaml" }
 midas-format-flac = { path = "../formats/flac" }
 midas-format-json = { path = "../formats/json" }
 midas-format-vorbis = { path = "../formats/vorbis" }
+midas-format-mp3 = { path = "../formats/mp3" }
 
 [profile.release]
 debug = 1
@@ -168,6 +169,13 @@ bench = false
 [[bin]]
 name = "vorbis"
 path = "fuzz_targets/vorbis.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mp3"
+path = "fuzz_targets/mp3.rs"
 test = false
 doc = false
 bench = false

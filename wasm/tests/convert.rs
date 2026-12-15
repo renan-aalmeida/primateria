@@ -23,6 +23,7 @@ use midas_wasm::{convert_bytes, probe_bytes};
     feature = "wav",
     feature = "aiff",
     feature = "flac",
+    feature = "mp3",
     feature = "vorbis",
     feature = "json",
     feature = "yaml",
@@ -92,6 +93,7 @@ fn convert_target_is_case_insensitive() {
     feature = "wav",
     feature = "aiff",
     feature = "flac",
+    feature = "mp3",
     feature = "vorbis",
     feature = "json",
     feature = "yaml",
@@ -106,8 +108,8 @@ fn formats_contains_all_default_formats() {
     assert_eq!(
         names,
         [
-            "aiff", "bmp", "csv", "flac", "gif", "ico", "jpeg", "json", "png", "pnm", "qoi", "tga",
-            "tiff", "toml", "vorbis", "wav", "webp", "xml", "yaml"
+            "aiff", "bmp", "csv", "flac", "gif", "ico", "jpeg", "json", "mp3", "png", "pnm", "qoi",
+            "tga", "tiff", "toml", "vorbis", "wav", "webp", "xml", "yaml"
         ]
     );
 }

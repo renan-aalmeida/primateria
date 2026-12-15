@@ -43,6 +43,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Aiff);
     #[cfg(feature = "flac")]
     ids.push(FormatId::Flac);
+    #[cfg(feature = "mp3")]
+    ids.push(FormatId::Mp3);
     #[cfg(feature = "vorbis")]
     ids.push(FormatId::Vorbis);
     #[cfg(feature = "json")]
@@ -77,6 +79,7 @@ fn registry_lists_every_enabled_format() {
     feature = "wav",
     feature = "aiff",
     feature = "flac",
+    feature = "mp3",
     feature = "vorbis",
     feature = "json",
     feature = "yaml",
@@ -87,11 +90,8 @@ fn registry_lists_every_enabled_format() {
 #[test]
 fn default_features_register_every_format() {
     let registry = midas::registry();
-    // shortcut: the audio and data crates land one at a time; compare with
-    // `FormatId::ALL` once every one is wired in.
-    let wired = enabled_formats();
-    assert_eq!(registry.formats(), wired);
-    for &id in &wired {
+    assert_eq!(registry.formats(), FormatId::ALL);
+    for &id in FormatId::ALL {
         assert!(registry.decoder(id).is_some(), "decoder missing for {id}");
         let decode_only = matches!(id, FormatId::Mp3 | FormatId::Vorbis);
         assert_eq!(
@@ -116,6 +116,7 @@ fn default_features_register_every_format() {
     feature = "wav",
     feature = "aiff",
     feature = "flac",
+    feature = "mp3",
     feature = "vorbis",
     feature = "json",
     feature = "yaml",
@@ -190,6 +191,8 @@ fn known_fixtures() -> Vec<(&'static str, FormatId)> {
     cases.push(("aiff-sowt.aifc", FormatId::Aiff));
     #[cfg(feature = "flac")]
     cases.push(("flac-s16-stereo-44k-l5.flac", FormatId::Flac));
+    #[cfg(feature = "mp3")]
+    cases.push(("mp3-id3v2-44k.mp3", FormatId::Mp3));
     #[cfg(feature = "vorbis")]
     cases.push(("vorbis-stereo44-q3.ogg", FormatId::Vorbis));
     #[cfg(feature = "json")]
