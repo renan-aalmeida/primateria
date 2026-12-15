@@ -60,8 +60,14 @@ fn registry_lists_every_enabled_format() {
 #[test]
 fn default_features_register_every_format() {
     let registry = midas::registry();
-    assert_eq!(registry.formats(), FormatId::ALL.to_vec());
-    for &id in FormatId::ALL {
+    // Audio and data ids exist in core before their crates are wired in.
+    let images: Vec<FormatId> = FormatId::ALL
+        .iter()
+        .copied()
+        .filter(|id| id.class() == midas::Class::Image)
+        .collect();
+    assert_eq!(registry.formats(), images);
+    for &id in &images {
         assert!(registry.decoder(id).is_some(), "decoder missing for {id}");
         assert!(registry.encoder(id).is_some(), "encoder missing for {id}");
     }

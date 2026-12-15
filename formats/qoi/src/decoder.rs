@@ -283,6 +283,7 @@ mod tests {
             max_input_bytes: usize::MAX,
             max_dimension: u32::MAX,
             max_pixels: u64::MAX,
+            ..Limits::default()
         };
         let file = qoi(1 << 20, 1 << 20, 4, 0, &[0xFD; 64]);
         assert!(matches!(

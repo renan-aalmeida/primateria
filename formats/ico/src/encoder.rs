@@ -20,7 +20,7 @@ impl Encoder for IcoEncoder {
     /// 256x256")` past 256 on either axis. Any pixel format is converted to
     /// `Rgba8` first.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let image = obj.image()?;
         let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
         let (width, height) = (buffer.width, buffer.height);
         if width == 0 || height == 0 {

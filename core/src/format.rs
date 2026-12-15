@@ -11,6 +11,42 @@ pub enum FormatId {
     Pnm,
     Qoi,
     Tga,
+    Wav,
+    Aiff,
+    Flac,
+    Mp3,
+    Vorbis,
+    Json,
+    Yaml,
+    Toml,
+    Csv,
+    Xml,
+}
+
+/// What kind of object a format holds. Conversion stays within one class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum Class {
+    Image,
+    Audio,
+    Data,
+}
+
+impl Class {
+    /// `"image" | "audio" | "data"`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Class::Image => "image",
+            Class::Audio => "audio",
+            Class::Data => "data",
+        }
+    }
+}
+
+impl std::fmt::Display for Class {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl FormatId {
@@ -25,9 +61,19 @@ impl FormatId {
         FormatId::Pnm,
         FormatId::Qoi,
         FormatId::Tga,
+        FormatId::Wav,
+        FormatId::Aiff,
+        FormatId::Flac,
+        FormatId::Mp3,
+        FormatId::Vorbis,
+        FormatId::Json,
+        FormatId::Yaml,
+        FormatId::Toml,
+        FormatId::Csv,
+        FormatId::Xml,
     ];
 
-    /// `"png" | "webp" | "jpeg" | "bmp" | "gif" | "tiff" | "ico" | "pnm" | "qoi" | "tga"`.
+    /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
     pub const fn as_str(self) -> &'static str {
         match self {
             FormatId::Png => "png",
@@ -40,11 +86,22 @@ impl FormatId {
             FormatId::Pnm => "pnm",
             FormatId::Qoi => "qoi",
             FormatId::Tga => "tga",
+            FormatId::Wav => "wav",
+            FormatId::Aiff => "aiff",
+            FormatId::Flac => "flac",
+            FormatId::Mp3 => "mp3",
+            FormatId::Vorbis => "vorbis",
+            FormatId::Json => "json",
+            FormatId::Yaml => "yaml",
+            FormatId::Toml => "toml",
+            FormatId::Csv => "csv",
+            FormatId::Xml => "xml",
         }
     }
 
-    /// Case-insensitive; also accepts `"jpg"` (= Jpeg), `"tif"` (= Tiff) and
-    /// the Netpbm extensions `"pbm"`, `"pgm"`, `"ppm"`, `"pam"` (= Pnm).
+    /// Case-insensitive; also accepts `"jpg"` (= Jpeg), `"tif"` (= Tiff),
+    /// the Netpbm extensions `"pbm"`, `"pgm"`, `"ppm"`, `"pam"` (= Pnm),
+    /// `"aif"`, `"aifc"` (= Aiff), `"ogg"`, `"oga"` (= Vorbis) and `"yml"` (= Yaml).
     pub fn from_name(name: &str) -> Option<FormatId> {
         let lower = name.to_ascii_lowercase();
         match lower.as_str() {
@@ -58,7 +115,40 @@ impl FormatId {
             "pnm" | "pbm" | "pgm" | "ppm" | "pam" => Some(FormatId::Pnm),
             "qoi" => Some(FormatId::Qoi),
             "tga" => Some(FormatId::Tga),
+            "wav" => Some(FormatId::Wav),
+            "aiff" | "aif" | "aifc" => Some(FormatId::Aiff),
+            "flac" => Some(FormatId::Flac),
+            "mp3" => Some(FormatId::Mp3),
+            "vorbis" | "ogg" | "oga" => Some(FormatId::Vorbis),
+            "json" => Some(FormatId::Json),
+            "yaml" | "yml" => Some(FormatId::Yaml),
+            "toml" => Some(FormatId::Toml),
+            "csv" => Some(FormatId::Csv),
+            "xml" => Some(FormatId::Xml),
             _ => None,
+        }
+    }
+}
+
+impl FormatId {
+    pub const fn class(self) -> Class {
+        match self {
+            FormatId::Png
+            | FormatId::Webp
+            | FormatId::Jpeg
+            | FormatId::Bmp
+            | FormatId::Gif
+            | FormatId::Tiff
+            | FormatId::Ico
+            | FormatId::Pnm
+            | FormatId::Qoi
+            | FormatId::Tga => Class::Image,
+            FormatId::Wav | FormatId::Aiff | FormatId::Flac | FormatId::Mp3 | FormatId::Vorbis => {
+                Class::Audio
+            }
+            FormatId::Json | FormatId::Yaml | FormatId::Toml | FormatId::Csv | FormatId::Xml => {
+                Class::Data
+            }
         }
     }
 }
@@ -94,6 +184,37 @@ mod tests {
         for netpbm in ["pbm", "pgm", "ppm", "pam"] {
             assert_eq!(FormatId::from_name(netpbm), Some(FormatId::Pnm));
         }
+        for (alias, id) in [
+            ("aif", FormatId::Aiff),
+            ("aifc", FormatId::Aiff),
+            ("ogg", FormatId::Vorbis),
+            ("oga", FormatId::Vorbis),
+            ("yml", FormatId::Yaml),
+        ] {
+            assert_eq!(FormatId::from_name(alias), Some(id));
+        }
+    }
+
+    #[test]
+    fn class_of_every_format() {
+        let class_of = |name: &str| FormatId::from_name(name).unwrap().class();
+        for name in [
+            "png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga",
+        ] {
+            assert_eq!(class_of(name), Class::Image, "{name}");
+        }
+        for name in ["wav", "aiff", "flac", "mp3", "vorbis"] {
+            assert_eq!(class_of(name), Class::Audio, "{name}");
+        }
+        for name in ["json", "yaml", "toml", "csv", "xml"] {
+            assert_eq!(class_of(name), Class::Data, "{name}");
+        }
+        assert_eq!(FormatId::ALL.len(), 20);
+    }
+
+    #[test]
+    fn class_display() {
+        assert_eq!(Class::Audio.to_string(), "audio");
     }
 
     #[test]

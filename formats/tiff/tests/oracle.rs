@@ -271,6 +271,7 @@ fn random_mutations_never_panic() {
         max_input_bytes: 4096,
         max_dimension: 64,
         max_pixels: 4096,
+        ..Limits::default()
     };
     let mut state = 0x1234_5678u32;
     let mut next = || {
@@ -295,6 +296,7 @@ fn feature_fixture_mutations_never_panic() {
         max_input_bytes: 16 * 1024,
         max_dimension: 256,
         max_pixels: 65_536,
+        ..Limits::default()
     };
     let mut state = 0x9E37_79B9u32;
     let mut next = || {

@@ -1,7 +1,7 @@
 //! QOI encoder: the reference encoder's op choice, so output matches `qoi.h`.
 
 use midas_core::{
-    ColorSpace, EncodeOptions, Encoder, Error, ImageBuffer, Limits, Object, PixelFormat, Result,
+    ColorSpace, EncodeOptions, Encoder, ImageBuffer, Limits, Object, PixelFormat, Result,
 };
 
 use crate::header::{
@@ -22,7 +22,7 @@ impl Encoder for QoiEncoder {
     /// file written is one our decoder opens with default limits (and within
     /// `qoi.h`'s 400 Mpx cap); `to_format`'s size-mismatch error.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let image = obj.image()?;
         Limits::default().check_dimensions(image.buffer.width, image.buffer.height)?;
         let format = match image.buffer.format {
             PixelFormat::Rgba8 | PixelFormat::GrayAlpha8 => PixelFormat::Rgba8,
@@ -100,7 +100,7 @@ fn encode_buffer(buffer: &ImageBuffer, colorspace: u8) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::decoder::QoiDecoder;
-    use midas_core::{DecodeContext, Decoder, Image};
+    use midas_core::{DecodeContext, Decoder, Error, Image};
 
     fn encode_image(image: Image) -> Result<Vec<u8>> {
         QoiEncoder.encode(&Object::Image(image), &EncodeOptions::default())

@@ -13,7 +13,7 @@ pub struct PngEncoder;
 
 impl Encoder for PngEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
+        let image = obj.image()?;
         let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
         encode_rgba8(buffer.width, buffer.height, &buffer.data)
     }

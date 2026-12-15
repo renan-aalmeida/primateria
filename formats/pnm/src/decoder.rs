@@ -329,6 +329,7 @@ mod tests {
             max_input_bytes: 1024,
             max_dimension: 4,
             max_pixels: 16,
+            ..Limits::default()
         };
         assert!(matches!(
             decode_with(b"P1 5 1 00000", &small),
@@ -348,6 +349,7 @@ mod tests {
             max_input_bytes: usize::MAX,
             max_dimension: u32::MAX,
             max_pixels: u64::MAX,
+            ..Limits::default()
         };
         for input in [
             &b"P1 4294967295 4294967295 0"[..],

@@ -219,6 +219,7 @@ fn mutated_fixture_headers_never_panic() {
         max_input_bytes: 1024,
         max_dimension: 64,
         max_pixels: 4096,
+        ..Limits::default()
     };
     let mut state = 0x1234_5678u32;
     let mut next = || {
