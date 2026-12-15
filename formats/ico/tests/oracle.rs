@@ -1,9 +1,10 @@
-//! Differential tests against the `image` crate's ICO codec.
+//! Differential tests against the `image` crate's ICO codec, the nested PNG
+//! path through a real `Registry`, and hostile input.
 
 use image::ImageFormat;
 use midas_core::{
-    Confidence, Decoder, EncodeOptions, Encoder, FormatId, Image, ImageBuffer, Limits, Object,
-    PixelFormat, Probe, Registry, Result,
+    ColorSpace, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Image,
+    ImageBuffer, Limits, Object, PixelFormat, Probe, Registry, Result,
 };
 use midas_format_ico::{IcoDecoder, IcoEncoder, IcoProbe};
 
@@ -146,5 +147,100 @@ fn the_oracle_reads_our_encoder_output_exactly() {
             source.as_slice(),
             "{width}x{height}"
         );
+    }
+}
+
+#[test]
+fn png_payload_without_a_registry_is_unsupported() {
+    let result = IcoDecoder.decode(
+        &fixture("ico-png.ico"),
+        &DecodeContext::new(&Limits::default()),
+    );
+    assert!(matches!(
+        result,
+        Err(Error::UnsupportedFeature("nested image"))
+    ));
+}
+
+/// A stand-in PNG decoder that returns a 2x1 `Gray8` image.
+struct GrayPng;
+
+impl Decoder for GrayPng {
+    fn decode(&self, _input: &[u8], _ctx: &DecodeContext<'_>) -> Result<Object> {
+        let buffer = ImageBuffer::new(2, 1, PixelFormat::Gray8, vec![10, 200])?;
+        Ok(Object::Image(Image::new(buffer)))
+    }
+}
+
+#[test]
+fn nested_image_is_converted_to_rgba8() {
+    let image = decode(
+        &registry_with(Box::new(GrayPng)),
+        &fixture("ico-png.ico"),
+        &Limits::default(),
+    )
+    .expect("decode");
+    assert_eq!(image.buffer.format, PixelFormat::Rgba8);
+    assert_eq!(image.buffer.data, [10, 10, 10, 255, 200, 200, 200, 255]);
+    assert_eq!(image.color, ColorSpace::Srgb);
+}
+
+#[test]
+fn limits_reach_the_nested_png_decoder() {
+    let limits = Limits {
+        max_dimension: 31,
+        ..Limits::default()
+    };
+    for name in ["ico-png.ico", "ico-bmp32.ico"] {
+        assert!(
+            matches!(
+                decode(&registry(), &fixture(name), &limits),
+                Err(Error::LimitExceeded("dimension"))
+            ),
+            "{name}"
+        );
+    }
+}
+
+/// Decodes on its own and through the registry; either may fail, neither may
+/// panic.
+fn decode_both_ways(registry: &Registry, bytes: &[u8]) {
+    let limits = Limits::default();
+    let _ = IcoDecoder.decode(bytes, &DecodeContext::new(&limits));
+    let _ = registry.decode(bytes, &limits);
+}
+
+#[test]
+fn every_prefix_of_every_fixture_decodes_without_panicking() {
+    let registry = registry();
+    for name in FIXTURES {
+        let bytes = fixture(name);
+        for len in 0..bytes.len() {
+            decode_both_ways(&registry, &bytes[..len]);
+        }
+    }
+}
+
+#[test]
+fn bytes_set_to_0x00_or_0xff_in_the_headers_decode_without_panicking() {
+    let registry = registry();
+    for name in FIXTURES {
+        let bytes = fixture(name);
+        let count = usize::from(u16::from_le_bytes([bytes[4], bytes[5]]));
+        let directory_end = 6 + 16 * count;
+        // The ICONDIR, every ICONDIRENTRY, and the first 40 bytes of every
+        // payload (the BITMAPINFOHEADER, or the PNG signature and IHDR).
+        let mut offsets: Vec<usize> = (0..directory_end).collect();
+        for entry in bytes[6..directory_end].as_chunks::<16>().0 {
+            let start = u32::from_le_bytes(entry[12..16].try_into().unwrap()) as usize;
+            offsets.extend(start..(start + 40).min(bytes.len()));
+        }
+        for at in offsets {
+            for value in [0x00, 0xFF] {
+                let mut hostile = bytes.clone();
+                hostile[at] = value;
+                decode_both_ways(&registry, &hostile);
+            }
+        }
     }
 }
