@@ -10,16 +10,16 @@
 //! (5), PackBits (32773) or Deflate (8, legacy 32946), `Predictor` 2, and
 //! `ExtraSamples` 1 (associated, which is un-premultiplied) or 2 (unassociated).
 //! 16-bit samples are rounded to 8 bits as `(v + 128) / 257`. Output is always
-//! `Rgba8` with `ColorSpace::Srgb` and default metadata. Only the first IFD is
-//! read.
+//! `Rgba8` with `ColorSpace::Srgb`; the only metadata is `meta.orientation`
+//! from the `Orientation` tag, with the pixels left as stored (an unreadable
+//! or out-of-range value reads as 1). Only the first IFD is read.
 //!
 //! BigTIFF is identified by the probe but rejected by the decoder with
 //! `UnsupportedFeature("tiff: BigTIFF")`. 1/2/4/32-bit, signed and float
 //! samples, 16-bit palette and YCbCr, CMYK/CIELab photometrics,
 //! JPEG/CCITT/SGILOG compression, the floating-point predictor, planar data or
-//! a predictor with subsampled YCbCr, fill orders other than 1 and
-//! orientations other than 1 are rejected with named `UnsupportedFeature`
-//! errors rather than decoded.
+//! a predictor with subsampled YCbCr and fill orders other than 1 are
+//! rejected with named `UnsupportedFeature` errors rather than decoded.
 //!
 //! Encoding accepts every pixel format (gray is written as RGB) and writes one
 //! deterministic, uncompressed, little-endian strip (`RowsPerStrip = height`, `Photometric = 2`,

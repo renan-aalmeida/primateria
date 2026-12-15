@@ -43,8 +43,14 @@ impl Decoder for TiffDecoder {
             }
         }
 
-        let buffer = ImageBuffer::rgba8(info.width, info.height, out)?;
-        Ok(Object::Image(Image::new(buffer)))
+        let mut image = Image::new(ImageBuffer::rgba8(info.width, info.height, out)?);
+        // Ancillary: an unreadable or out-of-range Orientation reads as 1.
+        image.meta.orientation = match ifd.scalar_u32(tags::ORIENTATION) {
+            Ok(None) => None,
+            Ok(Some(value @ 1..=8)) => Some(value as u8),
+            _ => Some(1),
+        };
+        Ok(Object::Image(image))
     }
 }
 
@@ -322,9 +328,6 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
 
     if ifd.scalar_u32(tags::FILL_ORDER)?.unwrap_or(1) != 1 {
         return Err(Error::UnsupportedFeature("tiff: fill order"));
-    }
-    if ifd.scalar_u32(tags::ORIENTATION)?.unwrap_or(1) != 1 {
-        return Err(Error::UnsupportedFeature("tiff: orientation"));
     }
     let planar = match ifd.scalar_u32(tags::PLANAR_CONFIGURATION)?.unwrap_or(1) {
         1 => false,
@@ -1038,14 +1041,28 @@ mod tests {
     }
 
     #[test]
-    fn orientation_two_is_unsupported() {
-        let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
-        tags.push(Tag::short(tags::ORIENTATION, &[2]));
-        let bytes = build(&tags, &[vec![0; 3]]);
-        assert!(matches!(
-            decode_error(&bytes),
-            Error::UnsupportedFeature("tiff: orientation")
-        ));
+    fn orientation_tag_fills_metadata_and_keeps_pixels() {
+        let strips = vec![vec![1, 2, 3, 4, 5, 6]];
+        for (value, expected) in [
+            (2, Some(2)),
+            (6, Some(6)),
+            (8, Some(8)),
+            (0, Some(1)),
+            (9, Some(1)),
+        ] {
+            let mut tags = standard(2, 1, 2, 3, 1, 1, 1);
+            tags.push(Tag::short(tags::ORIENTATION, &[value]));
+            let object = decode(&build(&tags, &strips)).expect("decode");
+            let image = object.as_image().expect("image");
+            assert_eq!(image.meta.orientation, expected, "orientation {value}");
+            assert_eq!((image.buffer.width, image.buffer.height), (2, 1));
+            assert_eq!(image.buffer.data, [1, 2, 3, 255, 4, 5, 6, 255]);
+        }
+        // Unreadable (RATIONAL, not SHORT): still decodes, as orientation 1.
+        let mut tags = standard(2, 1, 2, 3, 1, 1, 1);
+        tags.push(Tag::rational(tags::ORIENTATION, &[(6, 1)]));
+        let object = decode(&build(&tags, &strips)).expect("decode");
+        assert_eq!(object.as_image().unwrap().meta.orientation, Some(1));
     }
 
     #[test]
