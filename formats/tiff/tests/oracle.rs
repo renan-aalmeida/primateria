@@ -78,6 +78,57 @@ fn every_fixture_matches_the_oracle() {
     }
 }
 
+/// `image` refuses Photometric YCbCr, so each YCbCr fixture is checked
+/// against ffmpeg's decode of it, stored next to it as a plain RGBA TIFF that
+/// `image` reads (see `regenerate_ffmpeg_fixtures`). The generator's files
+/// match exactly. ffmpeg's own files declare ReferenceBlackWhite Y black = 15
+/// while ffmpeg decodes them with black = 16; we follow the tag, which moves
+/// dark and mid tones by up to 1.16 before rounding, so those allow a max of
+/// 2 per channel and a mean of 1.0 over the RGB channels. Decoding them with
+/// black = 16 instead gives max 1, mean 0.1.
+#[test]
+fn ycbcr_fixtures_match_the_ffmpeg_reference() {
+    let cases = [
+        ("tiff-ycbcr444-none.tif", 32, 24, 2, 1.0),
+        ("tiff-ycbcr422-lzw.tif", 32, 24, 2, 1.0),
+        ("tiff-ycbcr420-packbits.tif", 32, 24, 2, 1.0),
+        ("tiff-ycbcr420-deflate.tif", 32, 24, 2, 1.0),
+        ("tiff-ycbcr-defaults-lzw.tif", 16, 12, 0, 0.0),
+        ("tiff-ycbcr-bt709-deflate.tif", 16, 12, 0, 0.0),
+    ];
+    for (name, width, height, max_allowed, mean_allowed) in cases {
+        let bytes = fixture(name);
+        assert!(
+            image::load_from_memory(&bytes).is_err(),
+            "{name}: the oracle now decodes YCbCr; compare against it instead"
+        );
+        let reference = fixture(&name.replace(".tif", "-ffmpeg-rgba.tif"));
+        let (ref_width, ref_height, expected) = oracle_rgba(&reference);
+        let (our_width, our_height, ours) = our_rgba(&bytes);
+        assert_eq!((our_width, our_height), (width, height), "{name}: size");
+        assert_eq!(
+            (ref_width, ref_height),
+            (width, height),
+            "{name}: reference size"
+        );
+
+        let mut max = 0u8;
+        let mut sum = 0u64;
+        for (index, (&a, &b)) in ours.iter().zip(&expected).enumerate() {
+            if index % 4 == 3 {
+                assert_eq!((a, b), (255, 255), "{name}: alpha at {index}");
+                continue;
+            }
+            max = max.max(a.abs_diff(b));
+            sum += u64::from(a.abs_diff(b));
+        }
+        let mean = sum as f64 / (width * height * 3) as f64;
+        eprintln!("{name}: max {max}, mean {mean:.3}");
+        assert!(max <= max_allowed, "{name}: max diff {max}");
+        assert!(mean <= mean_allowed, "{name}: mean diff {mean:.3}");
+    }
+}
+
 #[test]
 fn every_sixteen_bit_value_rounds_like_the_oracle() {
     let values: Vec<u16> = (0..=u16::MAX).collect();

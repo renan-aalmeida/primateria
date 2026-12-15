@@ -24,6 +24,9 @@ pub(crate) const TILE_OFFSETS: u16 = 324;
 pub(crate) const TILE_BYTE_COUNTS: u16 = 325;
 pub(crate) const EXTRA_SAMPLES: u16 = 338;
 pub(crate) const SAMPLE_FORMAT: u16 = 339;
+pub(crate) const YCBCR_COEFFICIENTS: u16 = 529;
+pub(crate) const YCBCR_SUBSAMPLING: u16 = 530;
+pub(crate) const REFERENCE_BLACK_WHITE: u16 = 532;
 
 pub(crate) const TYPE_BYTE: u16 = 1; // size 1
 pub(crate) const TYPE_ASCII: u16 = 2; // size 1
@@ -174,6 +177,28 @@ impl<'a> Ifd<'a> {
             }
             _ => return Err(Error::Corrupt("tiff: tag type")),
         };
+        Ok(Some(values))
+    }
+
+    /// RATIONAL values as `numerator / denominator`; a zero denominator is
+    /// `Corrupt("tiff: rational")`.
+    pub(crate) fn rationals(&self, tag: u16) -> Result<Option<Vec<f64>>> {
+        let Some(entry) = self.find(tag) else {
+            return Ok(None);
+        };
+        if entry.field_type != TYPE_RATIONAL {
+            return Err(Error::Corrupt("tiff: tag type"));
+        }
+        let data = self.entry_bytes(entry)?;
+        let mut values = Vec::with_capacity(entry.count as usize);
+        for &[a, b, c, d, e, f, g, h] in data.as_chunks::<8>().0 {
+            let numerator = self.order.read_u32([a, b, c, d]);
+            let denominator = self.order.read_u32([e, f, g, h]);
+            if denominator == 0 {
+                return Err(Error::Corrupt("tiff: rational"));
+            }
+            values.push(f64::from(numerator) / f64::from(denominator));
+        }
         Ok(Some(values))
     }
 

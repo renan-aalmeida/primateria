@@ -3,7 +3,7 @@
 use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
 
 use crate::header;
-use crate::raster::{self, PaletteMap, Photometric};
+use crate::raster::{self, PaletteMap, Photometric, YCbCr};
 use crate::tags::{self, Ifd};
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -48,8 +48,7 @@ impl Decoder for TiffDecoder {
 }
 
 /// Decodes the strip or tile at grid `position`, whose top-left pixel is
-/// (`x0`, `y0`), into its visible part of the RGBA output. With planar data
-/// each sample comes from its own plane's chunk.
+/// (`x0`, `y0`), into its visible part of the RGBA output.
 fn decode_chunk(
     input: &[u8],
     info: &ImageInfo,
@@ -64,6 +63,77 @@ fn decode_chunk(
     let rows = info.chunk_height.min(info.height - y0);
     // A strip holds only the rows left in the image; a tile is always whole.
     let stored_rows = if info.tiled { info.chunk_height } else { rows };
+    let stored_rows = raster::to_usize(u64::from(stored_rows))?;
+    let samples = usize::from(info.samples);
+
+    // The visible pixels, interleaved, as 8-bit samples.
+    let columns = raster::to_usize(u64::from(columns))?;
+    let row_len = columns.checked_mul(samples).ok_or_else(too_large)?;
+    let rows = raster::to_usize(u64::from(rows))?;
+    let mut pixels = vec![0u8; row_len.checked_mul(rows).ok_or_else(too_large)?];
+    match info.ycbcr.filter(YCbCr::subsampled) {
+        Some(ycbcr) => read_subsampled(
+            input,
+            info,
+            position,
+            ycbcr,
+            stored_rows,
+            columns,
+            &mut pixels,
+        )?,
+        None => read_planes(
+            input,
+            info,
+            order,
+            position,
+            stored_rows,
+            row_len,
+            &mut pixels,
+        )?,
+    }
+
+    if let Some(ycbcr) = info.ycbcr {
+        for pixel in pixels.as_chunks_mut::<3>().0 {
+            *pixel = ycbcr.to_rgb(*pixel);
+        }
+    }
+
+    let width = u64::from(info.width);
+    for (row, values) in pixels.chunks_exact(row_len).enumerate() {
+        let start = (u64::from(y0) + row as u64)
+            .checked_mul(width)
+            .and_then(|pixel| pixel.checked_add(u64::from(x0)))
+            .and_then(|pixel| pixel.checked_mul(4))
+            .ok_or_else(too_large)?;
+        let start = raster::to_usize(start)?;
+        let target = out
+            .get_mut(start..start + columns * 4)
+            .ok_or_else(too_large)?;
+        raster::expand_row(
+            values,
+            columns,
+            info.photometric,
+            samples,
+            info.associated_alpha,
+            info.palette.as_ref(),
+            target,
+        )?;
+    }
+    Ok(())
+}
+
+/// Fills `pixels` (rows of `row_len` interleaved samples) from the chunk at
+/// `position`; with planar data each sample comes from its own plane's chunk.
+fn read_planes(
+    input: &[u8],
+    info: &ImageInfo,
+    order: header::ByteOrder,
+    position: usize,
+    stored_rows: usize,
+    row_len: usize,
+    pixels: &mut [u8],
+) -> Result<()> {
+    let too_large = || Error::Corrupt("tiff: image too large");
     let samples = usize::from(info.samples);
     let (planes, plane_samples) = if info.planar {
         (samples, 1)
@@ -71,18 +141,10 @@ fn decode_chunk(
         (1, samples)
     };
     let sample_bytes = if info.sixteen_bit { 2 } else { 1 };
-    let row_bytes = u64::from(info.chunk_width) * plane_samples as u64 * sample_bytes;
-    let expected = row_bytes
-        .checked_mul(u64::from(stored_rows))
+    let row_bytes = raster::to_usize(u64::from(info.chunk_width))?
+        .checked_mul(plane_samples * sample_bytes)
         .ok_or_else(too_large)?;
-    let expected = raster::to_usize(expected)?;
-    let row_bytes = raster::to_usize(row_bytes)?;
-
-    // The visible pixels, interleaved, as 8-bit samples.
-    let columns = raster::to_usize(u64::from(columns))?;
-    let row_len = columns.checked_mul(samples).ok_or_else(too_large)?;
-    let rows = raster::to_usize(u64::from(rows))?;
-    let mut pixels = vec![0u8; row_len.checked_mul(rows).ok_or_else(too_large)?];
+    let expected = row_bytes.checked_mul(stored_rows).ok_or_else(too_large)?;
     for plane in 0..planes {
         let index = plane
             .checked_mul(info.chunks_per_plane)
@@ -112,28 +174,31 @@ fn decode_chunk(
             }
         }
     }
+    Ok(())
+}
 
-    let width = u64::from(info.width);
-    for (row, values) in pixels.chunks_exact(row_len).enumerate() {
-        let start = (u64::from(y0) + row as u64)
-            .checked_mul(width)
-            .and_then(|pixel| pixel.checked_add(u64::from(x0)))
-            .and_then(|pixel| pixel.checked_mul(4))
-            .ok_or_else(too_large)?;
-        let start = raster::to_usize(start)?;
-        let target = out
-            .get_mut(start..start + columns * 4)
-            .ok_or_else(too_large)?;
-        raster::expand_row(
-            values,
-            columns,
-            info.photometric,
-            samples,
-            info.associated_alpha,
-            info.palette.as_ref(),
-            target,
-        )?;
-    }
+/// Fills `pixels` (Y, Cb, Cr, `columns` wide) from a chunk of subsampled
+/// YCbCr data units.
+fn read_subsampled(
+    input: &[u8],
+    info: &ImageInfo,
+    position: usize,
+    ycbcr: YCbCr,
+    stored_rows: usize,
+    columns: usize,
+    pixels: &mut [u8],
+) -> Result<()> {
+    let too_large = || Error::Corrupt("tiff: image too large");
+    let (horizontal, vertical) = (ycbcr.horizontal, ycbcr.vertical);
+    let blocks_across = raster::to_usize(u64::from(info.chunk_width))?.div_ceil(horizontal);
+    let expected = stored_rows
+        .div_ceil(vertical)
+        .checked_mul(blocks_across)
+        .and_then(|units| units.checked_mul(horizontal * vertical + 2))
+        .ok_or_else(too_large)?;
+    let data = read_chunk(input, info, position, expected)?;
+    let data = data.get(..expected).ok_or_else(too_large)?;
+    raster::upsample_ycbcr(data, horizontal, vertical, blocks_across, columns, pixels);
     Ok(())
 }
 
@@ -183,6 +248,8 @@ pub(crate) struct ImageInfo {
     pub chunk_byte_counts: Vec<u32>,
     pub associated_alpha: bool,
     pub palette: Option<PaletteMap>,
+    /// Photometric 6; `photometric` is then `Rgb`, the conversion's output.
+    pub ycbcr: Option<YCbCr>,
 }
 
 pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
@@ -201,6 +268,8 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         1 => Photometric::BlackIsZero,
         2 => Photometric::Rgb,
         3 => Photometric::Palette,
+        // Converted to RGB before the row expansion.
+        6 => Photometric::Rgb,
         _ => {
             return Err(Error::UnsupportedFeature(
                 "tiff: photometric interpretation",
@@ -222,7 +291,7 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
     }
     let sixteen_bit = match bits.first() {
         Some(8) => false,
-        Some(16) if photometric != Photometric::Palette => true,
+        Some(16) if !matches!(photometric_value, 3 | 6) => true,
         _ => return Err(Error::UnsupportedFeature("tiff: bits per sample")),
     };
     if bits.iter().any(|&value| Some(&value) != bits.first()) {
@@ -235,7 +304,7 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
 
     let matrix_ok = matches!(
         (photometric_value, samples),
-        (0, 1) | (0, 2) | (1, 1) | (1, 2) | (2, 3) | (2, 4) | (3, 1)
+        (0, 1) | (0, 2) | (1, 1) | (1, 2) | (2, 3) | (2, 4) | (3, 1) | (6, 3)
     );
     if !matrix_ok {
         return Err(Error::Corrupt("tiff: samples per pixel"));
@@ -320,6 +389,34 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         .filter(|values| fits(values.len()))
         .ok_or(Error::Corrupt(counts_error))?;
 
+    let ycbcr = if photometric_value == 6 {
+        Some(read_ycbcr(ifd)?)
+    } else {
+        None
+    };
+    if let Some(ycbcr) = ycbcr.filter(YCbCr::subsampled) {
+        if planar {
+            return Err(Error::UnsupportedFeature("tiff: planar YCbCr subsampling"));
+        }
+        if predictor {
+            return Err(Error::UnsupportedFeature(
+                "tiff: predictor with YCbCr subsampling",
+            ));
+        }
+        // Section 21: ImageWidth, ImageLength, TileWidth and TileLength are
+        // multiples of the factors, and so is RowsPerStrip unless one strip
+        // holds the whole image.
+        let (horizontal, vertical) = (ycbcr.horizontal as u32, ycbcr.vertical as u32);
+        let whole_strip = !tiled && chunk_height >= height;
+        if width % horizontal != 0
+            || height % vertical != 0
+            || chunk_width % horizontal != 0
+            || (chunk_height % vertical != 0 && !whole_strip)
+        {
+            return Err(Error::Corrupt("tiff: ycbcr subsampling"));
+        }
+    }
+
     let extra_samples = ifd.scalars_u16(tags::EXTRA_SAMPLES)?;
     let associated_alpha = match samples {
         4 => match extra_samples
@@ -375,6 +472,44 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         chunk_byte_counts,
         associated_alpha,
         palette,
+        ycbcr,
+    })
+}
+
+/// YCbCrSubSampling, YCbCrCoefficients and ReferenceBlackWhite with the
+/// TIFF 6.0 section 21 defaults: 2x2 and the CCIR 601-1 luma coefficients.
+fn read_ycbcr(ifd: &Ifd) -> Result<YCbCr> {
+    let factors = ifd
+        .scalars_u16(tags::YCBCR_SUBSAMPLING)?
+        .unwrap_or_else(|| vec![2, 2]);
+    let (horizontal, vertical) = match factors[..] {
+        [horizontal @ (1 | 2 | 4), vertical @ (1 | 2 | 4)] if vertical <= horizontal => {
+            (usize::from(horizontal), usize::from(vertical))
+        }
+        _ => return Err(Error::Corrupt("tiff: ycbcr subsampling")),
+    };
+    let luma = match ifd.rationals(tags::YCBCR_COEFFICIENTS)?.as_deref() {
+        None => [0.299, 0.587, 0.114],
+        Some(&[red, green, blue]) if green > 0.0 => [red, green, blue],
+        Some(_) => return Err(Error::Corrupt("tiff: ycbcr coefficients")),
+    };
+    // Section 21 requires ReferenceBlackWhite and calls the RGB default
+    // inappropriate; without the tag, use section 20's no-headroom YCbCr
+    // values [0, 255, 128, 255, 128, 255], as libtiff does.
+    let reference = match ifd.rationals(tags::REFERENCE_BLACK_WHITE)?.as_deref() {
+        None => [0.0, 255.0, 128.0, 255.0, 128.0, 255.0],
+        Some(&[y_black, y_white, cb_black, cb_white, cr_black, cr_white])
+            if y_black != y_white && cb_black != cb_white && cr_black != cr_white =>
+        {
+            [y_black, y_white, cb_black, cb_white, cr_black, cr_white]
+        }
+        Some(_) => return Err(Error::Corrupt("tiff: reference black white")),
+    };
+    Ok(YCbCr {
+        horizontal,
+        vertical,
+        luma,
+        reference,
     })
 }
 
@@ -501,6 +636,207 @@ mod tests {
                 18, 255
             ]
         );
+    }
+
+    /// YCbCr strips: `standard` with Photometric 6 plus `extra` tags.
+    fn ycbcr(width: u32, height: u32, rows: u32, extra: Vec<Tag>, strips: &[Vec<u8>]) -> Vec<u8> {
+        let mut tags = standard(width, height, 6, 3, 1, rows, strips.len());
+        tags.extend(extra);
+        build(&tags, strips)
+    }
+
+    fn subsampling(horizontal: u32, vertical: u32) -> Tag {
+        Tag::short(tags::YCBCR_SUBSAMPLING, &[horizontal, vertical])
+    }
+
+    fn gray_of(object: &Object) -> Vec<u8> {
+        let image = object.as_image().expect("image");
+        let rgba = &image.buffer.data;
+        assert!(rgba
+            .chunks(4)
+            .all(|pixel| pixel[0] == pixel[1] && pixel[1] == pixel[2]));
+        rgba.iter().step_by(4).copied().collect()
+    }
+
+    #[test]
+    fn decodes_default_2x2_ycbcr_data_units_in_place() {
+        // No YCbCrSubSampling tag means 2x2; neutral chroma keeps Y as gray.
+        let units = vec![1, 2, 5, 6, 128, 128, 3, 4, 7, 8, 128, 128];
+        let object = decode(&ycbcr(4, 2, 2, vec![], &[units])).expect("decode");
+        assert_eq!(gray_of(&object), vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn decodes_2x1_ycbcr_with_reference_black_white() {
+        let reference = Tag::rational(
+            tags::REFERENCE_BLACK_WHITE,
+            &[(16, 1), (235, 1), (128, 1), (240, 1), (128, 1), (240, 1)],
+        );
+        let units = vec![16, 235, 128, 128, 126, 126, 128, 128];
+        let extra = vec![subsampling(2, 1), reference];
+        let object = decode(&ycbcr(4, 1, 1, extra, &[units])).expect("decode");
+        assert_eq!(gray_of(&object), vec![0, 255, 128, 128]);
+    }
+
+    #[test]
+    fn decodes_2x2_ycbcr_tiles_with_a_partial_bottom_row() {
+        // 4x2 image in one 4x4 tile: four data units, the last two hidden.
+        let mut tags = standard(4, 2, 6, 3, 1, 2, 1);
+        tags.retain(|tag| ![tags::STRIP_OFFSETS, tags::STRIP_BYTE_COUNTS].contains(&tag.tag));
+        tags.extend([
+            Tag::short(tags::TILE_WIDTH, &[4]),
+            Tag::short(tags::TILE_LENGTH, &[4]),
+            Tag::long(tags::TILE_OFFSETS, &[0]),
+            Tag::long(tags::TILE_BYTE_COUNTS, &[0]),
+        ]);
+        let mut tile = vec![1, 2, 5, 6, 128, 128, 3, 4, 7, 8, 128, 128];
+        tile.extend([99; 12]);
+        let object = decode(&build(&tags, &[tile])).expect("decode");
+        assert_eq!(gray_of(&object), vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn decodes_1x1_ycbcr_with_default_bt601_coefficients() {
+        let object = decode(&ycbcr(
+            1,
+            1,
+            1,
+            vec![subsampling(1, 1)],
+            &[vec![128, 128, 160]],
+        ))
+        .expect("decode");
+        let image = object.as_image().expect("image");
+        assert_eq!(image.buffer.data, vec![173, 105, 128, 255]);
+    }
+
+    #[test]
+    fn ycbcr_coefficients_tag_sets_the_matrix() {
+        let bt709 = Tag::rational(
+            tags::YCBCR_COEFFICIENTS,
+            &[(2126, 10000), (7152, 10000), (722, 10000)],
+        );
+        let extra = vec![subsampling(1, 1), bt709];
+        let object = decode(&ycbcr(1, 1, 1, extra, &[vec![128, 128, 160]])).expect("decode");
+        let image = object.as_image().expect("image");
+        assert_eq!(image.buffer.data, vec![178, 113, 128, 255]);
+    }
+
+    #[test]
+    fn odd_sizes_with_subsampling_are_corrupt() {
+        let cases = [
+            ycbcr(3, 2, 2, vec![], &[vec![0; 12]]),
+            ycbcr(4, 3, 4, vec![], &[vec![0; 24]]),
+            // RowsPerStrip must be a multiple of the vertical factor.
+            ycbcr(4, 4, 1, vec![], &vec![vec![0; 12]; 4]),
+        ];
+        for (index, bytes) in cases.iter().enumerate() {
+            assert!(
+                matches!(
+                    decode_error(bytes),
+                    Error::Corrupt("tiff: ycbcr subsampling")
+                ),
+                "case {index}"
+            );
+        }
+        let mut tags = standard(4, 2, 6, 3, 1, 2, 1);
+        tags.retain(|tag| ![tags::STRIP_OFFSETS, tags::STRIP_BYTE_COUNTS].contains(&tag.tag));
+        tags.extend([
+            Tag::short(tags::TILE_WIDTH, &[3]),
+            Tag::short(tags::TILE_LENGTH, &[2]),
+            Tag::long(tags::TILE_OFFSETS, &[0, 0]),
+            Tag::long(tags::TILE_BYTE_COUNTS, &[0, 0]),
+        ]);
+        let bytes = build(&tags, &[vec![0; 12], vec![0; 12]]);
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::Corrupt("tiff: ycbcr subsampling")
+        ));
+    }
+
+    #[test]
+    fn truncated_subsampled_strip_is_strip_too_short() {
+        let bytes = ycbcr(4, 2, 2, vec![], &[vec![0; 11]]);
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::Corrupt("tiff: strip too short")
+        ));
+    }
+
+    #[test]
+    fn invalid_subsampling_values_are_corrupt() {
+        for values in [vec![3, 1], vec![1, 2], vec![2], vec![0, 0]] {
+            let extra = vec![Tag::short(tags::YCBCR_SUBSAMPLING, &values)];
+            let bytes = ycbcr(4, 4, 4, extra, &[vec![0; 48]]);
+            assert!(
+                matches!(
+                    decode_error(&bytes),
+                    Error::Corrupt("tiff: ycbcr subsampling")
+                ),
+                "{values:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn broken_ycbcr_rationals_are_corrupt() {
+        let flat = Tag::rational(
+            tags::REFERENCE_BLACK_WHITE,
+            &[(0, 1), (0, 1), (128, 1), (255, 1), (128, 1), (255, 1)],
+        );
+        let no_green = Tag::rational(tags::YCBCR_COEFFICIENTS, &[(1, 2), (0, 1), (1, 2)]);
+        let zero_denominator = Tag::rational(tags::YCBCR_COEFFICIENTS, &[(1, 0), (1, 1), (1, 1)]);
+        for (tag, message) in [
+            (flat, "tiff: reference black white"),
+            (no_green, "tiff: ycbcr coefficients"),
+            (zero_denominator, "tiff: rational"),
+        ] {
+            let bytes = ycbcr(1, 1, 1, vec![subsampling(1, 1), tag], &[vec![0; 3]]);
+            let error = decode_error(&bytes);
+            assert!(
+                matches!(error, Error::Corrupt(found) if found == message),
+                "{message}: {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn jpeg_and_16_bit_ycbcr_are_unsupported() {
+        for compression in [6u32, 7] {
+            let mut tags = standard(2, 2, 6, 3, compression, 2, 1);
+            tags.push(subsampling(2, 2));
+            let bytes = build(&tags, &[vec![0; 6]]);
+            assert!(matches!(
+                decode_error(&bytes),
+                Error::UnsupportedFeature("tiff: compression")
+            ));
+        }
+        let mut tags = standard(1, 1, 6, 3, 1, 1, 1);
+        set(&mut tags, Tag::short(tags::BITS_PER_SAMPLE, &[16, 16, 16]));
+        tags.push(subsampling(1, 1));
+        let bytes = build(&tags, &[vec![0; 6]]);
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::UnsupportedFeature("tiff: bits per sample")
+        ));
+    }
+
+    #[test]
+    fn subsampled_ycbcr_with_planes_or_predictor_is_unsupported() {
+        let planar = Tag::short(tags::PLANAR_CONFIGURATION, &[2]);
+        let predictor = Tag::short(tags::PREDICTOR, &[2]);
+        for (tag, message) in [
+            (planar, "tiff: planar YCbCr subsampling"),
+            (predictor, "tiff: predictor with YCbCr subsampling"),
+        ] {
+            let mut tags = standard(2, 2, 6, 3, 1, 2, 3);
+            set(&mut tags, tag);
+            let bytes = build(&tags, &[vec![0; 6], vec![0; 6], vec![0; 6]]);
+            let error = decode_error(&bytes);
+            assert!(
+                matches!(error, Error::UnsupportedFeature(found) if found == message),
+                "{message}: {error:?}"
+            );
+        }
     }
 
     #[test]
