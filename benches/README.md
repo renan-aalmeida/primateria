@@ -1,8 +1,10 @@
 # Midas codec benchmarks
 
-Criterion throughput benchmarks for the six Midas format crates, measured through
-each crate's public `Decoder`/`Encoder` API. This crate is not published and its
-bench targets are never run by `cargo test`; ordinary CI only compiles them.
+Criterion throughput benchmarks for six of the Midas image format crates (PNG,
+WebP, JPEG, BMP, GIF and TIFF), measured through each crate's public
+`Decoder`/`Encoder` API. The audio and data crates have no benches yet. This
+crate is not published and its bench targets are never run by `cargo test`;
+ordinary CI only compiles them.
 
 ## Run
 
