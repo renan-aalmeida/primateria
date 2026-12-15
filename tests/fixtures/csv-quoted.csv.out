@@ -1,0 +1,9 @@
+id,title,note
+1,"Smith, John","He said ""hi"""
+2,"multi
+line","a,b,c"
+3,plain,"""quoted at start"
+4,,"ends with a quote"""
+5,"line one
+line two
+line three",x

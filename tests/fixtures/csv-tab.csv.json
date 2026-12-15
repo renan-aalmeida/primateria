@@ -1,0 +1,5 @@
+[
+{"id": "1", "produto": "Caneta", "preco": "2,50", "obs": "azul, ponta fina"},
+{"id": "2", "produto": "Caderno", "preco": "15,00", "obs": "capa \"dura\""},
+{"id": "3", "produto": "Lápis", "preco": "1,00", "obs": ""}
+]
