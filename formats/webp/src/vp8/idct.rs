@@ -15,7 +15,12 @@ pub(crate) fn inverse_wht(input: &[i32; 16]) -> [i32; 16] {
         tmp[12 + i] = d1 - c1;
     }
     let mut out = [0i32; 16];
-    for (row, out) in tmp.chunks_exact(4).zip(out.chunks_exact_mut(4)) {
+    for (row, out) in tmp
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(out.as_chunks_mut::<4>().0)
+    {
         let a1 = row[0] + row[3];
         let b1 = row[1] + row[2];
         let c1 = row[1] - row[2];
@@ -51,7 +56,7 @@ pub(crate) fn idct_add(coeffs: &[i32; 16], buf: &mut [u8], pos: usize, stride: u
         tmp[8 + i] = b - c;
         tmp[12 + i] = a - d;
     }
-    for (y, row) in tmp.chunks_exact(4).enumerate() {
+    for (y, row) in tmp.as_chunks::<4>().0.iter().enumerate() {
         let a = row[0] + row[2];
         let b = row[0] - row[2];
         let c = mul2(row[1]) - mul1(row[3]);

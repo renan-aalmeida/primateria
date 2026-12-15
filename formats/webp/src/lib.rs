@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas WebP format crate. VP8L (lossless) decode and encode in this slice.
+//! Midas WebP format crate: decodes still VP8L and VP8 files; encodes VP8L.
 
 mod bitreader;
 mod bitwriter;

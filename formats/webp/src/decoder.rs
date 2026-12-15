@@ -1,9 +1,10 @@
 use midas_core::{Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result};
 
 use crate::bitreader::BitReader;
-use crate::container;
+use crate::container::{self, Bitstream};
 use crate::huffman::{read_huffman_code, HuffmanCode};
 use crate::transforms::{accumulate_palette, ArgbImage, Transform};
+use crate::vp8;
 
 pub(crate) const VP8L_SIGNATURE: u8 = 0x2f;
 /// Defensive cap on meta-prefix groups.
@@ -15,30 +16,48 @@ pub struct WebpDecoder;
 impl Decoder for WebpDecoder {
     fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
         limits.check_input_len(input.len())?;
-        let stream = container::lossless_vp8l(input)?;
-        let mut br = BitReader::new(stream);
-        let header = read_header(&mut br)?;
-        limits.check_dimensions(header.width, header.height)?;
-        let image = decode_image_stream(
-            &mut br,
-            header.width,
-            header.height,
-            limits,
-            StreamLevel::Main,
-        )?;
-
-        let capacity = ImageBuffer::expected_len(image.width, image.height, PixelFormat::Rgba8)
-            .ok_or(Error::Corrupt("webp: image too large"))?;
-        let mut bytes = Vec::with_capacity(capacity);
-        for pixel in &image.pixels {
-            bytes.push((pixel >> 16) as u8);
-            bytes.push((pixel >> 8) as u8);
-            bytes.push(*pixel as u8);
-            bytes.push((pixel >> 24) as u8);
+        let container = container::parse(input)?;
+        let (width, height, bytes) = match container.bitstream {
+            Bitstream::Lossless(stream) => decode_lossless(stream, limits)?,
+            Bitstream::Lossy { vp8, .. } => {
+                let frame = vp8::decode(vp8, limits)?;
+                (frame.width, frame.height, frame.to_rgba())
+            }
+        };
+        if container
+            .canvas
+            .is_some_and(|canvas| canvas != (width, height))
+        {
+            return Err(Error::Corrupt("webp: canvas size mismatch"));
         }
-        let buffer = ImageBuffer::rgba8(image.width, image.height, bytes)?;
+        let buffer = ImageBuffer::rgba8(width, height, bytes)?;
         Ok(Object::Image(Image::new(buffer)))
     }
+}
+
+/// A `VP8L` chunk payload to RGBA bytes.
+fn decode_lossless(stream: &[u8], limits: &Limits) -> Result<(u32, u32, Vec<u8>)> {
+    let mut br = BitReader::new(stream);
+    let header = read_header(&mut br)?;
+    limits.check_dimensions(header.width, header.height)?;
+    let image = decode_image_stream(
+        &mut br,
+        header.width,
+        header.height,
+        limits,
+        StreamLevel::Main,
+    )?;
+
+    let capacity = ImageBuffer::expected_len(image.width, image.height, PixelFormat::Rgba8)
+        .ok_or(Error::Corrupt("webp: image too large"))?;
+    let mut bytes = Vec::with_capacity(capacity);
+    for pixel in &image.pixels {
+        bytes.push((pixel >> 16) as u8);
+        bytes.push((pixel >> 8) as u8);
+        bytes.push(*pixel as u8);
+        bytes.push((pixel >> 24) as u8);
+    }
+    Ok((image.width, image.height, bytes))
 }
 
 #[derive(Debug, Clone)]

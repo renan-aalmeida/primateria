@@ -49,11 +49,35 @@ impl<'a> Iterator for ChunkIter<'a> {
     }
 }
 
+/// The image bitstream of a still WebP file and what surrounds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Bitstream<'a> {
+    /// `VP8L` payload; any `ALPH` chunk is ignored, as libwebp does.
+    Lossless(&'a [u8]),
+    /// `VP8 ` payload plus the first `ALPH` payload seen before it.
+    Lossy {
+        vp8: &'a [u8],
+        alpha: Option<&'a [u8]>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Container<'a> {
+    /// Canvas size from `VP8X`; must equal the frame size.
+    pub canvas: Option<(u32, u32)>,
+    pub bitstream: Bitstream<'a>,
+}
+
+const ANIMATION_FLAG: u8 = 0x02;
+
 /// `Corrupt("webp: truncated riff header")` (< 12 bytes),
 /// `Corrupt("webp: not a riff container")`, `Corrupt("webp: not a webp container")`,
 /// `Corrupt("webp: truncated riff")` when `riff_size + 8 > input.len() || riff_size < 4`,
-/// `Corrupt("webp: truncated chunk header")`, `Corrupt("webp: truncated chunk")`.
-pub(crate) fn lossless_vp8l(input: &[u8]) -> Result<&[u8]> {
+/// `Corrupt("webp: truncated chunk header")`, `Corrupt("webp: truncated chunk")`,
+/// `Corrupt("webp: truncated vp8x")`, `Corrupt("webp: missing image chunk")`,
+/// `UnsupportedFeature("webp: animation")` for the VP8X animation flag, `ANIM` or `ANMF`.
+/// `ICCP`, `EXIF`, `XMP ` and unknown chunks are skipped.
+pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
     if input.len() < RIFF_HEADER_LEN {
         return Err(Error::Corrupt("webp: truncated riff header"));
     }
@@ -71,16 +95,38 @@ pub(crate) fn lossless_vp8l(input: &[u8]) -> Result<&[u8]> {
         return Err(Error::Corrupt("webp: truncated riff"));
     }
     let body = &input[RIFF_HEADER_LEN..end];
+    let mut canvas = None;
+    let mut alpha = None;
     for chunk in ChunkIter::new(body) {
         let chunk = chunk?;
-        match &chunk.fourcc {
-            b"VP8L" => return Ok(chunk.data),
-            b"VP8 " => return Err(Error::UnsupportedFeature("webp: lossy VP8")),
-            b"VP8X" => return Err(Error::UnsupportedFeature("webp: extended VP8X")),
-            _ => {}
-        }
+        let bitstream = match &chunk.fourcc {
+            b"VP8L" => Bitstream::Lossless(chunk.data),
+            b"VP8 " => Bitstream::Lossy {
+                vp8: chunk.data,
+                alpha,
+            },
+            b"VP8X" => {
+                let header: &[u8; 10] = chunk
+                    .data
+                    .first_chunk()
+                    .ok_or(Error::Corrupt("webp: truncated vp8x"))?;
+                if header[0] & ANIMATION_FLAG != 0 {
+                    return Err(Error::UnsupportedFeature("webp: animation"));
+                }
+                let u24 = |b: &[u8]| b.iter().rev().fold(0u32, |v, &x| (v << 8) | u32::from(x));
+                canvas = Some((u24(&header[4..7]) + 1, u24(&header[7..10]) + 1));
+                continue;
+            }
+            b"ANIM" | b"ANMF" => return Err(Error::UnsupportedFeature("webp: animation")),
+            b"ALPH" => {
+                alpha = alpha.or(Some(chunk.data));
+                continue;
+            }
+            _ => continue,
+        };
+        return Ok(Container { canvas, bitstream });
     }
-    Err(Error::UnsupportedFeature("webp: missing VP8L chunk"))
+    Err(Error::Corrupt("webp: missing image chunk"))
 }
 
 #[cfg(test)]
@@ -105,6 +151,21 @@ mod tests {
         out
     }
 
+    fn lossless_vp8l(input: &[u8]) -> Result<&[u8]> {
+        match parse(input)?.bitstream {
+            Bitstream::Lossless(data) => Ok(data),
+            other => panic!("expected VP8L, got {other:?}"),
+        }
+    }
+
+    /// VP8X payload: flags, 3 reserved bytes, 24-bit width - 1 and height - 1.
+    fn vp8x(flags: u8, width: u32, height: u32) -> Vec<u8> {
+        let mut data = vec![flags, 0, 0, 0];
+        data.extend_from_slice(&(width - 1).to_le_bytes()[..3]);
+        data.extend_from_slice(&(height - 1).to_le_bytes()[..3]);
+        data
+    }
+
     #[test]
     fn walks_vp8l_chunk() {
         let file = riff(&[(b"VP8L", b"abc")]);
@@ -118,19 +179,76 @@ mod tests {
     }
 
     #[test]
-    fn lossy_vp8_is_unsupported() {
+    fn simple_lossy_has_no_canvas_or_alpha() {
         let file = riff(&[(b"VP8 ", b"lossy")]);
-        let err = lossless_vp8l(&file).unwrap_err();
-        assert!(matches!(err, Error::UnsupportedFeature("webp: lossy VP8")));
+        let container = parse(&file).unwrap();
+        assert_eq!(container.canvas, None);
+        assert_eq!(
+            container.bitstream,
+            Bitstream::Lossy {
+                vp8: b"lossy",
+                alpha: None
+            }
+        );
     }
 
     #[test]
-    fn vp8x_is_unsupported() {
-        let file = riff(&[(b"VP8X", &[0u8; 10])]);
-        let err = lossless_vp8l(&file).unwrap_err();
+    fn extended_lossy_collects_canvas_and_first_alpha() {
+        let header = vp8x(0x10 | 0x20 | 0x08 | 0x04, 300, 70_000);
+        let file = riff(&[
+            (b"VP8X", &header),
+            (b"ICCP", b"icc"),
+            (b"ALPH", b"a1"),
+            (b"ALPH", b"a2"),
+            (b"VP8 ", b"frame"),
+            (b"EXIF", b"exif"),
+            (b"XMP ", b"xmp"),
+        ]);
+        let container = parse(&file).unwrap();
+        assert_eq!(container.canvas, Some((300, 70_000)));
+        assert_eq!(
+            container.bitstream,
+            Bitstream::Lossy {
+                vp8: b"frame",
+                alpha: Some(b"a1")
+            }
+        );
+    }
+
+    #[test]
+    fn extended_lossless_ignores_alpha() {
+        let header = vp8x(0x10, 4, 4);
+        let file = riff(&[(b"VP8X", &header), (b"ALPH", b"a"), (b"VP8L", b"ll")]);
+        let container = parse(&file).unwrap();
+        assert_eq!(container.canvas, Some((4, 4)));
+        assert_eq!(container.bitstream, Bitstream::Lossless(b"ll"));
+    }
+
+    #[test]
+    fn animation_is_unsupported() {
+        let header = vp8x(ANIMATION_FLAG, 4, 4);
+        for file in [
+            riff(&[(b"VP8X", &header), (b"VP8 ", b"frame")]),
+            riff(&[
+                (b"VP8X", &vp8x(0, 4, 4)),
+                (b"ANIM", &[0; 6]),
+                (b"ANMF", &[0; 16]),
+            ]),
+            riff(&[(b"ANMF", &[0; 16])]),
+        ] {
+            assert!(matches!(
+                parse(&file).unwrap_err(),
+                Error::UnsupportedFeature("webp: animation")
+            ));
+        }
+    }
+
+    #[test]
+    fn short_vp8x_is_corrupt() {
+        let file = riff(&[(b"VP8X", &[0u8; 9]), (b"VP8 ", b"frame")]);
         assert!(matches!(
-            err,
-            Error::UnsupportedFeature("webp: extended VP8X")
+            parse(&file).unwrap_err(),
+            Error::Corrupt("webp: truncated vp8x")
         ));
     }
 
@@ -191,13 +309,10 @@ mod tests {
     }
 
     #[test]
-    fn missing_vp8l_is_unsupported() {
+    fn missing_image_chunk_is_corrupt() {
         let file = riff(&[(b"ICCP", b"profile")]);
-        let err = lossless_vp8l(&file).unwrap_err();
-        assert!(matches!(
-            err,
-            Error::UnsupportedFeature("webp: missing VP8L chunk")
-        ));
+        let err = parse(&file).unwrap_err();
+        assert!(matches!(err, Error::Corrupt("webp: missing image chunk")));
     }
 
     #[test]

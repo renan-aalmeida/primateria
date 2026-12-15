@@ -30,20 +30,20 @@ fn lossless_fixture() -> Vec<u8> {
 }
 
 #[test]
-fn lossy_vp8_is_unsupported() {
+fn garbage_lossy_vp8_is_corrupt() {
     let bytes = riff(&[(b"VP8 ", b"not really a lossy stream")]);
-    let err = WebpDecoder.decode(&bytes, &Limits::default()).unwrap_err();
-    assert!(matches!(err, Error::UnsupportedFeature("webp: lossy VP8")));
-}
-
-#[test]
-fn vp8x_is_unsupported() {
-    let bytes = riff(&[(b"VP8X", &[0u8; 10])]);
     let err = WebpDecoder.decode(&bytes, &Limits::default()).unwrap_err();
     assert!(matches!(
         err,
-        Error::UnsupportedFeature("webp: extended VP8X")
+        Error::Corrupt("webp: lossy VP8 bad start code")
     ));
+}
+
+#[test]
+fn vp8x_without_an_image_is_corrupt() {
+    let bytes = riff(&[(b"VP8X", &[0u8; 10])]);
+    let err = WebpDecoder.decode(&bytes, &Limits::default()).unwrap_err();
+    assert!(matches!(err, Error::Corrupt("webp: missing image chunk")));
 }
 
 #[test]
