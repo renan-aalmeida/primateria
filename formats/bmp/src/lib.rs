@@ -7,6 +7,11 @@
 //! top-down rows, palettes, arbitrary contiguous channel masks and an optional
 //! alpha mask. Output is always `Rgba8` with `ColorSpace::Srgb`.
 //!
+//! `BI_JPEG` and `BI_PNG` pixel data is handed to the registered JPEG or PNG
+//! decoder through `DecodeContext::decode_nested` and returned as that decoder
+//! returns it; its size must match the BMP header's. Without a registry it is
+//! `UnsupportedFeature("nested image")`.
+//!
 //! A 32-bpp `BI_RGB` image forces alpha to 255: legacy files store junk in the
 //! fourth byte, and only an explicit `BI_BITFIELDS` alpha mask is honoured.
 //!
