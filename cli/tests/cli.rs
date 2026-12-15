@@ -309,13 +309,17 @@ fn convert_missing_input_exits_1() {
 }
 
 #[test]
-fn convert_lossy_webp_exits_1() {
+fn convert_corrupt_lossy_webp_exits_1() {
     let input = TempPath::new("lossy.webp");
     std::fs::write(input.path(), lossy_container()).unwrap();
     let output_path = TempPath::new("lossy.png");
     let output = run(&["convert", input.as_str(), output_path.as_str()]);
     assert_eq!(code(&output), 1);
-    assert!(stderr(&output).contains("lossy VP8"), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("corrupt data: webp: lossy VP8"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]
