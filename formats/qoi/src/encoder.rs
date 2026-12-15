@@ -157,18 +157,33 @@ mod tests {
 
     #[test]
     fn op_luma_takes_green_relative_deltas() {
-        // dg = 20, dr - dg = 5, db - dg = -3; then dg = -32, dr - dg = -8, db - dg = 7.
-        let pixels = [25, 20, 17, 241, 244, 248];
-        let file = encode(2, 1, PixelFormat::Rgb8, &pixels);
-        assert_eq!(file, expected(2, 3, &[0xB4, 0xD5, 0x80, 0x0F]));
+        // (dg, dr - dg, db - dg): (20, 5, -3), then both range ends,
+        // (-32, -8, 7) and (31, 7, -8).
+        let pixels = [25, 20, 17, 241, 244, 248, 23, 19, 15];
+        let file = encode(3, 1, PixelFormat::Rgb8, &pixels);
+        assert_eq!(file, expected(3, 3, &[0xB4, 0xD5, 0x80, 0x0F, 0xBF, 0xF0]));
     }
 
     #[test]
-    fn op_rgb_when_deltas_are_too_large() {
-        // dg = 32 is one past LUMA's range; dr - dg = 8 likewise.
-        let pixels = [32, 32, 32, 72, 64, 64];
-        let file = encode(2, 1, PixelFormat::Rgb8, &pixels);
-        assert_eq!(file, expected(2, 3, &[0xFE, 32, 32, 32, 0xFE, 72, 64, 64]));
+    fn op_rgb_when_one_delta_is_past_luma_range() {
+        // One at a time: dr - dg = 8, db - dg = -9, dg = 32, dg = -33.
+        let pixels = [8, 0, 0, 8, 0, 247, 40, 32, 23, 7, 255, 246];
+        let file = encode(4, 1, PixelFormat::Rgb8, &pixels);
+        let ops = [
+            0xFE, 8, 0, 0, 0xFE, 8, 0, 247, 0xFE, 40, 32, 23, 0xFE, 7, 255, 246,
+        ];
+        assert_eq!(file, expected(4, 3, &ops));
+    }
+
+    #[test]
+    fn leading_run_is_not_indexed_like_qoi_h() {
+        // qoi.h only indexes pixels it does not code as a run, so the start
+        // pixel seen again later is RGB, not INDEX 53.
+        let pixels = [0, 0, 0, 100, 100, 100, 0, 0, 0];
+        let file = encode(3, 1, PixelFormat::Rgb8, &pixels);
+        let ops = [0xC0, 0xFE, 100, 100, 100, 0xFE, 0, 0, 0];
+        assert_eq!(file, expected(3, 3, &ops));
+        assert_eq!(decode(&file).buffer.data, pixels);
     }
 
     #[test]

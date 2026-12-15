@@ -154,6 +154,17 @@ mod tests {
     }
 
     #[test]
+    fn op_index_sees_pixels_from_runs() {
+        // Per the spec every pixel seen is indexed, a leading run of the start
+        // pixel (0, 0, 0, 255) included: INDEX 53 is that pixel.
+        let file = qoi(4, 1, 4, 0, &[0xC1, 0xFE, 1, 2, 3, 0x35]);
+        assert_eq!(
+            rgba(&file),
+            [0, 0, 0, 255, 0, 0, 0, 255, 1, 2, 3, 255, 0, 0, 0, 255]
+        );
+    }
+
+    #[test]
     fn op_index_slots_start_as_transparent_black() {
         assert_eq!(rgba(&qoi(1, 1, 4, 0, &[0x00])), [0, 0, 0, 0]);
     }
