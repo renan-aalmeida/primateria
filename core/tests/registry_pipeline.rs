@@ -363,3 +363,36 @@ fn decoder_without_registry_sees_the_given_limits() {
     };
     assert_eq!(DecodeContext::new(&limits).limits(), &limits);
 }
+
+#[test]
+fn convert_with_rejects_quality_out_of_range_before_decoding() {
+    let (registry, _head, decode_calls, encode_called, _w) =
+        registry_with(Confidence::Certain, Ok(one_pixel_image()));
+
+    for quality in [0u8, 101, 255] {
+        let opts = EncodeOptions::default().with_quality(quality);
+        let err = registry
+            .convert_with(&[1, 2, 3], FormatId::Png, &Limits::default(), &opts)
+            .unwrap_err();
+        assert!(
+            matches!(err, Error::InvalidOption("quality must be 1..=100")),
+            "quality {quality}: {err:?}"
+        );
+    }
+    assert_eq!(decode_calls.load(Ordering::SeqCst), 0);
+    assert!(!encode_called.load(Ordering::SeqCst));
+}
+
+#[test]
+fn convert_with_accepts_quality_bounds() {
+    let (registry, _head, _calls, _enc, _w) =
+        registry_with(Confidence::Certain, Ok(one_pixel_image()));
+
+    for quality in [1u8, 100] {
+        let opts = EncodeOptions::default().with_quality(quality);
+        let converted = registry
+            .convert_with(&[1, 2, 3], FormatId::Png, &Limits::default(), &opts)
+            .unwrap();
+        assert_eq!(converted, b"png".to_vec());
+    }
+}

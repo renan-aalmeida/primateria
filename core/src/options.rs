@@ -1,3 +1,96 @@
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+use crate::{Error, Result};
+
+/// Settings for `Encoder::encode`. Encoders ignore the ones they have no use for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct EncodeOptions {}
+pub struct EncodeOptions {
+    quality: Option<u8>,
+    background: [u8; 3],
+}
+
+impl Default for EncodeOptions {
+    fn default() -> Self {
+        EncodeOptions {
+            quality: None,
+            background: [255, 255, 255],
+        }
+    }
+}
+
+impl EncodeOptions {
+    /// Lossy quality, `1..=100`; checked by `validate`, not here.
+    pub fn with_quality(self, quality: u8) -> Self {
+        EncodeOptions {
+            quality: Some(quality),
+            ..self
+        }
+    }
+
+    /// `None` means the encoder's own default.
+    pub fn quality(&self) -> Option<u8> {
+        self.quality
+    }
+
+    /// RGB that encoders without alpha composite transparent pixels onto.
+    pub fn with_background(self, rgb: [u8; 3]) -> Self {
+        EncodeOptions {
+            background: rgb,
+            ..self
+        }
+    }
+
+    /// Defaults to white, `[255, 255, 255]`.
+    pub fn background(&self) -> [u8; 3] {
+        self.background
+    }
+
+    /// `InvalidOption("quality must be 1..=100")` for a quality of 0 or above 100.
+    pub fn validate(&self) -> Result<()> {
+        match self.quality {
+            Some(0) | Some(101..) => Err(Error::InvalidOption("quality must be 1..=100")),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_encoder_quality_and_white() {
+        let opts = EncodeOptions::default();
+        assert_eq!(opts.quality(), None);
+        assert_eq!(opts.background(), [255, 255, 255]);
+        assert!(opts.validate().is_ok());
+    }
+
+    #[test]
+    fn builders_set_each_field() {
+        let opts = EncodeOptions::default()
+            .with_quality(42)
+            .with_background([1, 2, 3]);
+        assert_eq!(opts.quality(), Some(42));
+        assert_eq!(opts.background(), [1, 2, 3]);
+    }
+
+    #[test]
+    fn validate_accepts_1_to_100_only() {
+        for quality in [1u8, 50, 100] {
+            assert!(EncodeOptions::default()
+                .with_quality(quality)
+                .validate()
+                .is_ok());
+        }
+        for quality in [0u8, 101, 255] {
+            let err = EncodeOptions::default()
+                .with_quality(quality)
+                .validate()
+                .unwrap_err();
+            assert!(matches!(
+                err,
+                Error::InvalidOption("quality must be 1..=100")
+            ));
+        }
+    }
+}

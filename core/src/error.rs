@@ -11,6 +11,8 @@ pub enum Error {
     Corrupt(&'static str),
     #[error("limit exceeded: {0}")]
     LimitExceeded(&'static str),
+    #[error("invalid option: {0}")]
+    InvalidOption(&'static str),
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -24,6 +26,14 @@ mod tests {
         assert_eq!(
             Error::UnsupportedFeature("webp: lossy VP8").to_string(),
             "unsupported feature: webp: lossy VP8"
+        );
+    }
+
+    #[test]
+    fn display_invalid_option() {
+        assert_eq!(
+            Error::InvalidOption("quality must be 1..=100").to_string(),
+            "invalid option: quality must be 1..=100"
         );
     }
 
