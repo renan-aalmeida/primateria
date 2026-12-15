@@ -1,14 +1,40 @@
 // Pure conversion logic over `midas::registry()`; native-tested, no wasm-bindgen.
 
-use midas::{Error, FormatId};
+use midas::{EncodeOptions, Error, FormatId, Limits};
 
 /// Converts `input` to the format named by `to`.
 ///
 /// The target name is parsed with [`FormatId::from_name`] (case-insensitive,
 /// accepts `jpg`/`tif`); an unknown name returns [`Error::UnsupportedFormat`].
-pub fn convert_bytes(input: &[u8], to: &str) -> midas::Result<Vec<u8>> {
+/// `quality` (`1..=100`) and `background` (hex `RRGGBB`) default to the
+/// encoder's own when `None`; invalid values return [`Error::InvalidOption`].
+pub fn convert_bytes(
+    input: &[u8],
+    to: &str,
+    quality: Option<u8>,
+    background: Option<&str>,
+) -> midas::Result<Vec<u8>> {
     let to = FormatId::from_name(to).ok_or(Error::UnsupportedFormat)?;
-    midas::registry().convert(input, to)
+    let mut options = EncodeOptions::default();
+    if let Some(quality) = quality {
+        options = options.with_quality(quality);
+    }
+    if let Some(hex) = background {
+        let rgb =
+            parse_hex_rgb(hex).ok_or(Error::InvalidOption("background must be RRGGBB hex"))?;
+        options = options.with_background(rgb);
+    }
+    midas::registry().convert_with(input, to, &Limits::default(), &options)
+}
+
+/// `RRGGBB`, exactly six ASCII hex digits, either case.
+fn parse_hex_rgb(hex: &str) -> Option<[u8; 3]> {
+    // from_str_radix alone would accept a sign, as in "+f+f+f".
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
 }
 
 /// Returns the canonical name of the probed format, or `None` if nothing matches.
@@ -35,6 +61,7 @@ pub fn error_code(err: &midas::Error) -> &'static str {
         midas::Error::Corrupt(_) => "corrupt",
         midas::Error::LimitExceeded(_) => "limit_exceeded",
         midas::Error::Io(_) => "io",
+        midas::Error::InvalidOption(_) => "invalid_option",
         _ => "other",
     }
 }
@@ -45,7 +72,7 @@ mod tests {
 
     #[test]
     fn unknown_target_is_unsupported_format() {
-        let err = convert_bytes(b"not an image", "xyz").unwrap_err();
+        let err = convert_bytes(b"not an image", "xyz", None, None).unwrap_err();
         assert!(matches!(err, midas::Error::UnsupportedFormat));
     }
 
@@ -68,6 +95,41 @@ mod tests {
             error_code(&midas::Error::Io(std::io::Error::other("x"))),
             "io"
         );
+        assert_eq!(
+            error_code(&midas::Error::InvalidOption("x")),
+            "invalid_option"
+        );
+    }
+
+    // Options are checked before decoding, so any input and feature set will do.
+    #[test]
+    fn quality_out_of_range_is_invalid_option() {
+        for quality in [0u8, 101] {
+            let err = convert_bytes(b"not an image", "jpeg", Some(quality), None).unwrap_err();
+            assert!(
+                matches!(err, Error::InvalidOption("quality must be 1..=100")),
+                "{err:?}"
+            );
+            assert_eq!(error_code(&err), "invalid_option");
+        }
+    }
+
+    #[test]
+    fn malformed_background_is_invalid_option() {
+        for hex in ["fff", "#ffffff", "+f+f+f", "gggggg", ""] {
+            let err = convert_bytes(b"not an image", "jpeg", None, Some(hex)).unwrap_err();
+            assert!(
+                matches!(err, Error::InvalidOption("background must be RRGGBB hex")),
+                "{hex}: {err:?}"
+            );
+            assert_eq!(error_code(&err), "invalid_option");
+        }
+    }
+
+    #[test]
+    fn parses_hex_rgb_in_either_case() {
+        assert_eq!(parse_hex_rgb("00fF80"), Some([0x00, 0xFF, 0x80]));
+        assert_eq!(parse_hex_rgb("FFFFFF"), Some([255, 255, 255]));
     }
 
     #[cfg(feature = "png")]
@@ -84,7 +146,7 @@ mod tests {
 
     #[test]
     fn empty_input_is_unsupported_format() {
-        let err = convert_bytes(b"", "png").unwrap_err();
+        let err = convert_bytes(b"", "png", None, None).unwrap_err();
         assert!(matches!(err, midas::Error::UnsupportedFormat));
     }
 

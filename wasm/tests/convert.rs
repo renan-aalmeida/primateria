@@ -32,14 +32,14 @@ fn fixture(name: &str) -> Vec<u8> {
 #[cfg(feature = "png")]
 #[test]
 fn webp_converts_to_png() {
-    let out = convert_bytes(&fixture("lossless.webp"), "png").unwrap();
+    let out = convert_bytes(&fixture("lossless.webp"), "png", None, None).unwrap();
     assert!(out.starts_with(PNG_SIGNATURE));
 }
 
 #[cfg(feature = "png")]
 #[test]
 fn bmp_converts_to_png() {
-    let out = convert_bytes(&fixture("bmp-rgb24.bmp"), "png").unwrap();
+    let out = convert_bytes(&fixture("bmp-rgb24.bmp"), "png", None, None).unwrap();
     assert!(out.starts_with(PNG_SIGNATURE));
 }
 
@@ -52,7 +52,7 @@ fn probe_jpeg() {
 #[cfg(feature = "jpeg")]
 #[test]
 fn convert_target_is_case_insensitive() {
-    let out = convert_bytes(&fixture("lossless.webp"), "JPG").unwrap();
+    let out = convert_bytes(&fixture("lossless.webp"), "JPG", None, None).unwrap();
     assert!(out.starts_with(JPEG_SIGNATURE));
 }
 
@@ -69,4 +69,24 @@ fn formats_contains_all_default_formats() {
     let mut names = formats();
     names.sort();
     assert_eq!(names, ["bmp", "gif", "jpeg", "png", "tiff", "webp"]);
+}
+
+#[cfg(feature = "jpeg")]
+#[test]
+fn quality_and_background_reach_the_jpeg_encoder() {
+    let photo = fixture("photo-like.png");
+    let default = convert_bytes(&photo, "jpeg", None, None).unwrap();
+    let low = convert_bytes(&photo, "jpeg", Some(30), None).unwrap();
+    assert!(
+        low.len() < default.len(),
+        "{} vs {}",
+        low.len(),
+        default.len()
+    );
+
+    // lossless.webp has 64 translucent pixels.
+    let webp = fixture("lossless.webp");
+    let white = convert_bytes(&webp, "jpeg", None, None).unwrap();
+    let black = convert_bytes(&webp, "jpeg", None, Some("000000")).unwrap();
+    assert_ne!(white, black);
 }
