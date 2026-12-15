@@ -352,10 +352,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas-format-aiff"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-bmp"
 version = "1.0.0"
 dependencies = [
  "image",
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-csv"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-flac"
+version = "1.0.0"
+dependencies = [
  "midas-core",
 ]
 
@@ -381,6 +402,20 @@ name = "midas-format-jpeg"
 version = "1.0.0"
 dependencies = [
  "image",
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-json"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-mp3"
+version = "1.0.0"
+dependencies = [
  "midas-core",
 ]
 
@@ -427,12 +462,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas-format-toml"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-vorbis"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-wav"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-webp"
 version = "1.0.0"
 dependencies = [
  "image",
  "midas-core",
  "midas-format-png",
+]
+
+[[package]]
+name = "midas-format-xml"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-yaml"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
 ]
 
 [[package]]

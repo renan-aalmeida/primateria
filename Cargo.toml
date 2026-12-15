@@ -12,6 +12,16 @@ members = [
     "formats/pnm",
     "formats/qoi",
     "formats/tga",
+    "formats/wav",
+    "formats/aiff",
+    "formats/flac",
+    "formats/mp3",
+    "formats/vorbis",
+    "formats/json",
+    "formats/yaml",
+    "formats/toml",
+    "formats/csv",
+    "formats/xml",
     "cli",
     "benches",
     "midas",
@@ -38,6 +48,16 @@ midas-format-ico = { path = "formats/ico", version = "1.0.0" }
 midas-format-pnm = { path = "formats/pnm", version = "1.0.0" }
 midas-format-qoi = { path = "formats/qoi", version = "1.0.0" }
 midas-format-tga = { path = "formats/tga", version = "1.0.0" }
+midas-format-wav = { path = "formats/wav", version = "1.0.0" }
+midas-format-aiff = { path = "formats/aiff", version = "1.0.0" }
+midas-format-flac = { path = "formats/flac", version = "1.0.0" }
+midas-format-mp3 = { path = "formats/mp3", version = "1.0.0" }
+midas-format-vorbis = { path = "formats/vorbis", version = "1.0.0" }
+midas-format-json = { path = "formats/json", version = "1.0.0" }
+midas-format-yaml = { path = "formats/yaml", version = "1.0.0" }
+midas-format-toml = { path = "formats/toml", version = "1.0.0" }
+midas-format-csv = { path = "formats/csv", version = "1.0.0" }
+midas-format-xml = { path = "formats/xml", version = "1.0.0" }
 midas = { path = "midas", version = "1.0.0", default-features = false }
 miniz_oxide = "0.9"
 thiserror = "2"
