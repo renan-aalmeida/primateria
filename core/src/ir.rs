@@ -168,8 +168,12 @@ pub enum ColorSpace {
 #[non_exhaustive]
 pub struct Metadata {
     pub icc: Option<Vec<u8>>,
+    /// TIFF-structured EXIF (`II`/`MM`, 42, IFD0), without any container prefix.
     pub exif: Option<Vec<u8>>,
     pub dpi: Option<(f32, f32)>,
+    /// EXIF/TIFF Orientation, 1..=8, as stored: decoders leave the pixels as
+    /// stored and `apply_orientation` turns them upright.
+    pub orientation: Option<u8>,
 }
 
 #[cfg(test)]
