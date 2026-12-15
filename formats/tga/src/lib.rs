@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas TGA format crate: Truevision Targa decode.
+//! Midas TGA format crate: Truevision Targa decode, uncompressed encode.
 //!
 //! TGA has no magic number. `TgaProbe` answers `Weak` for a header the decoder
 //! accepts on an input long enough to hold it, and `Certain` only when the
@@ -18,12 +18,18 @@
 //!   2 ("no alpha" or "undefined") drops alpha. Type 4 (premultiplied) is
 //!   returned as stored.
 //! - 5-bit channels scale with `(v * 255 + 15) / 31`.
+//!
+//! Encoding writes a deterministic uncompressed top-left file with a TGA 2.0
+//! footer: `Gray8` as 8-bit grey, everything else as 24-bit BGR when opaque or
+//! 32-bit BGRA with 8 alpha bits.
 
 mod decoder;
+mod encoder;
 #[cfg(test)]
 mod fixture_gen;
 mod header;
 mod probe;
 
 pub use decoder::TgaDecoder;
+pub use encoder::TgaEncoder;
 pub use probe::TgaProbe;
