@@ -2,12 +2,10 @@
 
 use midas_core::{Error, Result};
 
-/// Reverses the per-row filters of `raw` (`filter byte + width * bpp` per row).
+/// Reverses the per-row filters of `raw` (`filter byte + row_len` bytes per row);
+/// `bpp` is the filter's left-neighbour distance in bytes.
 /// `Corrupt("png: invalid filter type")` for a filter byte above 4.
-pub(crate) fn unfilter(raw: &[u8], width: usize, height: usize, bpp: usize) -> Result<Vec<u8>> {
-    let row_len = width
-        .checked_mul(bpp)
-        .ok_or(Error::Corrupt("png: image too large"))?;
+pub(crate) fn unfilter(raw: &[u8], row_len: usize, height: usize, bpp: usize) -> Result<Vec<u8>> {
     let stride = row_len
         .checked_add(1)
         .ok_or(Error::Corrupt("png: image too large"))?;
