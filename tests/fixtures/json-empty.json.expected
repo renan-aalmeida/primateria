@@ -1,0 +1,11 @@
+{
+  "array": [],
+  "object": {},
+  "both": [
+    [],
+    {}
+  ],
+  "string": "",
+  "spaced": [],
+  "inner": {}
+}
