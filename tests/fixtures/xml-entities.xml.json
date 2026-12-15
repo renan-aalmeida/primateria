@@ -1,0 +1,24 @@
+{
+  "entities": {
+    "predefined": "<tag> & \"quoted\" 'single'",
+    "decimal": "ABC é 😀 A",
+    "hex": "ABC é é 😀 A",
+    "attrs": {
+      "@a": "<&>",
+      "@b": "\"\"",
+      "@c": "it's",
+      "@d": "\ttab\nnewline\rcr space"
+    },
+    "text": "a > b ]] c ]>",
+    "quotes": {
+      "@single": "a \"double\" inside",
+      "@double": "a 'single' inside"
+    },
+    "amp": {
+      "@q": "x&y",
+      "@r": "&&"
+    },
+    "leading": "    kept  ",
+    "ref": "    � 􏿿"
+  }
+}

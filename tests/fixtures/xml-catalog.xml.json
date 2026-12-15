@@ -1,0 +1,2785 @@
+{
+  "catalog": {
+    "@xmlns": "urn:example:catalog",
+    "@version": "3",
+    "@generated": "2026-12-15T00:00:00Z",
+    "store": {
+      "@id": "sp-01",
+      "@currency": "BRL",
+      "name": "Loja Exemplo & Cia.",
+      "address": {
+        "street": "Rua Augusta, 1500",
+        "city": "São Paulo",
+        "country": {
+          "@code": "BR",
+          "#text": "Brasil"
+        }
+      }
+    },
+    "products": {
+      "product": [
+        {
+          "@sku": "MID-0000",
+          "@available": "false",
+          "name": "Golden Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "9.00"
+          },
+          "category": "kitchen",
+          "description": "<b>Golden Kettle</b> & more",
+          "dimensions": {
+            "@width": "5",
+            "@height": "3",
+            "@depth": "1",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0001",
+          "@available": "true",
+          "name": "Quiet Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "46.13"
+          },
+          "category": [
+            "office",
+            "audio"
+          ],
+          "description": "The quiet clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "6",
+            "@height": "4",
+            "@depth": "2",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "2",
+            "@author": "Zoë",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0002",
+          "@available": "true",
+          "name": "Rapid Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "83.26"
+          },
+          "category": [
+            "outdoor",
+            "gifts",
+            "office"
+          ],
+          "description": "The rapid mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "7",
+            "@height": "5",
+            "@depth": "3",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "3",
+              "@author": "José",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "4",
+              "@author": "Björn",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0003",
+          "@available": "true",
+          "name": "Tiny Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "120.39"
+          },
+          "category": "home",
+          "description": "The tiny backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "8",
+            "@height": "6",
+            "@depth": "4",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0004",
+          "@available": "true",
+          "name": "Sturdy Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "157.52"
+          },
+          "category": [
+            "audio",
+            "kitchen"
+          ],
+          "description": "<b>Sturdy Lamp</b> & more",
+          "dimensions": {
+            "@width": "9",
+            "@height": "7",
+            "@depth": "5",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "5",
+            "@author": "Søren",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0005",
+          "@available": "false",
+          "name": "Bright Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "194.65"
+          },
+          "category": [
+            "gifts",
+            "office",
+            "audio"
+          ],
+          "description": "The bright pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "10",
+            "@height": "8",
+            "@depth": "6",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "1",
+              "@author": "Łukasz",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "2",
+              "@author": "Ngozi",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0006",
+          "@available": "true",
+          "name": "Humble Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "231.78"
+          },
+          "category": "travel",
+          "description": "The humble speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "11",
+            "@height": "9",
+            "@depth": "7",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0007",
+          "@available": "true",
+          "name": "Lucky Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "268.91"
+          },
+          "category": [
+            "kitchen",
+            "home"
+          ],
+          "description": "The lucky chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "12",
+            "@height": "10",
+            "@depth": "8",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "3",
+            "@author": "Chloé",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0008",
+          "@available": "true",
+          "name": "Golden Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "305.04"
+          },
+          "category": [
+            "office",
+            "audio",
+            "kitchen"
+          ],
+          "description": "<b>Golden Notebook</b> & more",
+          "dimensions": {
+            "@width": "13",
+            "@height": "11",
+            "@depth": "9",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "4",
+              "@author": "Mateus",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "5",
+              "@author": "Yūki",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0009",
+          "@available": "true",
+          "name": "Quiet Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "342.17"
+          },
+          "category": "outdoor",
+          "description": "The quiet kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "14",
+            "@height": "12",
+            "@depth": "10",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0010",
+          "@available": "false",
+          "name": "Rapid Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "379.30"
+          },
+          "category": [
+            "home",
+            "travel"
+          ],
+          "description": "The rapid clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "15",
+            "@height": "13",
+            "@depth": "11",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "1",
+            "@author": "Ana",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0011",
+          "@available": "true",
+          "name": "Tiny Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "416.43"
+          },
+          "category": [
+            "audio",
+            "kitchen",
+            "home"
+          ],
+          "description": "The tiny mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "16",
+            "@height": "14",
+            "@depth": "12",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "2",
+              "@author": "Zoë",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "3",
+              "@author": "José",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0012",
+          "@available": "true",
+          "name": "Sturdy Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "453.56"
+          },
+          "category": "gifts",
+          "description": "<b>Sturdy Backpack</b> & more",
+          "dimensions": {
+            "@width": "17",
+            "@height": "15",
+            "@depth": "13",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0013",
+          "@available": "true",
+          "name": "Bright Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "490.69"
+          },
+          "category": [
+            "travel",
+            "outdoor"
+          ],
+          "description": "The bright lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "18",
+            "@height": "16",
+            "@depth": "14",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "4",
+            "@author": "Björn",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0014",
+          "@available": "true",
+          "name": "Humble Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "27.82"
+          },
+          "category": [
+            "kitchen",
+            "home",
+            "travel"
+          ],
+          "description": "The humble pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "19",
+            "@height": "17",
+            "@depth": "15",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "5",
+              "@author": "Søren",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "1",
+              "@author": "Łukasz",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0015",
+          "@available": "false",
+          "name": "Lucky Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "64.95"
+          },
+          "category": "office",
+          "description": "The lucky speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "20",
+            "@height": "18",
+            "@depth": "1",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0016",
+          "@available": "true",
+          "name": "Golden Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "101.08"
+          },
+          "category": [
+            "outdoor",
+            "gifts"
+          ],
+          "description": "<b>Golden Chair</b> & more",
+          "dimensions": {
+            "@width": "21",
+            "@height": "19",
+            "@depth": "2",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "2",
+            "@author": "Ngozi",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0017",
+          "@available": "true",
+          "name": "Quiet Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "138.21"
+          },
+          "category": [
+            "home",
+            "travel",
+            "outdoor"
+          ],
+          "description": "The quiet notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "22",
+            "@height": "20",
+            "@depth": "3",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "3",
+              "@author": "Chloé",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "4",
+              "@author": "Mateus",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0018",
+          "@available": "true",
+          "name": "Rapid Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "175.34"
+          },
+          "category": "audio",
+          "description": "The rapid kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "23",
+            "@height": "21",
+            "@depth": "4",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0019",
+          "@available": "true",
+          "name": "Tiny Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "212.47"
+          },
+          "category": [
+            "gifts",
+            "office"
+          ],
+          "description": "The tiny clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "24",
+            "@height": "22",
+            "@depth": "5",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "5",
+            "@author": "Yūki",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0020",
+          "@available": "false",
+          "name": "Sturdy Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "249.60"
+          },
+          "category": [
+            "travel",
+            "outdoor",
+            "gifts"
+          ],
+          "description": "<b>Sturdy Mug</b> & more",
+          "dimensions": {
+            "@width": "25",
+            "@height": "23",
+            "@depth": "6",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "1",
+              "@author": "Ana",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "2",
+              "@author": "Zoë",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0021",
+          "@available": "true",
+          "name": "Bright Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "286.73"
+          },
+          "category": "kitchen",
+          "description": "The bright backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "26",
+            "@height": "24",
+            "@depth": "7",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0022",
+          "@available": "true",
+          "name": "Humble Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "323.86"
+          },
+          "category": [
+            "office",
+            "audio"
+          ],
+          "description": "The humble lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "27",
+            "@height": "25",
+            "@depth": "8",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "3",
+            "@author": "José",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0023",
+          "@available": "true",
+          "name": "Lucky Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "360.99"
+          },
+          "category": [
+            "outdoor",
+            "gifts",
+            "office"
+          ],
+          "description": "The lucky pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "28",
+            "@height": "26",
+            "@depth": "9",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "4",
+              "@author": "Björn",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "5",
+              "@author": "Søren",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0024",
+          "@available": "true",
+          "name": "Golden Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "397.12"
+          },
+          "category": "home",
+          "description": "<b>Golden Speaker</b> & more",
+          "dimensions": {
+            "@width": "29",
+            "@height": "27",
+            "@depth": "10",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0025",
+          "@available": "false",
+          "name": "Quiet Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "434.25"
+          },
+          "category": [
+            "audio",
+            "kitchen"
+          ],
+          "description": "The quiet chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "30",
+            "@height": "3",
+            "@depth": "11",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "1",
+            "@author": "Łukasz",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0026",
+          "@available": "true",
+          "name": "Rapid Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "471.38"
+          },
+          "category": [
+            "gifts",
+            "office",
+            "audio"
+          ],
+          "description": "The rapid notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "31",
+            "@height": "4",
+            "@depth": "12",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "2",
+              "@author": "Ngozi",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "3",
+              "@author": "Chloé",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0027",
+          "@available": "true",
+          "name": "Tiny Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "508.51"
+          },
+          "category": "travel",
+          "description": "The tiny kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "32",
+            "@height": "5",
+            "@depth": "13",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0028",
+          "@available": "true",
+          "name": "Sturdy Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "45.64"
+          },
+          "category": [
+            "kitchen",
+            "home"
+          ],
+          "description": "<b>Sturdy Clock</b> & more",
+          "dimensions": {
+            "@width": "33",
+            "@height": "6",
+            "@depth": "14",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "4",
+            "@author": "Mateus",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0029",
+          "@available": "true",
+          "name": "Bright Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "82.77"
+          },
+          "category": [
+            "office",
+            "audio",
+            "kitchen"
+          ],
+          "description": "The bright mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "34",
+            "@height": "7",
+            "@depth": "15",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "5",
+              "@author": "Yūki",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "1",
+              "@author": "Ana",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0030",
+          "@available": "false",
+          "name": "Humble Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "119.90"
+          },
+          "category": "outdoor",
+          "description": "The humble backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "35",
+            "@height": "8",
+            "@depth": "1",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0031",
+          "@available": "true",
+          "name": "Lucky Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "156.03"
+          },
+          "category": [
+            "home",
+            "travel"
+          ],
+          "description": "The lucky lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "36",
+            "@height": "9",
+            "@depth": "2",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "2",
+            "@author": "Zoë",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0032",
+          "@available": "true",
+          "name": "Golden Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "193.16"
+          },
+          "category": [
+            "audio",
+            "kitchen",
+            "home"
+          ],
+          "description": "<b>Golden Pen</b> & more",
+          "dimensions": {
+            "@width": "37",
+            "@height": "10",
+            "@depth": "3",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "3",
+              "@author": "José",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "4",
+              "@author": "Björn",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0033",
+          "@available": "true",
+          "name": "Quiet Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "230.29"
+          },
+          "category": "gifts",
+          "description": "The quiet speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "38",
+            "@height": "11",
+            "@depth": "4",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0034",
+          "@available": "true",
+          "name": "Rapid Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "267.42"
+          },
+          "category": [
+            "travel",
+            "outdoor"
+          ],
+          "description": "The rapid chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "39",
+            "@height": "12",
+            "@depth": "5",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "5",
+            "@author": "Søren",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0035",
+          "@available": "false",
+          "name": "Tiny Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "304.55"
+          },
+          "category": [
+            "kitchen",
+            "home",
+            "travel"
+          ],
+          "description": "The tiny notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "40",
+            "@height": "13",
+            "@depth": "6",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "1",
+              "@author": "Łukasz",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "2",
+              "@author": "Ngozi",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0036",
+          "@available": "true",
+          "name": "Sturdy Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "341.68"
+          },
+          "category": "office",
+          "description": "<b>Sturdy Kettle</b> & more",
+          "dimensions": {
+            "@width": "41",
+            "@height": "14",
+            "@depth": "7",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0037",
+          "@available": "true",
+          "name": "Bright Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "378.81"
+          },
+          "category": [
+            "outdoor",
+            "gifts"
+          ],
+          "description": "The bright clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "42",
+            "@height": "15",
+            "@depth": "8",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "3",
+            "@author": "Chloé",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0038",
+          "@available": "true",
+          "name": "Humble Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "415.94"
+          },
+          "category": [
+            "home",
+            "travel",
+            "outdoor"
+          ],
+          "description": "The humble mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "43",
+            "@height": "16",
+            "@depth": "9",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "4",
+              "@author": "Mateus",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "5",
+              "@author": "Yūki",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0039",
+          "@available": "true",
+          "name": "Lucky Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "452.07"
+          },
+          "category": "audio",
+          "description": "The lucky backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "44",
+            "@height": "17",
+            "@depth": "10",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0040",
+          "@available": "false",
+          "name": "Golden Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "489.20"
+          },
+          "category": [
+            "gifts",
+            "office"
+          ],
+          "description": "<b>Golden Lamp</b> & more",
+          "dimensions": {
+            "@width": "5",
+            "@height": "18",
+            "@depth": "11",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "1",
+            "@author": "Ana",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0041",
+          "@available": "true",
+          "name": "Quiet Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "26.33"
+          },
+          "category": [
+            "travel",
+            "outdoor",
+            "gifts"
+          ],
+          "description": "The quiet pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "6",
+            "@height": "19",
+            "@depth": "12",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "2",
+              "@author": "Zoë",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "3",
+              "@author": "José",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0042",
+          "@available": "true",
+          "name": "Rapid Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "63.46"
+          },
+          "category": "kitchen",
+          "description": "The rapid speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "7",
+            "@height": "20",
+            "@depth": "13",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0043",
+          "@available": "true",
+          "name": "Tiny Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "100.59"
+          },
+          "category": [
+            "office",
+            "audio"
+          ],
+          "description": "The tiny chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "8",
+            "@height": "21",
+            "@depth": "14",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "4",
+            "@author": "Björn",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0044",
+          "@available": "true",
+          "name": "Sturdy Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "137.72"
+          },
+          "category": [
+            "outdoor",
+            "gifts",
+            "office"
+          ],
+          "description": "<b>Sturdy Notebook</b> & more",
+          "dimensions": {
+            "@width": "9",
+            "@height": "22",
+            "@depth": "15",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "5",
+              "@author": "Søren",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "1",
+              "@author": "Łukasz",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0045",
+          "@available": "false",
+          "name": "Bright Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "174.85"
+          },
+          "category": "home",
+          "description": "The bright kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "10",
+            "@height": "23",
+            "@depth": "1",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0046",
+          "@available": "true",
+          "name": "Humble Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "211.98"
+          },
+          "category": [
+            "audio",
+            "kitchen"
+          ],
+          "description": "The humble clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "11",
+            "@height": "24",
+            "@depth": "2",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "2",
+            "@author": "Ngozi",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0047",
+          "@available": "true",
+          "name": "Lucky Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "248.11"
+          },
+          "category": [
+            "gifts",
+            "office",
+            "audio"
+          ],
+          "description": "The lucky mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "12",
+            "@height": "25",
+            "@depth": "3",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "3",
+              "@author": "Chloé",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "4",
+              "@author": "Mateus",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0048",
+          "@available": "true",
+          "name": "Golden Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "285.24"
+          },
+          "category": "travel",
+          "description": "<b>Golden Backpack</b> & more",
+          "dimensions": {
+            "@width": "13",
+            "@height": "26",
+            "@depth": "4",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0049",
+          "@available": "true",
+          "name": "Quiet Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "322.37"
+          },
+          "category": [
+            "kitchen",
+            "home"
+          ],
+          "description": "The quiet lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "14",
+            "@height": "27",
+            "@depth": "5",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "5",
+            "@author": "Yūki",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0050",
+          "@available": "false",
+          "name": "Rapid Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "359.50"
+          },
+          "category": [
+            "office",
+            "audio",
+            "kitchen"
+          ],
+          "description": "The rapid pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "15",
+            "@height": "3",
+            "@depth": "6",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "1",
+              "@author": "Ana",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "2",
+              "@author": "Zoë",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0051",
+          "@available": "true",
+          "name": "Tiny Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "396.63"
+          },
+          "category": "outdoor",
+          "description": "The tiny speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "16",
+            "@height": "4",
+            "@depth": "7",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0052",
+          "@available": "true",
+          "name": "Sturdy Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "433.76"
+          },
+          "category": [
+            "home",
+            "travel"
+          ],
+          "description": "<b>Sturdy Chair</b> & more",
+          "dimensions": {
+            "@width": "17",
+            "@height": "5",
+            "@depth": "8",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "3",
+            "@author": "José",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0053",
+          "@available": "true",
+          "name": "Bright Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "470.89"
+          },
+          "category": [
+            "audio",
+            "kitchen",
+            "home"
+          ],
+          "description": "The bright notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "18",
+            "@height": "6",
+            "@depth": "9",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "4",
+              "@author": "Björn",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "5",
+              "@author": "Søren",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0054",
+          "@available": "true",
+          "name": "Humble Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "507.02"
+          },
+          "category": "gifts",
+          "description": "The humble kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "19",
+            "@height": "7",
+            "@depth": "10",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0055",
+          "@available": "false",
+          "name": "Lucky Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "44.15"
+          },
+          "category": [
+            "travel",
+            "outdoor"
+          ],
+          "description": "The lucky clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "20",
+            "@height": "8",
+            "@depth": "11",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "1",
+            "@author": "Łukasz",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0056",
+          "@available": "true",
+          "name": "Golden Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "81.28"
+          },
+          "category": [
+            "kitchen",
+            "home",
+            "travel"
+          ],
+          "description": "<b>Golden Mug</b> & more",
+          "dimensions": {
+            "@width": "21",
+            "@height": "9",
+            "@depth": "12",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "2",
+              "@author": "Ngozi",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "3",
+              "@author": "Chloé",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0057",
+          "@available": "true",
+          "name": "Quiet Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "118.41"
+          },
+          "category": "office",
+          "description": "The quiet backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "22",
+            "@height": "10",
+            "@depth": "13",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0058",
+          "@available": "true",
+          "name": "Rapid Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "155.54"
+          },
+          "category": [
+            "outdoor",
+            "gifts"
+          ],
+          "description": "The rapid lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "23",
+            "@height": "11",
+            "@depth": "14",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "4",
+            "@author": "Mateus",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0059",
+          "@available": "true",
+          "name": "Tiny Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "192.67"
+          },
+          "category": [
+            "home",
+            "travel",
+            "outdoor"
+          ],
+          "description": "The tiny pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "24",
+            "@height": "12",
+            "@depth": "15",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "5",
+              "@author": "Yūki",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "1",
+              "@author": "Ana",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0060",
+          "@available": "false",
+          "name": "Sturdy Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "229.80"
+          },
+          "category": "audio",
+          "description": "<b>Sturdy Speaker</b> & more",
+          "dimensions": {
+            "@width": "25",
+            "@height": "13",
+            "@depth": "1",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0061",
+          "@available": "true",
+          "name": "Bright Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "266.93"
+          },
+          "category": [
+            "gifts",
+            "office"
+          ],
+          "description": "The bright chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "26",
+            "@height": "14",
+            "@depth": "2",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "2",
+            "@author": "Zoë",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0062",
+          "@available": "true",
+          "name": "Humble Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "303.06"
+          },
+          "category": [
+            "travel",
+            "outdoor",
+            "gifts"
+          ],
+          "description": "The humble notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "27",
+            "@height": "15",
+            "@depth": "3",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "3",
+              "@author": "José",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "4",
+              "@author": "Björn",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0063",
+          "@available": "true",
+          "name": "Lucky Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "340.19"
+          },
+          "category": "kitchen",
+          "description": "The lucky kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "28",
+            "@height": "16",
+            "@depth": "4",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0064",
+          "@available": "true",
+          "name": "Golden Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "377.32"
+          },
+          "category": [
+            "office",
+            "audio"
+          ],
+          "description": "<b>Golden Clock</b> & more",
+          "dimensions": {
+            "@width": "29",
+            "@height": "17",
+            "@depth": "5",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "5",
+            "@author": "Søren",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0065",
+          "@available": "false",
+          "name": "Quiet Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "414.45"
+          },
+          "category": [
+            "outdoor",
+            "gifts",
+            "office"
+          ],
+          "description": "The quiet mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "30",
+            "@height": "18",
+            "@depth": "6",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "1",
+              "@author": "Łukasz",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "2",
+              "@author": "Ngozi",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0066",
+          "@available": "true",
+          "name": "Rapid Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "451.58"
+          },
+          "category": "home",
+          "description": "The rapid backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "31",
+            "@height": "19",
+            "@depth": "7",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0067",
+          "@available": "true",
+          "name": "Tiny Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "488.71"
+          },
+          "category": [
+            "audio",
+            "kitchen"
+          ],
+          "description": "The tiny lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "32",
+            "@height": "20",
+            "@depth": "8",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "3",
+            "@author": "Chloé",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0068",
+          "@available": "true",
+          "name": "Sturdy Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "25.84"
+          },
+          "category": [
+            "gifts",
+            "office",
+            "audio"
+          ],
+          "description": "<b>Sturdy Pen</b> & more",
+          "dimensions": {
+            "@width": "33",
+            "@height": "21",
+            "@depth": "9",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "4",
+              "@author": "Mateus",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "5",
+              "@author": "Yūki",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0069",
+          "@available": "true",
+          "name": "Bright Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "62.97"
+          },
+          "category": "travel",
+          "description": "The bright speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "34",
+            "@height": "22",
+            "@depth": "10",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0070",
+          "@available": "false",
+          "name": "Humble Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "99.10"
+          },
+          "category": [
+            "kitchen",
+            "home"
+          ],
+          "description": "The humble chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "35",
+            "@height": "23",
+            "@depth": "11",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "1",
+            "@author": "Ana",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0071",
+          "@available": "true",
+          "name": "Lucky Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "136.23"
+          },
+          "category": [
+            "office",
+            "audio",
+            "kitchen"
+          ],
+          "description": "The lucky notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "36",
+            "@height": "24",
+            "@depth": "12",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "2",
+              "@author": "Zoë",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "3",
+              "@author": "José",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0072",
+          "@available": "true",
+          "name": "Golden Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "173.36"
+          },
+          "category": "outdoor",
+          "description": "<b>Golden Kettle</b> & more",
+          "dimensions": {
+            "@width": "37",
+            "@height": "25",
+            "@depth": "13",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0073",
+          "@available": "true",
+          "name": "Quiet Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "210.49"
+          },
+          "category": [
+            "home",
+            "travel"
+          ],
+          "description": "The quiet clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "38",
+            "@height": "26",
+            "@depth": "14",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "4",
+            "@author": "Björn",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0074",
+          "@available": "true",
+          "name": "Rapid Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "247.62"
+          },
+          "category": [
+            "audio",
+            "kitchen",
+            "home"
+          ],
+          "description": "The rapid mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "39",
+            "@height": "27",
+            "@depth": "15",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "5",
+              "@author": "Søren",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "1",
+              "@author": "Łukasz",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0075",
+          "@available": "false",
+          "name": "Tiny Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "284.75"
+          },
+          "category": "gifts",
+          "description": "The tiny backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "40",
+            "@height": "3",
+            "@depth": "1",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0076",
+          "@available": "true",
+          "name": "Sturdy Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "321.88"
+          },
+          "category": [
+            "travel",
+            "outdoor"
+          ],
+          "description": "<b>Sturdy Lamp</b> & more",
+          "dimensions": {
+            "@width": "41",
+            "@height": "4",
+            "@depth": "2",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "2",
+            "@author": "Ngozi",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0077",
+          "@available": "true",
+          "name": "Bright Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "358.01"
+          },
+          "category": [
+            "kitchen",
+            "home",
+            "travel"
+          ],
+          "description": "The bright pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "42",
+            "@height": "5",
+            "@depth": "3",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "3",
+              "@author": "Chloé",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "4",
+              "@author": "Mateus",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0078",
+          "@available": "true",
+          "name": "Humble Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "395.14"
+          },
+          "category": "office",
+          "description": "The humble speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "43",
+            "@height": "6",
+            "@depth": "4",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0079",
+          "@available": "true",
+          "name": "Lucky Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "432.27"
+          },
+          "category": [
+            "outdoor",
+            "gifts"
+          ],
+          "description": "The lucky chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "44",
+            "@height": "7",
+            "@depth": "5",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "5",
+            "@author": "Yūki",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0080",
+          "@available": "false",
+          "name": "Golden Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "469.40"
+          },
+          "category": [
+            "home",
+            "travel",
+            "outdoor"
+          ],
+          "description": "<b>Golden Notebook</b> & more",
+          "dimensions": {
+            "@width": "5",
+            "@height": "8",
+            "@depth": "6",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "1",
+              "@author": "Ana",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "2",
+              "@author": "Zoë",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0081",
+          "@available": "true",
+          "name": "Quiet Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "506.53"
+          },
+          "category": "audio",
+          "description": "The quiet kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "6",
+            "@height": "9",
+            "@depth": "7",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0082",
+          "@available": "true",
+          "name": "Rapid Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "43.66"
+          },
+          "category": [
+            "gifts",
+            "office"
+          ],
+          "description": "The rapid clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "7",
+            "@height": "10",
+            "@depth": "8",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "3",
+            "@author": "José",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0083",
+          "@available": "true",
+          "name": "Tiny Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "80.79"
+          },
+          "category": [
+            "travel",
+            "outdoor",
+            "gifts"
+          ],
+          "description": "The tiny mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "8",
+            "@height": "11",
+            "@depth": "9",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "4",
+              "@author": "Björn",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "5",
+              "@author": "Søren",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0084",
+          "@available": "true",
+          "name": "Sturdy Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "117.92"
+          },
+          "category": "kitchen",
+          "description": "<b>Sturdy Backpack</b> & more",
+          "dimensions": {
+            "@width": "9",
+            "@height": "12",
+            "@depth": "10",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0085",
+          "@available": "false",
+          "name": "Bright Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "154.05"
+          },
+          "category": [
+            "office",
+            "audio"
+          ],
+          "description": "The bright lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "10",
+            "@height": "13",
+            "@depth": "11",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "1",
+            "@author": "Łukasz",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0086",
+          "@available": "true",
+          "name": "Humble Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "191.18"
+          },
+          "category": [
+            "outdoor",
+            "gifts",
+            "office"
+          ],
+          "description": "The humble pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "11",
+            "@height": "14",
+            "@depth": "12",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "2",
+              "@author": "Ngozi",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "3",
+              "@author": "Chloé",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0087",
+          "@available": "true",
+          "name": "Lucky Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "228.31"
+          },
+          "category": "home",
+          "description": "The lucky speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "12",
+            "@height": "15",
+            "@depth": "13",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0088",
+          "@available": "true",
+          "name": "Golden Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "265.44"
+          },
+          "category": [
+            "audio",
+            "kitchen"
+          ],
+          "description": "<b>Golden Chair</b> & more",
+          "dimensions": {
+            "@width": "13",
+            "@height": "16",
+            "@depth": "14",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "4",
+            "@author": "Mateus",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0089",
+          "@available": "true",
+          "name": "Quiet Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "302.57"
+          },
+          "category": [
+            "gifts",
+            "office",
+            "audio"
+          ],
+          "description": "The quiet notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "14",
+            "@height": "17",
+            "@depth": "15",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "5",
+              "@author": "Yūki",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "1",
+              "@author": "Ana",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0090",
+          "@available": "false",
+          "name": "Rapid Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "339.70"
+          },
+          "category": "travel",
+          "description": "The rapid kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "15",
+            "@height": "18",
+            "@depth": "1",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0091",
+          "@available": "true",
+          "name": "Tiny Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "376.83"
+          },
+          "category": [
+            "kitchen",
+            "home"
+          ],
+          "description": "The tiny clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "16",
+            "@height": "19",
+            "@depth": "2",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "2",
+            "@author": "Zoë",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0092",
+          "@available": "true",
+          "name": "Sturdy Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "413.96"
+          },
+          "category": [
+            "office",
+            "audio",
+            "kitchen"
+          ],
+          "description": "<b>Sturdy Mug</b> & more",
+          "dimensions": {
+            "@width": "17",
+            "@height": "20",
+            "@depth": "3",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "3",
+              "@author": "José",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "4",
+              "@author": "Björn",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0093",
+          "@available": "true",
+          "name": "Bright Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "450.09"
+          },
+          "category": "outdoor",
+          "description": "The bright backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "18",
+            "@height": "21",
+            "@depth": "4",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0094",
+          "@available": "true",
+          "name": "Humble Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "487.22"
+          },
+          "category": [
+            "home",
+            "travel"
+          ],
+          "description": "The humble lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "19",
+            "@height": "22",
+            "@depth": "5",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "5",
+            "@author": "Søren",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0095",
+          "@available": "false",
+          "name": "Lucky Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "24.35"
+          },
+          "category": [
+            "audio",
+            "kitchen",
+            "home"
+          ],
+          "description": "The lucky pen, model 6 — 3 year warranty.",
+          "dimensions": {
+            "@width": "20",
+            "@height": "23",
+            "@depth": "6",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "1",
+              "@author": "Łukasz",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "2",
+              "@author": "Ngozi",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0096",
+          "@available": "true",
+          "name": "Golden Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "61.48"
+          },
+          "category": "gifts",
+          "description": "<b>Golden Speaker</b> & more",
+          "dimensions": {
+            "@width": "21",
+            "@height": "24",
+            "@depth": "7",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0097",
+          "@available": "true",
+          "name": "Quiet Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "98.61"
+          },
+          "category": [
+            "travel",
+            "outdoor"
+          ],
+          "description": "The quiet chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "22",
+            "@height": "25",
+            "@depth": "8",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "3",
+            "@author": "Chloé",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0098",
+          "@available": "true",
+          "name": "Rapid Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "135.74"
+          },
+          "category": [
+            "kitchen",
+            "home",
+            "travel"
+          ],
+          "description": "The rapid notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "23",
+            "@height": "26",
+            "@depth": "9",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "4",
+              "@author": "Mateus",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "5",
+              "@author": "Yūki",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0099",
+          "@available": "true",
+          "name": "Tiny Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "172.87"
+          },
+          "category": "office",
+          "description": "The tiny kettle, model 1 — 1 year warranty.",
+          "dimensions": {
+            "@width": "24",
+            "@height": "27",
+            "@depth": "10",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0100",
+          "@available": "false",
+          "name": "Sturdy Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "209.00"
+          },
+          "category": [
+            "outdoor",
+            "gifts"
+          ],
+          "description": "<b>Sturdy Clock</b> & more",
+          "dimensions": {
+            "@width": "25",
+            "@height": "3",
+            "@depth": "11",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "1",
+            "@author": "Ana",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0101",
+          "@available": "true",
+          "name": "Bright Mug",
+          "price": {
+            "@currency": "BRL",
+            "#text": "246.13"
+          },
+          "category": [
+            "home",
+            "travel",
+            "outdoor"
+          ],
+          "description": "The bright mug, model 3 — 3 year warranty.",
+          "dimensions": {
+            "@width": "26",
+            "@height": "4",
+            "@depth": "12",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "2",
+              "@author": "Zoë",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "3",
+              "@author": "José",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0102",
+          "@available": "true",
+          "name": "Humble Backpack",
+          "price": {
+            "@currency": "BRL",
+            "#text": "283.26"
+          },
+          "category": "audio",
+          "description": "The humble backpack, model 4 — 1 year warranty.",
+          "dimensions": {
+            "@width": "27",
+            "@height": "5",
+            "@depth": "13",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0103",
+          "@available": "true",
+          "name": "Lucky Lamp",
+          "price": {
+            "@currency": "BRL",
+            "#text": "320.39"
+          },
+          "category": [
+            "gifts",
+            "office"
+          ],
+          "description": "The lucky lamp, model 5 — 2 year warranty.",
+          "dimensions": {
+            "@width": "28",
+            "@height": "6",
+            "@depth": "14",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "4",
+            "@author": "Björn",
+            "#text": "Muito bom! Recomendo."
+          }
+        },
+        {
+          "@sku": "MID-0104",
+          "@available": "true",
+          "name": "Golden Pen",
+          "price": {
+            "@currency": "BRL",
+            "#text": "357.52"
+          },
+          "category": [
+            "travel",
+            "outdoor",
+            "gifts"
+          ],
+          "description": "<b>Golden Pen</b> & more",
+          "dimensions": {
+            "@width": "29",
+            "@height": "7",
+            "@depth": "15",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "5",
+              "@author": "Søren",
+              "#text": "Works as described."
+            },
+            {
+              "@rating": "1",
+              "@author": "Łukasz",
+              "#text": "Great value & fast delivery."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0105",
+          "@available": "false",
+          "name": "Quiet Speaker",
+          "price": {
+            "@currency": "BRL",
+            "#text": "394.65"
+          },
+          "category": "kitchen",
+          "description": "The quiet speaker, model 7 — 1 year warranty.",
+          "dimensions": {
+            "@width": "30",
+            "@height": "8",
+            "@depth": "1",
+            "@unit": "cm"
+          }
+        },
+        {
+          "@sku": "MID-0106",
+          "@available": "true",
+          "name": "Rapid Chair",
+          "price": {
+            "@currency": "BRL",
+            "#text": "431.78"
+          },
+          "category": [
+            "office",
+            "audio"
+          ],
+          "description": "The rapid chair, model 8 — 2 year warranty.",
+          "dimensions": {
+            "@width": "31",
+            "@height": "9",
+            "@depth": "2",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "2",
+            "@author": "Ngozi",
+            "#text": "Works as described."
+          }
+        },
+        {
+          "@sku": "MID-0107",
+          "@available": "true",
+          "name": "Tiny Notebook",
+          "price": {
+            "@currency": "BRL",
+            "#text": "468.91"
+          },
+          "category": [
+            "outdoor",
+            "gifts",
+            "office"
+          ],
+          "description": "The tiny notebook, model 9 — 3 year warranty.",
+          "dimensions": {
+            "@width": "32",
+            "@height": "10",
+            "@depth": "3",
+            "@unit": "cm"
+          },
+          "review": [
+            {
+              "@rating": "3",
+              "@author": "Chloé",
+              "#text": "Muito bom! Recomendo."
+            },
+            {
+              "@rating": "4",
+              "@author": "Mateus",
+              "#text": "The \"premium\" finish scratches easily."
+            }
+          ]
+        },
+        {
+          "@sku": "MID-0108",
+          "@available": "true",
+          "name": "Sturdy Kettle",
+          "price": {
+            "@currency": "BRL",
+            "#text": "505.04"
+          },
+          "category": "home",
+          "description": "<b>Sturdy Kettle</b> & more",
+          "dimensions": {
+            "@width": "33",
+            "@height": "11",
+            "@depth": "4",
+            "@unit": "cm"
+          },
+          "tags": ""
+        },
+        {
+          "@sku": "MID-0109",
+          "@available": "true",
+          "name": "Bright Clock",
+          "price": {
+            "@currency": "BRL",
+            "#text": "42.17"
+          },
+          "category": [
+            "audio",
+            "kitchen"
+          ],
+          "description": "The bright clock, model 2 — 2 year warranty.",
+          "dimensions": {
+            "@width": "34",
+            "@height": "12",
+            "@depth": "5",
+            "@unit": "cm"
+          },
+          "review": {
+            "@rating": "5",
+            "@author": "Yūki",
+            "#text": "Muito bom! Recomendo."
+          }
+        }
+      ]
+    }
+  }
+}

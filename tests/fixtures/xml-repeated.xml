@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<library>
+  <book id="1">
+    <title>Dom Casmurro</title>
+    <author>Machado de Assis</author>
+    <year>1899</year>
+  </book>
+  <magazine>Piauí 1</magazine>
+  <book id="2">
+    <title>Good Omens</title>
+    <author>Terry Pratchett</author>
+    <author>Neil Gaiman</author>
+    <year>1990</year>
+  </book>
+  <book id="3">
+    <title>Untitled</title>
+    <tag/>
+    <tag></tag>
+    <tag>draft</tag>
+  </book>
+  <magazine>Piauí 2</magazine>
+  <magazine/>
+  <shelf/>
+  <shelf>
+    <row><slot>a</slot><slot>b</slot></row>
+    <row><slot>c</slot></row>
+  </shelf>
+</library>

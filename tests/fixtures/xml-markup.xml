@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- A comment before the root -->
+<?xml-stylesheet type="text/xsl" href="style.xsl"?>
+
+<doc>
+  <!-- a comment between children -->
+  <script><![CDATA[if (a < b && c > d) { alert("]]&gt;"); }]]></script>
+  <note>before<!-- hidden -->after</note>
+  <pi>one<?render fast?>two</pi>
+  <joined>text <![CDATA[<raw>]]> more &amp; <![CDATA[&amp;]]></joined>
+  <empty><![CDATA[]]></empty>
+  <spaces><![CDATA[   ]]></spaces>
+  <?app-instruction data with ? marks?>
+  <dashes>a-b--c, - and -></dashes>
+  <selfclosing/>
+  <a><!----></a>
+  <b><?target?></b>
+</doc>
+<!-- a trailing comment -->
+<?trailing pi?>
+

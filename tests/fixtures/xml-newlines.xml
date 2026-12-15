@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lines>
+  <crlf>one
+two
+three</crlf>
+  <cr>onetwothree</cr>
+  <both>a
+b
+
+c</both>
+  <attr value="tab	here
+new linecr" spaces="  two  spaces  "
+        multi='line
+  value'/>
+  <refs value="&#13;&#10;&#9;kept">&#13;&#10;also&#13;</refs>
+  <cdata><![CDATA[x
+yz]]></cdata>
+</lines>

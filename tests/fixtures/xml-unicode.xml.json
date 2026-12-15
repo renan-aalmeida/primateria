@@ -1,0 +1,21 @@
+{
+  "répertoire": {
+    "@langue": "français",
+    "entrée": {
+      "@nom": "Zoë",
+      "@ville": "São Paulo",
+      "#text": "Olá, mundo! Ça va? Ünïcödé"
+    },
+    "名前": {
+      "@読み": "なまえ",
+      "#text": "山田太郎"
+    },
+    "ελληνικά": "Καλημέρα κόσμε",
+    "русский": "Привет, мир",
+    "emoji": "🎉 Midas 🦀 — “quotes” ‘single’ … ½ € ™",
+    "rtl": "שלום עולם · مرحبا بالعالم",
+    "combining": "é vs é",
+    "astral": "𝔘𝔫𝔦𝔠𝔬𝔡𝔢 𠜎",
+    "zero-width": "a​b﻿c"
+  }
+}

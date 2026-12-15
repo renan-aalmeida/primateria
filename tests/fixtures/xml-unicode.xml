@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<répertoire langue="français">
+  <entrée nom="Zoë" ville="São Paulo">Olá, mundo! Ça va? Ünïcödé</entrée>
+  <名前 読み="なまえ">山田太郎</名前>
+  <ελληνικά>Καλημέρα κόσμε</ελληνικά>
+  <русский>Привет, мир</русский>
+  <emoji>🎉 Midas 🦀 — “quotes” ‘single’ … ½ € ™</emoji>
+  <rtl>שלום עולם · مرحبا بالعالم</rtl>
+  <combining>e&#x301; vs é</combining>
+  <astral>𝔘𝔫𝔦𝔠𝔬𝔡𝔢 𠜎</astral>
+  <zero-width>a&#x200B;b&#xFEFF;c</zero-width>
+</répertoire>

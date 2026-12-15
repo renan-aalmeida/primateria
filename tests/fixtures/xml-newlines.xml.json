@@ -1,0 +1,17 @@
+{
+  "lines": {
+    "crlf": "one\ntwo\nthree",
+    "cr": "one\ntwo\nthree",
+    "both": "a\n\nb\n\nc\n\n",
+    "attr": {
+      "@value": "tab here new line cr",
+      "@spaces": "  two  spaces  ",
+      "@multi": "line   value"
+    },
+    "refs": {
+      "@value": "\r\n\tkept",
+      "#text": "\r\nalso\r"
+    },
+    "cdata": "x\ny\nz"
+  }
+}

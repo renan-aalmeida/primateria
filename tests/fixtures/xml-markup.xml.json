@@ -1,0 +1,14 @@
+{
+  "doc": {
+    "script": "if (a < b && c > d) { alert(\"]]&gt;\"); }",
+    "note": "beforeafter",
+    "pi": "onetwo",
+    "joined": "text <raw> more & &amp;",
+    "empty": "",
+    "spaces": "   ",
+    "dashes": "a-b--c, - and ->",
+    "selfclosing": "",
+    "a": "",
+    "b": ""
+  }
+}
