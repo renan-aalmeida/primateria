@@ -1,10 +1,11 @@
-//! Baseline JPEG encoder: any pixel format in (alpha is ignored), 4:4:4 `SOF0`
-//! at quality 90 out.
+//! Baseline JPEG encoder: any pixel format in, 4:4:4 `SOF0` out at
+//! `EncodeOptions::quality` (default 90).
 //!
-//! The pipeline is RGB -> YCbCr, level shift, integer FDCT, Annex K
-//! quantisation, zig-zag, Annex K Huffman coding, `0xFF00` stuffing, and
-//! one-bit padding of the final byte. Right and bottom edges are replicated
-//! so partial blocks hold real edge pixels. The result is deterministic.
+//! The pipeline is alpha compositing onto `EncodeOptions::background`,
+//! RGB -> YCbCr, level shift, integer FDCT, Annex K quantisation, zig-zag,
+//! Annex K Huffman coding, `0xFF00` stuffing, and one-bit padding of the
+//! final byte. Right and bottom edges are replicated so partial blocks hold
+//! real edge pixels. The result is deterministic.
 
 use midas_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
 
@@ -16,19 +17,21 @@ use crate::huffman::{
 };
 use crate::quant::{scaled_table, ANNEX_K_CHROMA, ANNEX_K_LUMA, ZIGZAG};
 
-/// Fixed encoder quality, matching libjpeg's curve at `-quality 90`.
+/// Default encoder quality, matching libjpeg's curve at `-quality 90`.
 pub(crate) const QUALITY: u32 = 90;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct JpegEncoder;
 
 impl Encoder for JpegEncoder {
-    /// Converts the input to `Rgba8` first. `Corrupt("image buffer: size
-    /// mismatch")` when the buffer length does not match its dimensions;
+    /// Converts the input to `Rgba8` first. `InvalidOption` when
+    /// `opts.validate()` fails; `Corrupt("image buffer: size mismatch")`
+    /// when the buffer length does not match its dimensions;
     /// `Corrupt("jpeg: pixel data size mismatch")` for a zero dimension;
     /// `LimitExceeded("dimension")` when width or height exceeds 65535, the
     /// largest value the 16-bit `SOF0` fields can hold.
-    fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
+    fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>> {
+        opts.validate()?;
         let image = obj.as_image().ok_or(Error::UnsupportedFormat)?;
         let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
         let expected = ImageBuffer::expected_len(buffer.width, buffer.height, PixelFormat::Rgba8)
@@ -38,7 +41,14 @@ impl Encoder for JpegEncoder {
         }
         let width = u16::try_from(buffer.width).map_err(|_| Error::LimitExceeded("dimension"))?;
         let height = u16::try_from(buffer.height).map_err(|_| Error::LimitExceeded("dimension"))?;
-        Ok(encode_rgba8(width, height, &buffer.data))
+        let quality = opts.quality().map_or(QUALITY, u32::from);
+        Ok(encode_rgba8(
+            width,
+            height,
+            &buffer.data,
+            quality,
+            opts.background(),
+        ))
     }
 }
 
@@ -52,15 +62,33 @@ pub(crate) struct EncComponent<'a> {
     pub quant_table: u8,
 }
 
-fn encode_rgba8(width: u16, height: u16, rgba: &[u8]) -> Vec<u8> {
+/// `(c*a + bg*(255-a) + 127) / 255` per channel: alpha 255 keeps `c`,
+/// alpha 0 gives `bg`.
+fn composite([r, g, b, a]: [u8; 4], background: [u8; 3]) -> [u8; 3] {
+    let a = u32::from(a);
+    let over = |c: u8, bg: u8| ((u32::from(c) * a + u32::from(bg) * (255 - a) + 127) / 255) as u8;
+    [
+        over(r, background[0]),
+        over(g, background[1]),
+        over(b, background[2]),
+    ]
+}
+
+/// `rgba.len()` is `4 * width * height`; `quality` is `1..=100`.
+fn encode_rgba8(
+    width: u16,
+    height: u16,
+    rgba: &[u8],
+    quality: u32,
+    background: [u8; 3],
+) -> Vec<u8> {
     let pixels = usize::from(width) * usize::from(height);
     let mut y = vec![0u8; pixels];
     let mut cb = vec![0u8; pixels];
     let mut cr = vec![0u8; pixels];
-    for index in 0..pixels {
-        let offset = index * 4;
-        let (luma, blue, red) =
-            colour::rgb_to_ycbcr(rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+    for (index, &pixel) in rgba.as_chunks::<4>().0.iter().enumerate() {
+        let [r, g, b] = composite(pixel, background);
+        let (luma, blue, red) = colour::rgb_to_ycbcr(r, g, b);
         y[index] = luma;
         cb[index] = blue;
         cr[index] = red;
@@ -94,13 +122,25 @@ fn encode_rgba8(width: u16, height: u16, rgba: &[u8]) -> Vec<u8> {
             quant_table: 1,
         },
     ];
-    write_jpeg(width, height, &components)
+    write_jpeg_at(width, height, &components, quality)
 }
 
-/// Writes a complete baseline JPEG for the supplied component planes.
+/// `write_jpeg_at` with the default quality.
+#[cfg(test)]
 pub(crate) fn write_jpeg(width: u16, height: u16, components: &[EncComponent<'_>]) -> Vec<u8> {
-    let luma_quant = scaled_table(&ANNEX_K_LUMA, QUALITY);
-    let chroma_quant = scaled_table(&ANNEX_K_CHROMA, QUALITY);
+    write_jpeg_at(width, height, components, QUALITY)
+}
+
+/// Writes a complete baseline JPEG for the supplied component planes;
+/// `quality` is `1..=100`.
+fn write_jpeg_at(
+    width: u16,
+    height: u16,
+    components: &[EncComponent<'_>],
+    quality: u32,
+) -> Vec<u8> {
+    let luma_quant = scaled_table(&ANNEX_K_LUMA, quality);
+    let chroma_quant = scaled_table(&ANNEX_K_CHROMA, quality);
 
     let mut out = Vec::new();
     out.extend_from_slice(&[0xFF, 0xD8]); // SOI
@@ -609,6 +649,28 @@ mod tests {
         }
         let mean = total as f64 / f64::from(width * height * 3);
         assert!(mean <= 5.0, "mean abs error {mean}");
+    }
+
+    #[test]
+    fn composite_exact_values() {
+        let white = EncodeOptions::default().background();
+        let custom = [10, 20, 30];
+        // Alpha 255 keeps the colour, alpha 0 is exactly the background.
+        assert_eq!(composite([200, 100, 50, 255], white), [200, 100, 50]);
+        assert_eq!(composite([200, 100, 50, 255], custom), [200, 100, 50]);
+        assert_eq!(composite([200, 100, 50, 0], white), [255, 255, 255]);
+        assert_eq!(composite([200, 100, 50, 0], custom), [10, 20, 30]);
+        // (c*128 + bg*127 + 127) / 255.
+        assert_eq!(composite([200, 100, 50, 128], white), [227, 177, 152]);
+        assert_eq!(composite([200, 100, 50, 128], custom), [105, 60, 40]);
+    }
+
+    #[test]
+    fn composite_is_identity_at_full_alpha_for_every_value() {
+        for c in 0..=255u8 {
+            assert_eq!(composite([c, c, c, 255], [0, 128, 255]), [c, c, c]);
+            assert_eq!(composite([c, c, c, 0], [0, 128, 255]), [0, 128, 255]);
+        }
     }
 
     #[test]
