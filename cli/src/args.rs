@@ -7,6 +7,7 @@ pub(crate) enum Command {
     Convert {
         input: PathBuf,
         output: PathBuf,
+        from: Option<FormatId>,
         to: Option<FormatId>,
         options: EncodeOptions,
     },
@@ -25,18 +26,24 @@ pub(crate) enum ParseOutcome {
 
 pub(crate) const USAGE: &str = "\
 usage:
-  midas convert <input> <output> [--to <format>] [--quality <1-100>] [--background <RRGGBB>]
+  midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>]
+                [--background <RRGGBB>]
   midas probe <input>
   midas formats
   midas help
 
+convert and probe detect the source format from the content; when that is
+ambiguous, the input file's extension decides
+
 convert options:
+  --from <format>        source format; skips detection
   --to <format>          target format; default: the output file's extension
   --quality <1-100>      JPEG quality; default 90
   --background <RRGGBB>  hex colour behind transparent pixels in formats
                          without alpha (JPEG); default ffffff
 
-run 'midas formats' to list the formats compiled into this build
+run 'midas formats' to list the formats compiled into this build, with their class
+(a file converts only to formats of its own class)
 exit codes: 0 ok, 1 conversion error, 2 usage";
 
 /// `argv` excludes the program name.
@@ -61,6 +68,7 @@ pub(crate) fn parse(argv: &[String]) -> ParseOutcome {
 
 fn parse_convert(args: &[String]) -> ParseOutcome {
     let mut operands: Vec<PathBuf> = Vec::new();
+    let mut from: Option<FormatId> = None;
     let mut to: Option<FormatId> = None;
     let mut options = EncodeOptions::default();
     let mut seen: Vec<&str> = Vec::new();
@@ -68,7 +76,7 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
 
     while index < args.len() {
         let arg = args[index].as_str();
-        if !matches!(arg, "--to" | "--quality" | "--background") {
+        if !matches!(arg, "--from" | "--to" | "--quality" | "--background") {
             operands.push(PathBuf::from(arg));
             index += 1;
             continue;
@@ -81,6 +89,10 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
         }
         seen.push(arg);
         match arg {
+            "--from" => match FormatId::from_name(value) {
+                Some(format) => from = Some(format),
+                None => return ParseOutcome::UsageError(format!("unknown source format: {value}")),
+            },
             "--to" => match FormatId::from_name(value) {
                 Some(format) => to = Some(format),
                 None => return ParseOutcome::UsageError(format!("unknown target format: {value}")),
@@ -114,6 +126,7 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
             ParseOutcome::Run(Command::Convert {
                 input,
                 output,
+                from,
                 to,
                 options,
             })
@@ -158,6 +171,7 @@ mod tests {
             ParseOutcome::Run(Command::Convert {
                 input: PathBuf::from("a.webp"),
                 output: PathBuf::from("b.png"),
+                from: None,
                 to: None,
                 options: EncodeOptions::default(),
             })
@@ -172,6 +186,7 @@ mod tests {
             ParseOutcome::Run(Command::Convert {
                 input: PathBuf::from("a.webp"),
                 output: PathBuf::from("b.bin"),
+                from: None,
                 to: Some(FormatId::Png),
                 options: EncodeOptions::default(),
             })
@@ -194,6 +209,7 @@ mod tests {
             ParseOutcome::Run(Command::Convert {
                 input: PathBuf::from("a.png"),
                 output: PathBuf::from("b.jpg"),
+                from: None,
                 to: None,
                 options: EncodeOptions::default()
                     .with_quality(75)
