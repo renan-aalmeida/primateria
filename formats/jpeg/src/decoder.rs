@@ -1,7 +1,9 @@
-//! Sequential (`SOF0`/`SOF1`) Huffman JPEG decoder producing `Rgba8`.
+//! Sequential (`SOF0`/`SOF1`) and progressive (`SOF2`) Huffman JPEG decoder
+//! producing `Rgba8`.
 //!
-//! Scans may interleave components or carry one each; every block is
-//! inverse-transformed as it decodes.
+//! Sequential scans are inverse-transformed block by block as they decode.
+//! Progressive scans refine a coefficient store that holds the whole frame,
+//! and the inverse transform runs once after the last scan.
 //!
 //! Grayscale input is replicated to RGB and alpha is always 255. Chroma
 //! upsampling is nearest-neighbour, i.e. each chroma sample is repeated over
@@ -15,6 +17,11 @@ use crate::huffman::{receive_extend, DecodeTable};
 use crate::idct::idct_islow;
 use crate::marker::{Frame, Parser, Scan, ScanComponent};
 use crate::quant::ZIGZAG;
+
+/// Progressive scans past this count are refused: each one re-walks the
+/// whole frame, so an unbounded count lets a small file burn unbounded CPU.
+/// Matches libjpeg-turbo's `TJPARAM_SCANLIMIT` suggestion.
+const MAX_PROGRESSIVE_SCANS: usize = 500;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct JpegDecoder;
@@ -96,6 +103,7 @@ fn mcu_grid(width: u32, height: u32, max_h: u32, max_v: u32) -> (u32, u32) {
 /// Per-scan entropy decoder state, cleared at every restart marker.
 struct ScanState {
     predictors: Vec<i32>,
+    eob_run: u32,
 }
 
 fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
@@ -107,9 +115,6 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
         .frame
         .clone()
         .ok_or(Error::Corrupt("jpeg: missing frame"))?;
-    if frame.progressive {
-        return Err(Error::UnsupportedFeature("jpeg: progressive JPEG"));
-    }
     let width = u32::from(frame.width);
     let height = u32::from(frame.height);
     limits.check_dimensions(width, height)?;
@@ -117,6 +122,8 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
     let (max_h, max_v) = max_sampling(&frame);
     let (mcu_cols, mcu_rows) = mcu_grid(width, height, max_h, max_v);
 
+    // Every component's block grid, padded to whole MCUs.
+    let mut blocks = Vec::with_capacity(frame.components.len());
     let mut planes = Vec::with_capacity(frame.components.len());
     for component in &frame.components {
         let blocks_wide = mcu_cols
@@ -125,7 +132,33 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
         let blocks_high = mcu_rows
             .checked_mul(u32::from(component.v))
             .ok_or(Error::LimitExceeded("pixels"))?;
+        blocks.push((blocks_wide, blocks_high));
         planes.push(Plane::new(blocks_wide, blocks_high)?);
+    }
+
+    let mut coefficients: Vec<Vec<[i16; 64]>> = Vec::new();
+    if frame.progressive {
+        // Progressive keeps every coefficient until the last scan, so bound
+        // them by the sample budget Limits grants: max_pixels per component.
+        // shortcut: MCU padding counts against the budget, so a frame within
+        // one MCU of max_pixels is refused; give Limits a coefficient budget
+        // if that ever matters.
+        let total = blocks.iter().fold(0u64, |sum, &(wide, high)| {
+            sum.saturating_add(
+                u64::from(wide)
+                    .saturating_mul(u64::from(high))
+                    .saturating_mul(64),
+            )
+        });
+        let budget = limits
+            .max_pixels
+            .saturating_mul(frame.components.len() as u64);
+        if total > budget {
+            return Err(Error::LimitExceeded("pixels"));
+        }
+        for &(wide, high) in &blocks {
+            coefficients.push(vec![[0i16; 64]; wide as usize * high as usize]);
+        }
     }
 
     let component_count = frame.components.len();
@@ -133,7 +166,12 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
     // libjpeg), so a later DQT cannot change already-decoded coefficients.
     let mut quant: Vec<Option<[u16; 64]>> = vec![None; component_count];
     let mut scanned = vec![false; component_count];
+    let mut scan_count = 0usize;
     loop {
+        scan_count += 1;
+        if scan_count > MAX_PROGRESSIVE_SCANS {
+            return Err(Error::LimitExceeded("scans"));
+        }
         for scan_component in &scan.components {
             let index = scan_component.index;
             if scanned[index] && !frame.progressive {
@@ -148,33 +186,59 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
         let mut bit_reader = BitReader::new(input, parser.position());
         let mut state = ScanState {
             predictors: vec![0; component_count],
+            eob_run: 0,
         };
         let restart_interval = parser.restart_interval;
-        for_each_block(
-            &mut bit_reader,
-            &frame,
-            &scan,
-            restart_interval,
-            &mut state,
-            |bit_reader, state, scan_component, col, row| {
-                let index = scan_component.index;
-                let quant = quant[index]
-                    .as_ref()
-                    .ok_or(Error::Corrupt("jpeg: missing table"))?;
-                let mut coefficients = [0i32; 64];
-                decode_block(
-                    bit_reader,
-                    table(&parser.dc_tables, scan_component.dc_table)?,
-                    table(&parser.ac_tables, scan_component.ac_table)?,
-                    &mut state.predictors[index],
-                    &mut coefficients,
-                )?;
-                let mut samples = [0u8; 64];
-                idct_islow(&coefficients, quant, &mut samples);
-                planes[index].write_block(col, row, &samples);
-                Ok(())
-            },
-        )?;
+        if frame.progressive {
+            for_each_block(
+                &mut bit_reader,
+                &frame,
+                &scan,
+                restart_interval,
+                &mut state,
+                |bit_reader, state, scan_component, col, row| {
+                    let index = scan_component.index;
+                    let blocks_wide = blocks[index].0 as usize;
+                    let block = coefficients[index]
+                        .get_mut(row as usize * blocks_wide + col as usize)
+                        .ok_or(Error::Corrupt("jpeg: invalid block"))?;
+                    decode_progressive_block(
+                        bit_reader,
+                        &parser,
+                        &scan,
+                        scan_component,
+                        state,
+                        block,
+                    )
+                },
+            )?;
+        } else {
+            for_each_block(
+                &mut bit_reader,
+                &frame,
+                &scan,
+                restart_interval,
+                &mut state,
+                |bit_reader, state, scan_component, col, row| {
+                    let index = scan_component.index;
+                    let quant = quant[index]
+                        .as_ref()
+                        .ok_or(Error::Corrupt("jpeg: missing table"))?;
+                    let mut coefficients = [0i32; 64];
+                    decode_block(
+                        bit_reader,
+                        table(&parser.dc_tables, scan_component.dc_table)?,
+                        table(&parser.ac_tables, scan_component.ac_table)?,
+                        &mut state.predictors[index],
+                        &mut coefficients,
+                    )?;
+                    let mut samples = [0u8; 64];
+                    idct_islow(&coefficients, quant, &mut samples);
+                    planes[index].write_block(col, row, &samples);
+                    Ok(())
+                },
+            )?;
+        }
 
         bit_reader.align();
         parser.seek(bit_reader.position());
@@ -185,6 +249,20 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
     }
     if scanned.contains(&false) {
         return Err(Error::Corrupt("jpeg: missing scan"));
+    }
+
+    for (index, component_blocks) in coefficients.iter().enumerate() {
+        let quant = quant[index]
+            .as_ref()
+            .ok_or(Error::Corrupt("jpeg: missing table"))?;
+        let blocks_wide = blocks[index].0 as usize;
+        for (block_index, block) in component_blocks.iter().enumerate() {
+            let mut samples = [0u8; 64];
+            idct_islow(&block.map(i32::from), quant, &mut samples);
+            let col = (block_index % blocks_wide) as u32;
+            let row = (block_index / blocks_wide) as u32;
+            planes[index].write_block(col, row, &samples);
+        }
     }
 
     let output_len = ImageBuffer::expected_len(width, height, PixelFormat::Rgba8)
@@ -277,6 +355,9 @@ where
                 && mcu_index != 0
                 && mcu_index.is_multiple_of(u64::from(restart_interval))
             {
+                if state.eob_run != 0 {
+                    return Err(Error::Corrupt("jpeg: EOB run overflow"));
+                }
                 let expected = 0xD0 + (restart_count & 7) as u8;
                 bit_reader.read_restart(expected)?;
                 state
@@ -307,6 +388,195 @@ where
             }
             mcu_index += 1;
         }
+    }
+    // A valid encoder ends every EOB run at the last block of the scan.
+    if state.eob_run != 0 {
+        return Err(Error::Corrupt("jpeg: EOB run overflow"));
+    }
+    Ok(())
+}
+
+/// Decodes one block of a progressive scan into `block` (T.81 G.1.2).
+fn decode_progressive_block(
+    bit_reader: &mut BitReader<'_>,
+    parser: &Parser<'_>,
+    scan: &Scan,
+    scan_component: &ScanComponent,
+    state: &mut ScanState,
+    block: &mut [i16; 64],
+) -> Result<()> {
+    let al = u32::from(scan.al);
+    if scan.spectral_start == 0 {
+        if scan.ah != 0 {
+            // DC refinement: one raw bit per block.
+            if bit_reader.read_bit()? == 1 {
+                block[0] |= 1 << al;
+            }
+            return Ok(());
+        }
+        let dc_table = table(&parser.dc_tables, scan_component.dc_table)?;
+        let category = u32::from(dc_table.decode(bit_reader)?);
+        if category > 11 {
+            return Err(Error::Corrupt("jpeg: invalid coefficient"));
+        }
+        let diff = if category == 0 {
+            0
+        } else {
+            receive_extend(bit_reader.read_bits(category)?, category)
+        };
+        let predictor = &mut state.predictors[scan_component.index];
+        *predictor = predictor.wrapping_add(diff);
+        // Hostile streams can drift the predictor; truncation is harmless.
+        block[0] = predictor.wrapping_shl(al) as i16;
+        return Ok(());
+    }
+
+    let ac_table = table(&parser.ac_tables, scan_component.ac_table)?;
+    let start = usize::from(scan.spectral_start);
+    let end = usize::from(scan.spectral_end);
+    if scan.ah == 0 {
+        decode_ac_first(
+            bit_reader,
+            ac_table,
+            block,
+            start,
+            end,
+            al,
+            &mut state.eob_run,
+        )
+    } else {
+        decode_ac_refine(
+            bit_reader,
+            ac_table,
+            block,
+            start,
+            end,
+            al,
+            &mut state.eob_run,
+        )
+    }
+}
+
+/// Reads an `EOBn` run length: `2^n` plus `n` extra bits (T.81 G.1.2.2).
+fn read_eob_run(bit_reader: &mut BitReader<'_>, run: u32) -> Result<u32> {
+    Ok((1u32 << run) + bit_reader.read_bits(run)?)
+}
+
+fn decode_ac_first(
+    bit_reader: &mut BitReader<'_>,
+    ac_table: &DecodeTable,
+    block: &mut [i16; 64],
+    start: usize,
+    end: usize,
+    al: u32,
+    eob_run: &mut u32,
+) -> Result<()> {
+    if *eob_run > 0 {
+        *eob_run -= 1;
+        return Ok(());
+    }
+    let mut k = start;
+    while k <= end {
+        let symbol = ac_table.decode(bit_reader)?;
+        let run = u32::from(symbol >> 4);
+        let size = u32::from(symbol & 0x0F);
+        if size == 0 {
+            if run == 15 {
+                k += 16;
+                continue;
+            }
+            *eob_run = read_eob_run(bit_reader, run)? - 1;
+            break;
+        }
+        if size > 10 {
+            return Err(Error::Corrupt("jpeg: invalid coefficient"));
+        }
+        k += run as usize;
+        if k > end {
+            return Err(Error::Corrupt("jpeg: invalid coefficient"));
+        }
+        let value = receive_extend(bit_reader.read_bits(size)?, size);
+        block[ZIGZAG[k]] = value.wrapping_shl(al) as i16;
+        k += 1;
+    }
+    Ok(())
+}
+
+/// Applies one correction bit to an already non-zero coefficient.
+fn refine_nonzero(bit_reader: &mut BitReader<'_>, coefficient: &mut i16, al: u32) -> Result<()> {
+    let bit: i16 = 1 << al;
+    if bit_reader.read_bit()? == 1 && *coefficient & bit == 0 {
+        *coefficient = if *coefficient >= 0 {
+            coefficient.wrapping_add(bit)
+        } else {
+            coefficient.wrapping_sub(bit)
+        };
+    }
+    Ok(())
+}
+
+/// AC successive-approximation refinement, following libjpeg's
+/// `decode_mcu_AC_refine` (T.81 G.1.2.3).
+fn decode_ac_refine(
+    bit_reader: &mut BitReader<'_>,
+    ac_table: &DecodeTable,
+    block: &mut [i16; 64],
+    start: usize,
+    end: usize,
+    al: u32,
+    eob_run: &mut u32,
+) -> Result<()> {
+    let mut k = start;
+    if *eob_run == 0 {
+        while k <= end {
+            let symbol = ac_table.decode(bit_reader)?;
+            let mut run = symbol >> 4;
+            let size = symbol & 0x0F;
+            let mut value = 0i16;
+            if size != 0 {
+                if size != 1 {
+                    return Err(Error::Corrupt("jpeg: invalid coefficient"));
+                }
+                value = if bit_reader.read_bit()? == 1 {
+                    1 << al
+                } else {
+                    -1 << al
+                };
+            } else if run != 15 {
+                *eob_run = read_eob_run(bit_reader, u32::from(run))?;
+                break;
+            }
+            // Skip `run` zero coefficients, refining the non-zero ones passed.
+            while k <= end {
+                let coefficient = &mut block[ZIGZAG[k]];
+                if *coefficient != 0 {
+                    refine_nonzero(bit_reader, coefficient, al)?;
+                } else if run == 0 {
+                    break;
+                } else {
+                    run -= 1;
+                }
+                k += 1;
+            }
+            if value != 0 {
+                if k > end {
+                    return Err(Error::Corrupt("jpeg: invalid coefficient"));
+                }
+                block[ZIGZAG[k]] = value;
+            }
+            k += 1;
+        }
+    }
+    if *eob_run > 0 {
+        // Inside an EOB run only the non-zero coefficients get correction bits.
+        while k <= end {
+            let coefficient = &mut block[ZIGZAG[k]];
+            if *coefficient != 0 {
+                refine_nonzero(bit_reader, coefficient, al)?;
+            }
+            k += 1;
+        }
+        *eob_run -= 1;
     }
     Ok(())
 }
@@ -363,7 +633,8 @@ mod tests {
     use super::*;
     use crate::encoder::{write_jpeg, EncComponent};
     use crate::fixture_gen::{
-        with_components, write_scans, YCC_420, YCC_444, YCC_NON_INTERLEAVED, YCC_PARTLY_INTERLEAVED,
+        with_components, write_scans, GRAY, GRAY_SPECTRAL, GRAY_SUCCESSIVE, YCC_420, YCC_444,
+        YCC_NON_INTERLEAVED, YCC_PARTLY_INTERLEAVED, YCC_SPECTRAL, YCC_SUCCESSIVE,
     };
     use crate::marker::Component;
 
@@ -812,6 +1083,22 @@ mod tests {
     ];
 
     #[test]
+    fn progressive_matches_baseline_for_every_sampling_layout() {
+        for factors in LAYOUTS {
+            for script in [YCC_SUCCESSIVE, YCC_SPECTRAL] {
+                for restart in [0, 3] {
+                    assert_scans_match_baseline(factors, 0xC2, script, restart);
+                }
+            }
+        }
+        for script in [GRAY_SUCCESSIVE, GRAY_SPECTRAL] {
+            for restart in [0, 2] {
+                assert_scans_match_baseline(GRAY, 0xC2, script, restart);
+            }
+        }
+    }
+
+    #[test]
     fn non_interleaved_sequential_scans_match_baseline() {
         for factors in LAYOUTS {
             for marker in [0xC0, 0xC1] {
@@ -831,5 +1118,157 @@ mod tests {
         });
         let err = JpegDecoder.decode(&stream, &Limits::default()).unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: missing scan")));
+    }
+
+    #[test]
+    fn progressive_quant_tables_are_latched_at_the_first_scan() {
+        let stream = with_components(24, 16, YCC_420, |components| {
+            write_scans(0xC2, 24, 16, components, YCC_SUCCESSIVE, 0)
+        });
+        let last_sos = stream
+            .windows(2)
+            .rposition(|window| window == [0xFF, 0xDA])
+            .unwrap();
+        let mut redefined = stream[..last_sos].to_vec();
+        redefined.extend(segment(0xDB, &dqt(0)));
+        redefined.extend(segment(0xDB, &dqt(1)));
+        redefined.extend_from_slice(&stream[last_sos..]);
+        assert_eq!(decode_rgba(&redefined), decode_rgba(&stream));
+    }
+
+    fn progressive_gray(width: u16, height: u16, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![0xFF, 0xD8];
+        out.extend(segment(0xDB, &dqt(0)));
+        let mut sof = vec![8];
+        sof.extend_from_slice(&height.to_be_bytes());
+        sof.extend_from_slice(&width.to_be_bytes());
+        sof.extend_from_slice(&[1, 1, 0x11, 0]);
+        out.extend(segment(0xC2, &sof));
+        out.extend_from_slice(body);
+        out.extend_from_slice(&[0xFF, 0xD9]);
+        out
+    }
+
+    /// DC first scan with a one-symbol table: category 0 is the bit "0".
+    fn zero_dc_scan(entropy: &[u8]) -> Vec<u8> {
+        let mut out = segment(0xC4, &dht(0, 0, &[0]));
+        out.extend(segment(0xDA, &[1, 1, 0x00, 0, 0, 0x00]));
+        out.extend_from_slice(entropy);
+        out
+    }
+
+    fn decode_err(stream: &[u8]) -> Error {
+        JpegDecoder
+            .decode(stream, &Limits::default())
+            .expect_err("hostile stream must be rejected")
+    }
+
+    #[test]
+    fn minimal_progressive_stream_decodes() {
+        // DC first, then an AC scan whose only symbol is EOB.
+        let mut body = zero_dc_scan(&[0x7F]);
+        body.extend(segment(0xC4, &dht(1, 0, &[0x00])));
+        body.extend(segment(0xDA, &[1, 1, 0x00, 1, 63, 0x00]));
+        body.push(0x7F);
+        let (width, height, data) = decode_rgba(&progressive_gray(8, 8, &body));
+        assert_eq!((width, height), (8, 8));
+        assert_eq!(data, [128u8, 128, 128, 255].repeat(64));
+    }
+
+    #[test]
+    fn eob_run_past_the_scan_end_is_corrupt() {
+        // EOB1 plus extra bit 1 is a run of three blocks in a one-block scan.
+        let mut body = zero_dc_scan(&[0x7F]);
+        body.extend(segment(0xC4, &dht(1, 0, &[0x10])));
+        body.extend(segment(0xDA, &[1, 1, 0x00, 1, 63, 0x00]));
+        body.push(0b0111_1111);
+        let err = decode_err(&progressive_gray(8, 8, &body));
+        assert!(matches!(err, Error::Corrupt("jpeg: EOB run overflow")));
+    }
+
+    #[test]
+    fn eob_run_across_a_restart_marker_is_corrupt() {
+        // Two blocks, restart after each; EOB1 with extra bit 0 spans both.
+        let mut body = segment(0xDD, &[0, 1]);
+        body.extend(zero_dc_scan(&[0x7F, 0xFF, 0xD0, 0x7F]));
+        body.extend(segment(0xC4, &dht(1, 0, &[0x10])));
+        body.extend(segment(0xDA, &[1, 1, 0x00, 1, 63, 0x00]));
+        body.extend_from_slice(&[0b0011_1111, 0xFF, 0xD0, 0x7F]);
+        let err = decode_err(&progressive_gray(16, 8, &body));
+        assert!(matches!(err, Error::Corrupt("jpeg: EOB run overflow")));
+    }
+
+    #[test]
+    fn scan_with_an_undefined_huffman_table_is_corrupt() {
+        let mut body = zero_dc_scan(&[0x7F]);
+        body.extend(segment(0xC4, &dht(1, 0, &[0x00])));
+        body.extend(segment(0xDA, &[1, 1, 0x01, 1, 63, 0x00]));
+        body.push(0x7F);
+        let err = decode_err(&progressive_gray(8, 8, &body));
+        assert!(matches!(err, Error::Corrupt("jpeg: missing table")));
+
+        let mut stream = progressive_gray(8, 8, &[]);
+        stream.truncate(stream.len() - 2);
+        stream.extend(segment(0xDA, &[1, 1, 0x00, 0, 0, 0x00]));
+        let err = decode_err(&stream);
+        assert!(matches!(err, Error::Corrupt("jpeg: missing table")));
+    }
+
+    #[test]
+    fn invalid_progressive_coefficients_are_corrupt() {
+        // AC first: run 5 lands past Se = 3.
+        let mut past_band = zero_dc_scan(&[0x7F]);
+        past_band.extend(segment(0xC4, &dht(1, 0, &[0x51])));
+        past_band.extend(segment(0xDA, &[1, 1, 0x00, 1, 3, 0x00]));
+        past_band.push(0x7F);
+        // AC refinement: a new coefficient must have magnitude 1.
+        let mut refine_size = zero_dc_scan(&[0x7F]);
+        refine_size.extend(segment(0xC4, &dht(1, 0, &[0x02])));
+        refine_size.extend(segment(0xDA, &[1, 1, 0x00, 1, 63, 0x10]));
+        refine_size.push(0x7F);
+        for body in [past_band, refine_size] {
+            let err = decode_err(&progressive_gray(8, 8, &body));
+            assert!(matches!(err, Error::Corrupt("jpeg: invalid coefficient")));
+        }
+    }
+
+    #[test]
+    fn truncated_refinement_scan_is_corrupt() {
+        // Four blocks need four DC refinement bits; EOI arrives first.
+        let mut body = zero_dc_scan(&[0x0F]);
+        body.extend(segment(0xDA, &[1, 1, 0x00, 0, 0, 0x10]));
+        let err = decode_err(&progressive_gray(16, 16, &body));
+        assert!(matches!(err, Error::Corrupt("jpeg: unexpected marker")));
+    }
+
+    #[test]
+    fn too_many_progressive_scans_hit_a_limit() {
+        let mut body = zero_dc_scan(&[0x7F]);
+        for _ in 0..MAX_PROGRESSIVE_SCANS {
+            body.extend(segment(0xDA, &[1, 1, 0x00, 0, 0, 0x10]));
+            body.push(0x7F);
+        }
+        let err = decode_err(&progressive_gray(8, 8, &body));
+        assert!(matches!(err, Error::LimitExceeded("scans")));
+    }
+
+    #[test]
+    fn progressive_coefficients_are_bounded_by_limits() {
+        let limits = Limits {
+            max_pixels: 64,
+            ..Limits::default()
+        };
+        // 8x8 fits exactly; 9x8 needs two blocks of coefficients.
+        let fits = progressive_gray(8, 8, &zero_dc_scan(&[0x7F]));
+        JpegDecoder.decode(&fits, &limits).unwrap();
+        let mut stream = progressive_gray(8, 8, &zero_dc_scan(&[0x3F]));
+        let sof = stream
+            .windows(2)
+            .position(|window| window == [0xFF, 0xC2])
+            .unwrap();
+        stream[sof + 6] = 7; // height 7 still fits max_pixels...
+        stream[sof + 8] = 9; // ...but width 9 pads to two blocks.
+        let err = JpegDecoder.decode(&stream, &limits).unwrap_err();
+        assert!(matches!(err, Error::LimitExceeded("pixels")));
     }
 }
