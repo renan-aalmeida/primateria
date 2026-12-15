@@ -1,0 +1,467 @@
+pedido,data,cliente,cidade,produto,categoria,quantidade,preco_unitario,total,status,observacao
+100001,2026-08-09,Sofia Santos,Florianópolis,Cabo USB-C 2m,eletrônicos,1,34.50,34.50,entregue,nota fiscal em nome da empresa
+100002,2026-02-18,Isabela Cardoso,Manaus,"Mochila ""Trilha"" 30L",bolsas,2,189.00,378.00,entregue,
+100003,2026-09-25,Diego Santos,Goiânia,Garrafa térmica 1L,casa,6,79.90,479.40,cancelado,"portão azul
+fundos da casa"
+100004,2026-08-11,João Cardoso,Manaus,Agenda 2027,papelaria,2,54.00,108.00,pago,deixar com o porteiro; bloco B
+100005,2026-12-15,Natália Esteves,Goiânia,Garrafa térmica 1L,casa,3,79.90,239.70,cancelado,"cliente pediu ""embalagem para presente"""
+100006,2026-09-08,Tiago Hoffmann,Florianópolis,Caderno 200 folhas,papelaria,4,24.90,99.60,enviado,
+100007,2026-07-16,Rafael Dias,Florianópolis,Cabo USB-C 2m,eletrônicos,1,34.50,34.50,cancelado,frete grátis (cupom NATAL)
+100008,2026-11-12,Isabela Barbosa,Porto Alegre,Caderno 200 folhas,papelaria,2,24.90,49.80,pago,"portão azul
+fundos da casa"
+100009,2026-01-25,Otávio Esteves,São Paulo,"Fone de ouvido, sem fio",eletrônicos,4,249.00,996.00,cancelado,deixar com o porteiro; bloco B
+100010,2026-05-06,Paula Lima,Salvador,Luminária de mesa,casa,3,119.00,357.00,enviado,entregar após as 18h
+100011,2026-08-02,João Esteves,Florianópolis,Caderno 200 folhas,papelaria,5,24.90,124.50,aguardando pagamento,"portão azul
+fundos da casa"
+100012,2026-12-18,Diego Ferreira,Recife,Café em grãos 500g,mercado,3,42.00,126.00,aguardando pagamento,
+100013,2026-01-22,Gabriela Gomes,Belém,Café em grãos 500g,mercado,6,42.00,252.00,enviado,"portão azul
+fundos da casa"
+100014,2026-07-11,Paula Dias,Rio de Janeiro,Agenda 2027,papelaria,2,54.00,108.00,cancelado,
+100015,2026-01-09,Isabela Esteves,Goiânia,Agenda 2027,papelaria,3,54.00,162.00,cancelado,nota fiscal em nome da empresa
+100016,2026-11-16,Sofia Nogueira,Curitiba,Café em grãos 500g,mercado,6,42.00,252.00,entregue,"portão azul
+fundos da casa"
+100017,2026-09-20,Fábio Dias,São Paulo,Caneta esferográfica,papelaria,1,2.50,2.50,pago,entregar após as 18h
+100018,2026-03-13,Ana Queiroz,Manaus,Caneca de cerâmica,casa,4,29.90,119.60,entregue,"portão azul
+fundos da casa"
+100019,2026-04-17,Larissa Cardoso,Manaus,Caderno 200 folhas,papelaria,3,24.90,74.70,pago,deixar com o porteiro; bloco B
+100020,2026-02-09,Yuri Cardoso,Belém,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,entregue,"cliente pediu ""embalagem para presente"""
+100021,2026-06-13,Sofia Cardoso,Fortaleza,Café em grãos 500g,mercado,3,42.00,126.00,enviado,deixar com o porteiro; bloco B
+100022,2026-09-11,Fábio Almeida,Manaus,Garrafa térmica 1L,casa,1,79.90,79.90,pago,nota fiscal em nome da empresa
+100023,2026-03-03,Carla Esteves,Salvador,Agenda 2027,papelaria,2,54.00,108.00,aguardando pagamento,"portão azul
+fundos da casa"
+100024,2026-12-23,João Queiroz,Salvador,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,pago,nota fiscal em nome da empresa
+100025,2026-06-17,Heitor Moraes,São Paulo,Caderno 200 folhas,papelaria,2,24.90,49.80,cancelado,"portão azul
+fundos da casa"
+100026,2026-01-22,Otávio Lima,Recife,Luminária de mesa,casa,2,119.00,238.00,aguardando pagamento,"trocar, se possível, por outra cor"
+100027,2026-11-21,Elisa Barbosa,Florianópolis,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,cancelado,
+100028,2026-05-13,Heitor Hoffmann,Rio de Janeiro,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,cancelado,"portão azul
+fundos da casa"
+100029,2026-03-03,Marcos Dias,Manaus,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,cancelado,
+100030,2026-02-19,Tiago Dias,Florianópolis,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,aguardando pagamento,nota fiscal em nome da empresa
+100031,2026-01-23,Elisa Hoffmann,Curitiba,Luminária de mesa,casa,4,119.00,476.00,pago,"portão azul
+fundos da casa"
+100032,2026-02-22,Isabela Esteves,Goiânia,Caneca de cerâmica,casa,1,29.90,29.90,enviado,
+100033,2026-08-06,Ana Moraes,Rio de Janeiro,Luminária de mesa,casa,6,119.00,714.00,enviado,
+100034,2026-08-21,Gabriela Moraes,Manaus,Garrafa térmica 1L,casa,2,79.90,159.80,cancelado,
+100035,2026-01-08,Isabela Queiroz,Porto Alegre,Garrafa térmica 1L,casa,3,79.90,239.70,entregue,deixar com o porteiro; bloco B
+100036,2026-06-25,Isabela Barbosa,Belo Horizonte,"Fone de ouvido, sem fio",eletrônicos,1,249.00,249.00,pago,deixar com o porteiro; bloco B
+100037,2026-12-18,Ana Moraes,São Paulo,Cabo USB-C 2m,eletrônicos,5,34.50,172.50,enviado,nota fiscal em nome da empresa
+100038,2026-06-02,Bruno Santos,Belém,Caderno 200 folhas,papelaria,4,24.90,99.60,pago,
+100039,2026-08-13,Bruno Ito,Belo Horizonte,Caneca de cerâmica,casa,2,29.90,59.80,entregue,"trocar, se possível, por outra cor"
+100040,2026-10-08,Natália Nogueira,Salvador,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,enviado,
+100041,2026-08-22,Vitória Hoffmann,Belém,Café em grãos 500g,mercado,6,42.00,252.00,aguardando pagamento,deixar com o porteiro; bloco B
+100042,2026-10-02,Yuri Lima,Curitiba,Agenda 2027,papelaria,1,54.00,54.00,cancelado,
+100043,2026-05-14,Carla Queiroz,Manaus,Agenda 2027,papelaria,5,54.00,270.00,cancelado,entregar após as 18h
+100044,2026-02-26,Larissa Ribeiro,Rio de Janeiro,Garrafa térmica 1L,casa,1,79.90,79.90,enviado,
+100045,2026-06-03,Bruno Queiroz,Recife,Café em grãos 500g,mercado,3,42.00,126.00,pago,
+100046,2026-08-09,Natália Teixeira,Recife,Agenda 2027,papelaria,2,54.00,108.00,enviado,
+100047,2026-07-16,Tiago Dias,São Paulo,"Mochila ""Trilha"" 30L",bolsas,4,189.00,756.00,enviado,"cliente pediu ""embalagem para presente"""
+100048,2026-12-12,Ana Teixeira,Fortaleza,Caderno 200 folhas,papelaria,1,24.90,24.90,enviado,"trocar, se possível, por outra cor"
+100049,2026-02-27,Tiago Moraes,Salvador,Café em grãos 500g,mercado,1,42.00,42.00,aguardando pagamento,
+100050,2026-04-23,Natália Barbosa,Goiânia,Luminária de mesa,casa,4,119.00,476.00,entregue,entregar após as 18h
+100051,2026-01-17,Otávio Moraes,Recife,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,enviado,entregar após as 18h
+100052,2026-01-13,Rafael Moraes,Belém,"Fone de ouvido, sem fio",eletrônicos,2,249.00,498.00,cancelado,"trocar, se possível, por outra cor"
+100053,2026-12-07,Bruno Barbosa,Belo Horizonte,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,entregue,entregar após as 18h
+100054,2026-12-01,Rafael Esteves,Recife,Café em grãos 500g,mercado,2,42.00,84.00,cancelado,
+100055,2026-10-03,Elisa Pereira,Belém,Caderno 200 folhas,papelaria,2,24.90,49.80,aguardando pagamento,deixar com o porteiro; bloco B
+100056,2026-09-06,Ana Barbosa,São Paulo,Caneca de cerâmica,casa,5,29.90,149.50,aguardando pagamento,frete grátis (cupom NATAL)
+100057,2026-09-04,Tiago Lima,São Paulo,Luminária de mesa,casa,1,119.00,119.00,aguardando pagamento,
+100058,2026-03-23,Larissa Teixeira,Porto Alegre,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,entregue,entregar após as 18h
+100059,2026-11-03,Gabriela Hoffmann,Goiânia,Café em grãos 500g,mercado,1,42.00,42.00,cancelado,"cliente pediu ""embalagem para presente"""
+100060,2026-01-21,Heitor Nogueira,Salvador,Café em grãos 500g,mercado,5,42.00,210.00,cancelado,
+100061,2026-06-22,Fábio Almeida,Porto Alegre,Cabo USB-C 2m,eletrônicos,5,34.50,172.50,cancelado,"trocar, se possível, por outra cor"
+100062,2026-06-12,Elisa Ito,Belém,"Mochila ""Trilha"" 30L",bolsas,2,189.00,378.00,aguardando pagamento,
+100063,2026-06-13,Bruno Barbosa,Belém,Caneta esferográfica,papelaria,3,2.50,7.50,entregue,"trocar, se possível, por outra cor"
+100064,2026-10-18,Paula Oliveira,Salvador,Garrafa térmica 1L,casa,4,79.90,319.60,enviado,
+100065,2026-11-07,Isabela Pereira,Rio de Janeiro,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,enviado,deixar com o porteiro; bloco B
+100066,2026-06-28,Paula Gomes,Rio de Janeiro,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,entregue,nota fiscal em nome da empresa
+100067,2026-04-07,Paula Moraes,Curitiba,"Fone de ouvido, sem fio",eletrônicos,6,249.00,1494.00,enviado,
+100068,2026-07-13,Diego Moraes,Rio de Janeiro,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,entregue,
+100069,2026-07-26,Isabela Almeida,Belo Horizonte,Luminária de mesa,casa,3,119.00,357.00,aguardando pagamento,nota fiscal em nome da empresa
+100070,2026-06-13,Natália Cardoso,Goiânia,"Fone de ouvido, sem fio",eletrônicos,3,249.00,747.00,cancelado,"cliente pediu ""embalagem para presente"""
+100071,2026-06-07,Otávio Santos,Recife,Agenda 2027,papelaria,4,54.00,216.00,aguardando pagamento,entregar após as 18h
+100072,2026-09-01,Vitória Gomes,São Paulo,Luminária de mesa,casa,5,119.00,595.00,aguardando pagamento,deixar com o porteiro; bloco B
+100073,2026-07-02,Elisa Lima,Salvador,"Mochila ""Trilha"" 30L",bolsas,4,189.00,756.00,cancelado,"trocar, se possível, por outra cor"
+100074,2026-10-01,Natália Nogueira,Manaus,Garrafa térmica 1L,casa,5,79.90,399.50,entregue,nota fiscal em nome da empresa
+100075,2026-05-28,Bruno Barbosa,Manaus,"Fone de ouvido, sem fio",eletrônicos,1,249.00,249.00,enviado,frete grátis (cupom NATAL)
+100076,2026-10-15,Sofia Queiroz,Goiânia,Caderno 200 folhas,papelaria,4,24.90,99.60,entregue,"cliente pediu ""embalagem para presente"""
+100077,2026-08-07,Tiago Moraes,Manaus,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,entregue,deixar com o porteiro; bloco B
+100078,2026-02-14,Carla Lima,São Paulo,"Mochila ""Trilha"" 30L",bolsas,4,189.00,756.00,cancelado,entregar após as 18h
+100079,2026-02-04,Sofia Cardoso,Belo Horizonte,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,cancelado,
+100080,2026-11-04,João Nogueira,Belo Horizonte,Café em grãos 500g,mercado,1,42.00,42.00,entregue,frete grátis (cupom NATAL)
+100081,2026-04-20,Rafael Nogueira,Recife,"Fone de ouvido, sem fio",eletrônicos,4,249.00,996.00,enviado,deixar com o porteiro; bloco B
+100082,2026-03-05,Larissa Lima,Porto Alegre,Caderno 200 folhas,papelaria,4,24.90,99.60,aguardando pagamento,deixar com o porteiro; bloco B
+100083,2026-03-04,Diego Ferreira,Florianópolis,Caderno 200 folhas,papelaria,6,24.90,149.40,enviado,"cliente pediu ""embalagem para presente"""
+100084,2026-03-02,Otávio Pereira,Curitiba,Agenda 2027,papelaria,4,54.00,216.00,aguardando pagamento,
+100085,2026-12-19,Paula Hoffmann,Florianópolis,Agenda 2027,papelaria,3,54.00,162.00,entregue,"trocar, se possível, por outra cor"
+100086,2026-07-12,Fábio Ribeiro,Fortaleza,"Mochila ""Trilha"" 30L",bolsas,2,189.00,378.00,pago,"trocar, se possível, por outra cor"
+100087,2026-11-19,Elisa Gomes,Curitiba,Caderno 200 folhas,papelaria,5,24.90,124.50,enviado,frete grátis (cupom NATAL)
+100088,2026-04-12,Ana Pereira,Rio de Janeiro,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,entregue,deixar com o porteiro; bloco B
+100089,2026-07-08,Larissa Barbosa,Florianópolis,Agenda 2027,papelaria,6,54.00,324.00,entregue,"portão azul
+fundos da casa"
+100090,2026-04-11,Yuri Santos,Belo Horizonte,Luminária de mesa,casa,1,119.00,119.00,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100091,2026-03-05,Paula Esteves,Curitiba,Caneca de cerâmica,casa,1,29.90,29.90,pago,
+100092,2026-09-09,João Dias,Recife,Caneta esferográfica,papelaria,6,2.50,15.00,entregue,
+100093,2026-05-10,Marcos Gomes,Goiânia,Caneta esferográfica,papelaria,3,2.50,7.50,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100094,2026-10-14,Ana Lima,São Paulo,Caderno 200 folhas,papelaria,4,24.90,99.60,pago,entregar após as 18h
+100095,2026-02-01,Sofia Nogueira,Belo Horizonte,Caneta esferográfica,papelaria,6,2.50,15.00,aguardando pagamento,"portão azul
+fundos da casa"
+100096,2026-03-03,Otávio Hoffmann,Recife,Caneta esferográfica,papelaria,2,2.50,5.00,enviado,entregar após as 18h
+100097,2026-02-09,Marcos Ferreira,Recife,Caneca de cerâmica,casa,6,29.90,179.40,aguardando pagamento,nota fiscal em nome da empresa
+100098,2026-06-15,Bruno Ribeiro,Fortaleza,Cabo USB-C 2m,eletrônicos,1,34.50,34.50,cancelado,deixar com o porteiro; bloco B
+100099,2026-02-19,Tiago Gomes,Recife,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,aguardando pagamento,nota fiscal em nome da empresa
+100100,2026-10-22,Paula Barbosa,Rio de Janeiro,Caneca de cerâmica,casa,2,29.90,59.80,aguardando pagamento,frete grátis (cupom NATAL)
+100101,2026-01-25,Diego Oliveira,Goiânia,Agenda 2027,papelaria,3,54.00,162.00,aguardando pagamento,
+100102,2026-05-20,Bruno Ito,Fortaleza,Caneca de cerâmica,casa,6,29.90,179.40,pago,"cliente pediu ""embalagem para presente"""
+100103,2026-05-02,Yuri Hoffmann,Curitiba,"Fone de ouvido, sem fio",eletrônicos,3,249.00,747.00,enviado,deixar com o porteiro; bloco B
+100104,2026-12-12,Tiago Lima,Rio de Janeiro,"Mochila ""Trilha"" 30L",bolsas,2,189.00,378.00,entregue,"cliente pediu ""embalagem para presente"""
+100105,2026-05-10,Heitor Barbosa,Fortaleza,Caderno 200 folhas,papelaria,6,24.90,149.40,cancelado,nota fiscal em nome da empresa
+100106,2026-05-21,Vitória Gomes,Salvador,Caderno 200 folhas,papelaria,4,24.90,99.60,entregue,"cliente pediu ""embalagem para presente"""
+100107,2026-05-22,Diego Oliveira,Salvador,Agenda 2027,papelaria,6,54.00,324.00,pago,"cliente pediu ""embalagem para presente"""
+100108,2026-11-27,Marcos Santos,Porto Alegre,Caneta esferográfica,papelaria,6,2.50,15.00,enviado,
+100109,2026-11-25,Natália Ferreira,Rio de Janeiro,Luminária de mesa,casa,1,119.00,119.00,aguardando pagamento,"trocar, se possível, por outra cor"
+100110,2026-01-18,Paula Pereira,Florianópolis,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,cancelado,"cliente pediu ""embalagem para presente"""
+100111,2026-09-09,Carla Moraes,Manaus,"Mochila ""Trilha"" 30L",bolsas,4,189.00,756.00,entregue,frete grátis (cupom NATAL)
+100112,2026-03-06,Diego Lima,Rio de Janeiro,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,pago,
+100113,2026-07-06,Elisa Almeida,Recife,"Fone de ouvido, sem fio",eletrônicos,3,249.00,747.00,enviado,
+100114,2026-09-05,Otávio Pereira,Fortaleza,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,aguardando pagamento,frete grátis (cupom NATAL)
+100115,2026-03-06,Gabriela Ribeiro,Belo Horizonte,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,enviado,frete grátis (cupom NATAL)
+100116,2026-06-02,Larissa Oliveira,Porto Alegre,Agenda 2027,papelaria,4,54.00,216.00,enviado,nota fiscal em nome da empresa
+100117,2026-12-28,Rafael Santos,Curitiba,"Fone de ouvido, sem fio",eletrônicos,4,249.00,996.00,aguardando pagamento,
+100118,2026-12-07,Gabriela Cardoso,Manaus,Agenda 2027,papelaria,6,54.00,324.00,cancelado,"portão azul
+fundos da casa"
+100119,2026-01-25,Marcos Queiroz,Goiânia,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,cancelado,frete grátis (cupom NATAL)
+100120,2026-02-07,Natália Ferreira,Fortaleza,Caderno 200 folhas,papelaria,6,24.90,149.40,cancelado,nota fiscal em nome da empresa
+100121,2026-03-28,Ana Teixeira,Rio de Janeiro,Caderno 200 folhas,papelaria,6,24.90,149.40,entregue,frete grátis (cupom NATAL)
+100122,2026-07-19,Elisa Lima,Rio de Janeiro,Caderno 200 folhas,papelaria,6,24.90,149.40,enviado,entregar após as 18h
+100123,2026-02-02,Natália Moraes,Porto Alegre,Caneta esferográfica,papelaria,6,2.50,15.00,enviado,frete grátis (cupom NATAL)
+100124,2026-02-22,Tiago Hoffmann,Curitiba,Caneca de cerâmica,casa,5,29.90,149.50,enviado,
+100125,2026-04-10,Natália Oliveira,Manaus,Luminária de mesa,casa,5,119.00,595.00,enviado,deixar com o porteiro; bloco B
+100126,2026-01-11,Ana Barbosa,Fortaleza,"Mochila ""Trilha"" 30L",bolsas,1,189.00,189.00,entregue,nota fiscal em nome da empresa
+100127,2026-11-14,Vitória Moraes,Florianópolis,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,entregue,
+100128,2026-10-05,Ana Ito,Goiânia,Café em grãos 500g,mercado,6,42.00,252.00,pago,"trocar, se possível, por outra cor"
+100129,2026-02-12,Ana Nogueira,Belo Horizonte,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,aguardando pagamento,frete grátis (cupom NATAL)
+100130,2026-05-21,Sofia Ferreira,Fortaleza,Café em grãos 500g,mercado,4,42.00,168.00,aguardando pagamento,
+100131,2026-04-06,João Queiroz,Fortaleza,Café em grãos 500g,mercado,3,42.00,126.00,enviado,nota fiscal em nome da empresa
+100132,2026-05-19,Natália Almeida,Porto Alegre,Caderno 200 folhas,papelaria,1,24.90,24.90,cancelado,
+100133,2026-04-19,Marcos Hoffmann,Fortaleza,Café em grãos 500g,mercado,3,42.00,126.00,enviado,
+100134,2026-01-25,Vitória Almeida,Manaus,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,enviado,"portão azul
+fundos da casa"
+100135,2026-01-21,Paula Lima,Curitiba,Agenda 2027,papelaria,2,54.00,108.00,pago,
+100136,2026-09-18,João Hoffmann,São Paulo,"Fone de ouvido, sem fio",eletrônicos,3,249.00,747.00,entregue,
+100137,2026-01-02,Marcos Santos,Salvador,Agenda 2027,papelaria,4,54.00,216.00,cancelado,
+100138,2026-12-18,Natália Barbosa,Fortaleza,Caderno 200 folhas,papelaria,5,24.90,124.50,pago,"portão azul
+fundos da casa"
+100139,2026-08-26,Heitor Queiroz,Belo Horizonte,"Fone de ouvido, sem fio",eletrônicos,2,249.00,498.00,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100140,2026-10-16,Sofia Lima,Belém,"Fone de ouvido, sem fio",eletrônicos,5,249.00,1245.00,aguardando pagamento,
+100141,2026-04-27,Sofia Pereira,Salvador,Caneta esferográfica,papelaria,5,2.50,12.50,pago,
+100142,2026-12-02,Gabriela Santos,Belém,Caneca de cerâmica,casa,4,29.90,119.60,cancelado,
+100143,2026-09-26,Sofia Gomes,Belém,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,pago,
+100144,2026-04-15,Heitor Ferreira,Florianópolis,Agenda 2027,papelaria,5,54.00,270.00,pago,frete grátis (cupom NATAL)
+100145,2026-11-08,Sofia Oliveira,Belo Horizonte,Garrafa térmica 1L,casa,1,79.90,79.90,pago,
+100146,2026-07-25,Isabela Oliveira,Salvador,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,enviado,frete grátis (cupom NATAL)
+100147,2026-10-08,Elisa Teixeira,Belém,Cabo USB-C 2m,eletrônicos,5,34.50,172.50,entregue,
+100148,2026-03-25,Ana Teixeira,Florianópolis,Garrafa térmica 1L,casa,2,79.90,159.80,entregue,deixar com o porteiro; bloco B
+100149,2026-11-19,Tiago Barbosa,Florianópolis,Caneca de cerâmica,casa,6,29.90,179.40,pago,
+100150,2026-02-16,Gabriela Queiroz,Manaus,Café em grãos 500g,mercado,2,42.00,84.00,cancelado,
+100151,2026-03-23,Rafael Ito,Curitiba,Caneca de cerâmica,casa,5,29.90,149.50,cancelado,"trocar, se possível, por outra cor"
+100152,2026-07-14,Yuri Dias,Recife,Agenda 2027,papelaria,1,54.00,54.00,entregue,"cliente pediu ""embalagem para presente"""
+100153,2026-05-09,Carla Ribeiro,Belo Horizonte,Garrafa térmica 1L,casa,4,79.90,319.60,enviado,frete grátis (cupom NATAL)
+100154,2026-04-15,Diego Santos,Goiânia,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,aguardando pagamento,frete grátis (cupom NATAL)
+100155,2026-10-04,Isabela Teixeira,Rio de Janeiro,Caderno 200 folhas,papelaria,4,24.90,99.60,enviado,"cliente pediu ""embalagem para presente"""
+100156,2026-10-15,João Nogueira,Fortaleza,Caneta esferográfica,papelaria,1,2.50,2.50,cancelado,"cliente pediu ""embalagem para presente"""
+100157,2026-02-23,Sofia Dias,Fortaleza,"Fone de ouvido, sem fio",eletrônicos,5,249.00,1245.00,enviado,deixar com o porteiro; bloco B
+100158,2026-08-01,Natália Ribeiro,Florianópolis,"Mochila ""Trilha"" 30L",bolsas,1,189.00,189.00,entregue,
+100159,2026-02-14,Diego Hoffmann,Belo Horizonte,Caneca de cerâmica,casa,2,29.90,59.80,enviado,"trocar, se possível, por outra cor"
+100160,2026-03-16,Heitor Gomes,Fortaleza,Garrafa térmica 1L,casa,2,79.90,159.80,entregue,
+100161,2026-09-11,Carla Gomes,Curitiba,"Fone de ouvido, sem fio",eletrônicos,5,249.00,1245.00,pago,deixar com o porteiro; bloco B
+100162,2026-11-18,Ana Moraes,Rio de Janeiro,Café em grãos 500g,mercado,6,42.00,252.00,cancelado,"portão azul
+fundos da casa"
+100163,2026-04-15,Marcos Teixeira,Fortaleza,Garrafa térmica 1L,casa,4,79.90,319.60,entregue,nota fiscal em nome da empresa
+100164,2026-05-23,Bruno Almeida,Belo Horizonte,Luminária de mesa,casa,1,119.00,119.00,cancelado,
+100165,2026-10-02,Heitor Ferreira,Belém,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,entregue,
+100166,2026-07-10,Ana Oliveira,Belém,Luminária de mesa,casa,5,119.00,595.00,entregue,deixar com o porteiro; bloco B
+100167,2026-10-20,Carla Gomes,Rio de Janeiro,Caderno 200 folhas,papelaria,2,24.90,49.80,pago,entregar após as 18h
+100168,2026-07-13,Isabela Dias,Goiânia,Garrafa térmica 1L,casa,2,79.90,159.80,cancelado,
+100169,2026-07-01,Sofia Hoffmann,Belo Horizonte,Café em grãos 500g,mercado,6,42.00,252.00,enviado,
+100170,2026-11-27,Ana Moraes,Florianópolis,Café em grãos 500g,mercado,6,42.00,252.00,entregue,
+100171,2026-05-24,Rafael Ribeiro,Curitiba,"Fone de ouvido, sem fio",eletrônicos,5,249.00,1245.00,aguardando pagamento,
+100172,2026-05-03,Tiago Nogueira,Salvador,Caneca de cerâmica,casa,6,29.90,179.40,enviado,
+100173,2026-06-10,Larissa Pereira,Curitiba,Agenda 2027,papelaria,2,54.00,108.00,aguardando pagamento,frete grátis (cupom NATAL)
+100174,2026-03-11,Ana Teixeira,Florianópolis,Café em grãos 500g,mercado,6,42.00,252.00,enviado,nota fiscal em nome da empresa
+100175,2026-05-18,Carla Santos,Belo Horizonte,Caderno 200 folhas,papelaria,3,24.90,74.70,entregue,"trocar, se possível, por outra cor"
+100176,2026-09-03,Natália Barbosa,Fortaleza,Café em grãos 500g,mercado,3,42.00,126.00,pago,
+100177,2026-10-26,Isabela Almeida,Belo Horizonte,Caneta esferográfica,papelaria,1,2.50,2.50,aguardando pagamento,
+100178,2026-09-19,Isabela Ribeiro,Goiânia,Caneta esferográfica,papelaria,4,2.50,10.00,pago,"trocar, se possível, por outra cor"
+100179,2026-11-26,João Ribeiro,Rio de Janeiro,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,enviado,
+100180,2026-10-22,Otávio Gomes,Goiânia,Café em grãos 500g,mercado,1,42.00,42.00,aguardando pagamento,deixar com o porteiro; bloco B
+100181,2026-10-17,Rafael Moraes,Belém,Garrafa térmica 1L,casa,1,79.90,79.90,entregue,frete grátis (cupom NATAL)
+100182,2026-12-26,Ana Hoffmann,São Paulo,"Fone de ouvido, sem fio",eletrônicos,1,249.00,249.00,aguardando pagamento,
+100183,2026-07-05,Bruno Pereira,Rio de Janeiro,Cabo USB-C 2m,eletrônicos,1,34.50,34.50,aguardando pagamento,
+100184,2026-09-19,Heitor Lima,Goiânia,Caderno 200 folhas,papelaria,2,24.90,49.80,pago,
+100185,2026-02-02,Natália Almeida,Rio de Janeiro,Caderno 200 folhas,papelaria,4,24.90,99.60,pago,
+100186,2026-06-20,Vitória Ferreira,Belo Horizonte,Agenda 2027,papelaria,3,54.00,162.00,cancelado,"portão azul
+fundos da casa"
+100187,2026-12-03,João Nogueira,Porto Alegre,Caderno 200 folhas,papelaria,1,24.90,24.90,aguardando pagamento,"trocar, se possível, por outra cor"
+100188,2026-01-01,Diego Lima,Rio de Janeiro,"Mochila ""Trilha"" 30L",bolsas,2,189.00,378.00,enviado,nota fiscal em nome da empresa
+100189,2026-07-16,Natália Esteves,Rio de Janeiro,"Fone de ouvido, sem fio",eletrônicos,6,249.00,1494.00,entregue,entregar após as 18h
+100190,2026-01-03,Heitor Queiroz,Porto Alegre,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,enviado,entregar após as 18h
+100191,2026-12-19,Otávio Lima,Fortaleza,Caneta esferográfica,papelaria,1,2.50,2.50,cancelado,entregar após as 18h
+100192,2026-11-10,Bruno Almeida,Fortaleza,"Fone de ouvido, sem fio",eletrônicos,2,249.00,498.00,aguardando pagamento,frete grátis (cupom NATAL)
+100193,2026-10-19,Natália Oliveira,Florianópolis,"Fone de ouvido, sem fio",eletrônicos,1,249.00,249.00,cancelado,entregar após as 18h
+100194,2026-06-12,Paula Pereira,Manaus,Garrafa térmica 1L,casa,1,79.90,79.90,pago,"portão azul
+fundos da casa"
+100195,2026-08-02,Yuri Santos,Fortaleza,Agenda 2027,papelaria,2,54.00,108.00,pago,nota fiscal em nome da empresa
+100196,2026-12-25,Tiago Moraes,Fortaleza,Luminária de mesa,casa,3,119.00,357.00,pago,"portão azul
+fundos da casa"
+100197,2026-03-24,Bruno Nogueira,Salvador,Café em grãos 500g,mercado,4,42.00,168.00,enviado,frete grátis (cupom NATAL)
+100198,2026-01-21,Elisa Teixeira,Salvador,Garrafa térmica 1L,casa,3,79.90,239.70,pago,
+100199,2026-05-03,Sofia Hoffmann,Belém,Caneca de cerâmica,casa,5,29.90,149.50,entregue,frete grátis (cupom NATAL)
+100200,2026-10-28,Yuri Teixeira,Belém,Caderno 200 folhas,papelaria,2,24.90,49.80,entregue,
+100201,2026-04-21,Sofia Hoffmann,Florianópolis,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,entregue,frete grátis (cupom NATAL)
+100202,2026-07-20,Fábio Queiroz,Belém,Caneta esferográfica,papelaria,2,2.50,5.00,enviado,nota fiscal em nome da empresa
+100203,2026-07-27,Diego Pereira,Goiânia,Caneca de cerâmica,casa,5,29.90,149.50,pago,
+100204,2026-01-26,Vitória Ito,Belo Horizonte,Café em grãos 500g,mercado,1,42.00,42.00,pago,frete grátis (cupom NATAL)
+100205,2026-01-18,Paula Dias,Belo Horizonte,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,aguardando pagamento,nota fiscal em nome da empresa
+100206,2026-11-08,Yuri Lima,Belém,Café em grãos 500g,mercado,5,42.00,210.00,enviado,"cliente pediu ""embalagem para presente"""
+100207,2026-05-06,Vitória Esteves,Salvador,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,aguardando pagamento,frete grátis (cupom NATAL)
+100208,2026-05-07,Marcos Nogueira,Fortaleza,Caneca de cerâmica,casa,5,29.90,149.50,cancelado,
+100209,2026-11-11,Yuri Cardoso,Fortaleza,Agenda 2027,papelaria,2,54.00,108.00,entregue,nota fiscal em nome da empresa
+100210,2026-05-10,Tiago Pereira,Goiânia,Café em grãos 500g,mercado,6,42.00,252.00,entregue,"trocar, se possível, por outra cor"
+100211,2026-08-16,Otávio Dias,Manaus,Garrafa térmica 1L,casa,2,79.90,159.80,entregue,entregar após as 18h
+100212,2026-06-13,Isabela Esteves,Fortaleza,Agenda 2027,papelaria,3,54.00,162.00,entregue,
+100213,2026-09-26,Larissa Oliveira,Manaus,"Fone de ouvido, sem fio",eletrônicos,6,249.00,1494.00,aguardando pagamento,frete grátis (cupom NATAL)
+100214,2026-07-25,Paula Pereira,Salvador,Caneca de cerâmica,casa,1,29.90,29.90,aguardando pagamento,entregar após as 18h
+100215,2026-05-02,Elisa Dias,Rio de Janeiro,Caderno 200 folhas,papelaria,1,24.90,24.90,entregue,
+100216,2026-01-20,Rafael Ito,Belo Horizonte,Café em grãos 500g,mercado,1,42.00,42.00,cancelado,deixar com o porteiro; bloco B
+100217,2026-06-14,Diego Esteves,Manaus,Luminária de mesa,casa,1,119.00,119.00,pago,entregar após as 18h
+100218,2026-09-15,Elisa Barbosa,Salvador,Caneca de cerâmica,casa,6,29.90,179.40,pago,
+100219,2026-11-06,Diego Ribeiro,Recife,Caneta esferográfica,papelaria,1,2.50,2.50,cancelado,
+100220,2026-03-01,Fábio Ribeiro,Curitiba,Agenda 2027,papelaria,3,54.00,162.00,aguardando pagamento,
+100221,2026-02-03,Larissa Lima,Salvador,Caderno 200 folhas,papelaria,6,24.90,149.40,enviado,
+100222,2026-05-26,Sofia Santos,Belém,Café em grãos 500g,mercado,3,42.00,126.00,enviado,
+100223,2026-12-04,Otávio Santos,São Paulo,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,enviado,
+100224,2026-05-18,Sofia Lima,Belo Horizonte,"Mochila ""Trilha"" 30L",bolsas,4,189.00,756.00,cancelado,deixar com o porteiro; bloco B
+100225,2026-11-07,Rafael Hoffmann,São Paulo,Café em grãos 500g,mercado,2,42.00,84.00,entregue,"cliente pediu ""embalagem para presente"""
+100226,2026-01-12,Bruno Ribeiro,Belo Horizonte,Caneta esferográfica,papelaria,1,2.50,2.50,enviado,"trocar, se possível, por outra cor"
+100227,2026-10-21,Natália Barbosa,Recife,Luminária de mesa,casa,2,119.00,238.00,cancelado,"trocar, se possível, por outra cor"
+100228,2026-07-20,Gabriela Ribeiro,São Paulo,Caneta esferográfica,papelaria,2,2.50,5.00,aguardando pagamento,deixar com o porteiro; bloco B
+100229,2026-02-07,Ana Almeida,Salvador,"Fone de ouvido, sem fio",eletrônicos,5,249.00,1245.00,enviado,
+100230,2026-04-19,Sofia Esteves,São Paulo,Garrafa térmica 1L,casa,3,79.90,239.70,pago,"portão azul
+fundos da casa"
+100231,2026-10-22,Elisa Almeida,Florianópolis,Café em grãos 500g,mercado,5,42.00,210.00,entregue,"trocar, se possível, por outra cor"
+100232,2026-12-18,Bruno Ferreira,Belo Horizonte,Café em grãos 500g,mercado,6,42.00,252.00,cancelado,"trocar, se possível, por outra cor"
+100233,2026-08-07,Rafael Pereira,Manaus,Café em grãos 500g,mercado,5,42.00,210.00,pago,
+100234,2026-04-16,Otávio Ito,Curitiba,Café em grãos 500g,mercado,2,42.00,84.00,aguardando pagamento,
+100235,2026-08-01,Ana Santos,Fortaleza,Caderno 200 folhas,papelaria,1,24.90,24.90,cancelado,"trocar, se possível, por outra cor"
+100236,2026-01-10,Larissa Oliveira,Recife,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,cancelado,
+100237,2026-01-24,Paula Santos,Curitiba,"Fone de ouvido, sem fio",eletrônicos,3,249.00,747.00,entregue,entregar após as 18h
+100238,2026-12-18,Elisa Moraes,Goiânia,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,entregue,
+100239,2026-10-06,João Gomes,Belo Horizonte,Caneta esferográfica,papelaria,6,2.50,15.00,pago,nota fiscal em nome da empresa
+100240,2026-11-14,Tiago Ribeiro,Rio de Janeiro,Caneta esferográfica,papelaria,4,2.50,10.00,cancelado,entregar após as 18h
+100241,2026-12-04,Natália Ferreira,Porto Alegre,Caderno 200 folhas,papelaria,1,24.90,24.90,pago,nota fiscal em nome da empresa
+100242,2026-03-10,Paula Nogueira,Salvador,Café em grãos 500g,mercado,4,42.00,168.00,pago,frete grátis (cupom NATAL)
+100243,2026-12-12,Carla Hoffmann,São Paulo,Caneca de cerâmica,casa,3,29.90,89.70,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100244,2026-12-13,Marcos Lima,Rio de Janeiro,Caderno 200 folhas,papelaria,6,24.90,149.40,entregue,
+100245,2026-02-14,Yuri Dias,Salvador,Garrafa térmica 1L,casa,6,79.90,479.40,cancelado,"cliente pediu ""embalagem para presente"""
+100246,2026-10-07,Ana Lima,Florianópolis,Caneca de cerâmica,casa,6,29.90,179.40,entregue,"cliente pediu ""embalagem para presente"""
+100247,2026-09-09,Sofia Lima,São Paulo,Luminária de mesa,casa,6,119.00,714.00,entregue,
+100248,2026-02-03,Diego Cardoso,Salvador,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,entregue,
+100249,2026-11-21,João Ribeiro,Belo Horizonte,"Fone de ouvido, sem fio",eletrônicos,3,249.00,747.00,aguardando pagamento,nota fiscal em nome da empresa
+100250,2026-10-15,Otávio Lima,Fortaleza,Garrafa térmica 1L,casa,5,79.90,399.50,entregue,
+100251,2026-03-14,Fábio Ito,Recife,Caneta esferográfica,papelaria,3,2.50,7.50,enviado,
+100252,2026-02-25,Vitória Santos,Recife,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,entregue,
+100253,2026-04-07,Sofia Almeida,Manaus,Caneta esferográfica,papelaria,4,2.50,10.00,entregue,
+100254,2026-02-13,Vitória Ferreira,Curitiba,Caneca de cerâmica,casa,6,29.90,179.40,aguardando pagamento,"portão azul
+fundos da casa"
+100255,2026-11-11,Yuri Barbosa,Fortaleza,Luminária de mesa,casa,6,119.00,714.00,cancelado,
+100256,2026-09-21,Sofia Pereira,Rio de Janeiro,Agenda 2027,papelaria,1,54.00,54.00,pago,
+100257,2026-09-03,Diego Moraes,Florianópolis,Garrafa térmica 1L,casa,5,79.90,399.50,entregue,"cliente pediu ""embalagem para presente"""
+100258,2026-01-03,Yuri Pereira,Porto Alegre,Agenda 2027,papelaria,2,54.00,108.00,pago,entregar após as 18h
+100259,2026-06-10,Natália Gomes,Salvador,Caderno 200 folhas,papelaria,4,24.90,99.60,enviado,nota fiscal em nome da empresa
+100260,2026-11-27,Vitória Ferreira,Fortaleza,Caneta esferográfica,papelaria,6,2.50,15.00,aguardando pagamento,entregar após as 18h
+100261,2026-09-20,Natália Cardoso,Rio de Janeiro,Garrafa térmica 1L,casa,5,79.90,399.50,entregue,entregar após as 18h
+100262,2026-01-27,João Almeida,Manaus,"Mochila ""Trilha"" 30L",bolsas,4,189.00,756.00,aguardando pagamento,
+100263,2026-10-18,Yuri Oliveira,Belo Horizonte,Agenda 2027,papelaria,5,54.00,270.00,entregue,nota fiscal em nome da empresa
+100264,2026-07-08,Gabriela Nogueira,Rio de Janeiro,Agenda 2027,papelaria,5,54.00,270.00,pago,frete grátis (cupom NATAL)
+100265,2026-03-11,Otávio Hoffmann,Porto Alegre,Luminária de mesa,casa,5,119.00,595.00,entregue,
+100266,2026-07-08,Paula Lima,Manaus,Agenda 2027,papelaria,6,54.00,324.00,enviado,
+100267,2026-03-22,Otávio Lima,Salvador,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,aguardando pagamento,
+100268,2026-02-07,Carla Ito,Goiânia,"Mochila ""Trilha"" 30L",bolsas,1,189.00,189.00,pago,frete grátis (cupom NATAL)
+100269,2026-10-09,Diego Hoffmann,Goiânia,Café em grãos 500g,mercado,1,42.00,42.00,aguardando pagamento,
+100270,2026-11-24,Rafael Esteves,Belém,Caderno 200 folhas,papelaria,4,24.90,99.60,aguardando pagamento,deixar com o porteiro; bloco B
+100271,2026-08-27,Yuri Santos,Fortaleza,"Fone de ouvido, sem fio",eletrônicos,2,249.00,498.00,entregue,
+100272,2026-11-25,Larissa Moraes,Belém,Agenda 2027,papelaria,4,54.00,216.00,cancelado,"cliente pediu ""embalagem para presente"""
+100273,2026-10-03,Gabriela Teixeira,Belo Horizonte,Café em grãos 500g,mercado,3,42.00,126.00,aguardando pagamento,frete grátis (cupom NATAL)
+100274,2026-05-13,Gabriela Ferreira,Belém,Caderno 200 folhas,papelaria,3,24.90,74.70,cancelado,deixar com o porteiro; bloco B
+100275,2026-10-01,Diego Queiroz,Porto Alegre,Caderno 200 folhas,papelaria,5,24.90,124.50,cancelado,frete grátis (cupom NATAL)
+100276,2026-08-13,Otávio Ferreira,Fortaleza,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,enviado,entregar após as 18h
+100277,2026-01-10,Gabriela Almeida,Florianópolis,Garrafa térmica 1L,casa,3,79.90,239.70,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100278,2026-01-02,Bruno Dias,Belo Horizonte,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,pago,
+100279,2026-10-22,Carla Nogueira,Salvador,Caderno 200 folhas,papelaria,6,24.90,149.40,enviado,
+100280,2026-09-05,Rafael Ferreira,Belém,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,cancelado,entregar após as 18h
+100281,2026-10-21,Larissa Gomes,Fortaleza,Caneca de cerâmica,casa,2,29.90,59.80,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100282,2026-05-24,João Oliveira,Belém,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,pago,nota fiscal em nome da empresa
+100283,2026-06-15,Yuri Teixeira,Goiânia,"Mochila ""Trilha"" 30L",bolsas,4,189.00,756.00,entregue,"cliente pediu ""embalagem para presente"""
+100284,2026-07-27,Bruno Moraes,Goiânia,Luminária de mesa,casa,4,119.00,476.00,entregue,
+100285,2026-11-17,Marcos Dias,Curitiba,Caneta esferográfica,papelaria,5,2.50,12.50,cancelado,
+100286,2026-04-10,João Teixeira,São Paulo,Caderno 200 folhas,papelaria,3,24.90,74.70,cancelado,
+100287,2026-06-08,Ana Esteves,Manaus,Garrafa térmica 1L,casa,6,79.90,479.40,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100288,2026-02-12,Isabela Ito,Belo Horizonte,"Mochila ""Trilha"" 30L",bolsas,5,189.00,945.00,pago,nota fiscal em nome da empresa
+100289,2026-09-01,Heitor Ferreira,Fortaleza,Garrafa térmica 1L,casa,2,79.90,159.80,enviado,frete grátis (cupom NATAL)
+100290,2026-12-27,Yuri Dias,Recife,Garrafa térmica 1L,casa,5,79.90,399.50,enviado,
+100291,2026-08-05,Carla Nogueira,Goiânia,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,enviado,
+100292,2026-03-12,Vitória Gomes,Rio de Janeiro,Garrafa térmica 1L,casa,2,79.90,159.80,aguardando pagamento,"portão azul
+fundos da casa"
+100293,2026-01-25,Sofia Esteves,Rio de Janeiro,"Mochila ""Trilha"" 30L",bolsas,1,189.00,189.00,pago,
+100294,2026-10-25,Tiago Ito,Manaus,Café em grãos 500g,mercado,5,42.00,210.00,enviado,
+100295,2026-09-12,Bruno Queiroz,Rio de Janeiro,Caderno 200 folhas,papelaria,1,24.90,24.90,enviado,"portão azul
+fundos da casa"
+100296,2026-07-14,Larissa Lima,Recife,Café em grãos 500g,mercado,4,42.00,168.00,entregue,entregar após as 18h
+100297,2026-06-18,Paula Moraes,Goiânia,Caneca de cerâmica,casa,4,29.90,119.60,aguardando pagamento,
+100298,2026-03-26,Tiago Barbosa,Fortaleza,Caderno 200 folhas,papelaria,3,24.90,74.70,entregue,
+100299,2026-01-06,Fábio Hoffmann,São Paulo,Garrafa térmica 1L,casa,3,79.90,239.70,pago,
+100300,2026-09-01,Vitória Ferreira,Porto Alegre,Garrafa térmica 1L,casa,5,79.90,399.50,enviado,entregar após as 18h
+100301,2026-12-22,Otávio Barbosa,Florianópolis,Caneca de cerâmica,casa,2,29.90,59.80,pago,
+100302,2026-09-26,Isabela Dias,Recife,Caneta esferográfica,papelaria,5,2.50,12.50,entregue,"trocar, se possível, por outra cor"
+100303,2026-01-23,Tiago Queiroz,Curitiba,Caneta esferográfica,papelaria,3,2.50,7.50,pago,entregar após as 18h
+100304,2026-09-11,Heitor Lima,Porto Alegre,"Mochila ""Trilha"" 30L",bolsas,5,189.00,945.00,entregue,entregar após as 18h
+100305,2026-04-06,Elisa Almeida,Florianópolis,Luminária de mesa,casa,6,119.00,714.00,cancelado,
+100306,2026-01-22,Vitória Almeida,Manaus,Garrafa térmica 1L,casa,1,79.90,79.90,pago,deixar com o porteiro; bloco B
+100307,2026-04-28,Rafael Cardoso,Porto Alegre,Caneta esferográfica,papelaria,3,2.50,7.50,enviado,
+100308,2026-11-24,Larissa Santos,São Paulo,Caneta esferográfica,papelaria,4,2.50,10.00,aguardando pagamento,
+100309,2026-12-08,Vitória Barbosa,Goiânia,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,pago,"portão azul
+fundos da casa"
+100310,2026-04-05,João Ferreira,Curitiba,Caneca de cerâmica,casa,1,29.90,29.90,pago,"portão azul
+fundos da casa"
+100311,2026-01-03,Bruno Gomes,Goiânia,Caneta esferográfica,papelaria,6,2.50,15.00,pago,
+100312,2026-02-03,João Ito,Porto Alegre,Luminária de mesa,casa,3,119.00,357.00,pago,
+100313,2026-10-16,Tiago Esteves,Fortaleza,Caneta esferográfica,papelaria,5,2.50,12.50,cancelado,
+100314,2026-10-13,Diego Ribeiro,Salvador,"Mochila ""Trilha"" 30L",bolsas,2,189.00,378.00,cancelado,
+100315,2026-05-20,Ana Moraes,Salvador,Garrafa térmica 1L,casa,3,79.90,239.70,entregue,frete grátis (cupom NATAL)
+100316,2026-12-12,Diego Dias,Porto Alegre,Luminária de mesa,casa,2,119.00,238.00,cancelado,"portão azul
+fundos da casa"
+100317,2026-06-07,Ana Dias,São Paulo,Agenda 2027,papelaria,2,54.00,108.00,pago,"trocar, se possível, por outra cor"
+100318,2026-09-23,Natália Pereira,Goiânia,Luminária de mesa,casa,5,119.00,595.00,aguardando pagamento,
+100319,2026-03-19,Fábio Esteves,Manaus,Garrafa térmica 1L,casa,6,79.90,479.40,entregue,
+100320,2026-05-04,Larissa Pereira,Salvador,Caneca de cerâmica,casa,3,29.90,89.70,cancelado,
+100321,2026-04-04,Fábio Teixeira,Salvador,Café em grãos 500g,mercado,1,42.00,42.00,pago,
+100322,2026-02-20,Otávio Ribeiro,Florianópolis,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,cancelado,
+100323,2026-03-20,Bruno Barbosa,Fortaleza,Caneta esferográfica,papelaria,3,2.50,7.50,entregue,nota fiscal em nome da empresa
+100324,2026-10-16,Fábio Nogueira,Florianópolis,"Fone de ouvido, sem fio",eletrônicos,6,249.00,1494.00,entregue,
+100325,2026-02-08,Fábio Barbosa,Porto Alegre,Agenda 2027,papelaria,1,54.00,54.00,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100326,2026-10-28,Bruno Ferreira,Porto Alegre,"Fone de ouvido, sem fio",eletrônicos,3,249.00,747.00,pago,"portão azul
+fundos da casa"
+100327,2026-02-02,Vitória Dias,Recife,Caneca de cerâmica,casa,1,29.90,29.90,cancelado,
+100328,2026-04-03,Diego Barbosa,Salvador,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,cancelado,"trocar, se possível, por outra cor"
+100329,2026-03-19,Isabela Cardoso,São Paulo,Caneta esferográfica,papelaria,5,2.50,12.50,enviado,"portão azul
+fundos da casa"
+100330,2026-03-01,Sofia Hoffmann,Rio de Janeiro,Garrafa térmica 1L,casa,1,79.90,79.90,cancelado,
+100331,2026-12-21,Tiago Cardoso,Salvador,Agenda 2027,papelaria,1,54.00,54.00,entregue,"cliente pediu ""embalagem para presente"""
+100332,2026-05-07,Heitor Gomes,Curitiba,Caneca de cerâmica,casa,3,29.90,89.70,entregue,nota fiscal em nome da empresa
+100333,2026-02-21,Tiago Esteves,Curitiba,Caneta esferográfica,papelaria,1,2.50,2.50,aguardando pagamento,
+100334,2026-04-28,Sofia Ribeiro,Salvador,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,aguardando pagamento,
+100335,2026-09-28,Yuri Queiroz,Porto Alegre,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,pago,nota fiscal em nome da empresa
+100336,2026-07-05,Elisa Gomes,Rio de Janeiro,Caneca de cerâmica,casa,3,29.90,89.70,cancelado,
+100337,2026-08-26,Diego Pereira,Porto Alegre,Café em grãos 500g,mercado,1,42.00,42.00,cancelado,entregar após as 18h
+100338,2026-04-06,Tiago Hoffmann,Porto Alegre,Luminária de mesa,casa,1,119.00,119.00,entregue,entregar após as 18h
+100339,2026-07-17,Bruno Cardoso,Goiânia,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,entregue,"portão azul
+fundos da casa"
+100340,2026-09-24,Sofia Pereira,Porto Alegre,Luminária de mesa,casa,6,119.00,714.00,enviado,frete grátis (cupom NATAL)
+100341,2026-07-21,Carla Barbosa,São Paulo,Caneca de cerâmica,casa,6,29.90,179.40,pago,nota fiscal em nome da empresa
+100342,2026-12-28,João Hoffmann,Goiânia,Caneca de cerâmica,casa,2,29.90,59.80,entregue,
+100343,2026-07-21,Heitor Ferreira,Fortaleza,"Fone de ouvido, sem fio",eletrônicos,4,249.00,996.00,enviado,entregar após as 18h
+100344,2026-04-26,Sofia Santos,Manaus,Cabo USB-C 2m,eletrônicos,1,34.50,34.50,enviado,frete grátis (cupom NATAL)
+100345,2026-11-07,Fábio Queiroz,Salvador,Garrafa térmica 1L,casa,5,79.90,399.50,enviado,deixar com o porteiro; bloco B
+100346,2026-08-08,João Gomes,Recife,Café em grãos 500g,mercado,6,42.00,252.00,aguardando pagamento,"trocar, se possível, por outra cor"
+100347,2026-01-26,Marcos Cardoso,Fortaleza,Agenda 2027,papelaria,1,54.00,54.00,pago,"cliente pediu ""embalagem para presente"""
+100348,2026-06-03,João Ribeiro,Curitiba,"Fone de ouvido, sem fio",eletrônicos,5,249.00,1245.00,cancelado,frete grátis (cupom NATAL)
+100349,2026-07-11,Rafael Moraes,Fortaleza,Caneta esferográfica,papelaria,4,2.50,10.00,aguardando pagamento,"cliente pediu ""embalagem para presente"""
+100350,2026-11-10,Fábio Moraes,Rio de Janeiro,"Mochila ""Trilha"" 30L",bolsas,1,189.00,189.00,cancelado,"cliente pediu ""embalagem para presente"""
+100351,2026-02-16,Otávio Queiroz,Curitiba,Agenda 2027,papelaria,1,54.00,54.00,pago,"cliente pediu ""embalagem para presente"""
+100352,2026-11-20,Larissa Queiroz,Rio de Janeiro,Café em grãos 500g,mercado,6,42.00,252.00,entregue,
+100353,2026-03-04,Fábio Ito,Belém,Garrafa térmica 1L,casa,6,79.90,479.40,aguardando pagamento,nota fiscal em nome da empresa
+100354,2026-10-11,Rafael Dias,Belo Horizonte,"Mochila ""Trilha"" 30L",bolsas,1,189.00,189.00,aguardando pagamento,entregar após as 18h
+100355,2026-12-03,Ana Pereira,Florianópolis,Caneca de cerâmica,casa,5,29.90,149.50,cancelado,"cliente pediu ""embalagem para presente"""
+100356,2026-08-18,Rafael Ferreira,São Paulo,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,entregue,"cliente pediu ""embalagem para presente"""
+100357,2026-08-06,Fábio Pereira,Manaus,Caneca de cerâmica,casa,1,29.90,29.90,enviado,"trocar, se possível, por outra cor"
+100358,2026-09-16,Tiago Gomes,Fortaleza,"Fone de ouvido, sem fio",eletrônicos,4,249.00,996.00,enviado,
+100359,2026-02-18,Sofia Dias,Salvador,"Mochila ""Trilha"" 30L",bolsas,4,189.00,756.00,pago,
+100360,2026-11-24,Carla Gomes,Belém,Agenda 2027,papelaria,2,54.00,108.00,entregue,
+100361,2026-12-20,Ana Pereira,Recife,Luminária de mesa,casa,2,119.00,238.00,entregue,"cliente pediu ""embalagem para presente"""
+100362,2026-01-08,Carla Gomes,Porto Alegre,Caderno 200 folhas,papelaria,6,24.90,149.40,enviado,
+100363,2026-12-08,Vitória Oliveira,Rio de Janeiro,Caderno 200 folhas,papelaria,6,24.90,149.40,cancelado,
+100364,2026-10-16,Yuri Moraes,Manaus,Agenda 2027,papelaria,3,54.00,162.00,pago,
+100365,2026-12-13,Tiago Cardoso,Salvador,"Fone de ouvido, sem fio",eletrônicos,5,249.00,1245.00,entregue,frete grátis (cupom NATAL)
+100366,2026-04-03,Isabela Moraes,Curitiba,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,enviado,
+100367,2026-07-06,Gabriela Lima,Recife,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,entregue,"portão azul
+fundos da casa"
+100368,2026-08-09,Sofia Queiroz,Belém,Caneca de cerâmica,casa,1,29.90,29.90,cancelado,nota fiscal em nome da empresa
+100369,2026-06-12,Vitória Moraes,Rio de Janeiro,Caderno 200 folhas,papelaria,5,24.90,124.50,pago,
+100370,2026-05-22,Heitor Cardoso,Belo Horizonte,Agenda 2027,papelaria,5,54.00,270.00,aguardando pagamento,
+100371,2026-10-13,Bruno Hoffmann,Rio de Janeiro,Luminária de mesa,casa,6,119.00,714.00,enviado,
+100372,2026-07-04,Vitória Nogueira,Rio de Janeiro,Cabo USB-C 2m,eletrônicos,6,34.50,207.00,enviado,
+100373,2026-07-24,Yuri Queiroz,Belém,Caneca de cerâmica,casa,5,29.90,149.50,entregue,
+100374,2026-03-19,Tiago Oliveira,Recife,Caneca de cerâmica,casa,5,29.90,149.50,entregue,
+100375,2026-03-04,Fábio Barbosa,São Paulo,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,entregue,
+100376,2026-04-08,Gabriela Gomes,Manaus,Garrafa térmica 1L,casa,5,79.90,399.50,cancelado,"portão azul
+fundos da casa"
+100377,2026-11-04,Fábio Almeida,Fortaleza,Garrafa térmica 1L,casa,3,79.90,239.70,cancelado,entregar após as 18h
+100378,2026-05-20,Vitória Oliveira,Florianópolis,Caneca de cerâmica,casa,5,29.90,149.50,enviado,frete grátis (cupom NATAL)
+100379,2026-08-15,Yuri Queiroz,Goiânia,Agenda 2027,papelaria,2,54.00,108.00,enviado,
+100380,2026-12-22,Diego Moraes,São Paulo,Caneca de cerâmica,casa,4,29.90,119.60,enviado,
+100381,2026-09-28,Otávio Gomes,Manaus,Luminária de mesa,casa,4,119.00,476.00,enviado,"trocar, se possível, por outra cor"
+100382,2026-06-21,Paula Barbosa,Belém,Café em grãos 500g,mercado,2,42.00,84.00,pago,"cliente pediu ""embalagem para presente"""
+100383,2026-02-23,Larissa Ito,São Paulo,Garrafa térmica 1L,casa,5,79.90,399.50,aguardando pagamento,
+100384,2026-09-01,Vitória Lima,Belém,"Fone de ouvido, sem fio",eletrônicos,6,249.00,1494.00,aguardando pagamento,
+100385,2026-01-19,Natália Lima,São Paulo,Garrafa térmica 1L,casa,6,79.90,479.40,entregue,"cliente pediu ""embalagem para presente"""
+100386,2026-06-09,Rafael Queiroz,Belém,Caneta esferográfica,papelaria,1,2.50,2.50,pago,
+100387,2026-10-20,João Lima,Curitiba,"Mochila ""Trilha"" 30L",bolsas,6,189.00,1134.00,aguardando pagamento,
+100388,2026-02-11,Ana Queiroz,São Paulo,"Fone de ouvido, sem fio",eletrônicos,1,249.00,249.00,enviado,nota fiscal em nome da empresa
+100389,2026-12-16,Diego Pereira,Florianópolis,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,entregue,"portão azul
+fundos da casa"
+100390,2026-03-21,Larissa Nogueira,Belém,Garrafa térmica 1L,casa,3,79.90,239.70,cancelado,"cliente pediu ""embalagem para presente"""
+100391,2026-01-18,Otávio Dias,Goiânia,Caneca de cerâmica,casa,2,29.90,59.80,aguardando pagamento,
+100392,2026-08-07,Larissa Hoffmann,Goiânia,Café em grãos 500g,mercado,3,42.00,126.00,aguardando pagamento,
+100393,2026-02-27,Carla Ito,Porto Alegre,Cabo USB-C 2m,eletrônicos,1,34.50,34.50,cancelado,
+100394,2026-09-06,Diego Oliveira,São Paulo,Agenda 2027,papelaria,5,54.00,270.00,entregue,nota fiscal em nome da empresa
+100395,2026-06-16,João Ferreira,Belo Horizonte,Café em grãos 500g,mercado,2,42.00,84.00,pago,frete grátis (cupom NATAL)
+100396,2026-05-17,Otávio Hoffmann,Belo Horizonte,Café em grãos 500g,mercado,6,42.00,252.00,aguardando pagamento,
+100397,2026-06-16,Natália Dias,Fortaleza,Cabo USB-C 2m,eletrônicos,2,34.50,69.00,cancelado,
+100398,2026-10-02,Rafael Ito,Porto Alegre,Agenda 2027,papelaria,4,54.00,216.00,aguardando pagamento,frete grátis (cupom NATAL)
+100399,2026-07-09,Natália Oliveira,São Paulo,Café em grãos 500g,mercado,5,42.00,210.00,cancelado,"cliente pediu ""embalagem para presente"""
+100400,2026-12-13,Heitor Ito,Salvador,Caneca de cerâmica,casa,3,29.90,89.70,cancelado,deixar com o porteiro; bloco B
+100401,2026-08-06,Heitor Gomes,Salvador,Caneca de cerâmica,casa,2,29.90,59.80,cancelado,deixar com o porteiro; bloco B
+100402,2026-06-04,Yuri Santos,Goiânia,Café em grãos 500g,mercado,4,42.00,168.00,entregue,
+100403,2026-10-23,Bruno Moraes,Fortaleza,"Fone de ouvido, sem fio",eletrônicos,2,249.00,498.00,cancelado,entregar após as 18h
+100404,2026-10-01,Natália Ito,Goiânia,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,cancelado,"portão azul
+fundos da casa"
+100405,2026-01-10,Natália Ferreira,Salvador,Luminária de mesa,casa,5,119.00,595.00,cancelado,"portão azul
+fundos da casa"
+100406,2026-11-13,Diego Pereira,Recife,Caneta esferográfica,papelaria,4,2.50,10.00,enviado,frete grátis (cupom NATAL)
+100407,2026-09-06,Tiago Santos,Belém,Garrafa térmica 1L,casa,6,79.90,479.40,enviado,frete grátis (cupom NATAL)
+100408,2026-12-10,Carla Lima,São Paulo,"Mochila ""Trilha"" 30L",bolsas,1,189.00,189.00,aguardando pagamento,"trocar, se possível, por outra cor"
+100409,2026-10-19,João Santos,São Paulo,"Fone de ouvido, sem fio",eletrônicos,3,249.00,747.00,aguardando pagamento,
+100410,2026-07-22,Marcos Ito,São Paulo,Cabo USB-C 2m,eletrônicos,1,34.50,34.50,cancelado,deixar com o porteiro; bloco B
+100411,2026-03-17,Vitória Santos,Manaus,Cabo USB-C 2m,eletrônicos,4,34.50,138.00,entregue,
+100412,2026-02-13,Yuri Lima,São Paulo,Caderno 200 folhas,papelaria,3,24.90,74.70,pago,"cliente pediu ""embalagem para presente"""
+100413,2026-06-28,Tiago Oliveira,Florianópolis,Caneca de cerâmica,casa,2,29.90,59.80,pago,
+100414,2026-05-21,Vitória Almeida,Rio de Janeiro,"Fone de ouvido, sem fio",eletrônicos,6,249.00,1494.00,entregue,entregar após as 18h
+100415,2026-07-23,Carla Ribeiro,Belo Horizonte,Caneta esferográfica,papelaria,4,2.50,10.00,enviado,nota fiscal em nome da empresa
+100416,2026-06-04,Sofia Barbosa,Goiânia,Caneta esferográfica,papelaria,6,2.50,15.00,entregue,
+100417,2026-12-12,Heitor Nogueira,Fortaleza,Caderno 200 folhas,papelaria,1,24.90,24.90,aguardando pagamento,"portão azul
+fundos da casa"
+100418,2026-03-27,Sofia Ito,Belo Horizonte,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,entregue,entregar após as 18h
+100419,2026-06-18,Yuri Santos,Rio de Janeiro,Café em grãos 500g,mercado,5,42.00,210.00,entregue,
+100420,2026-05-19,Isabela Nogueira,Belo Horizonte,Caderno 200 folhas,papelaria,4,24.90,99.60,enviado,"cliente pediu ""embalagem para presente"""
+100421,2026-04-10,Bruno Santos,Belo Horizonte,"Fone de ouvido, sem fio",eletrônicos,4,249.00,996.00,entregue,"cliente pediu ""embalagem para presente"""
+100422,2026-11-02,Natália Dias,São Paulo,Cabo USB-C 2m,eletrônicos,3,34.50,103.50,enviado,
+100423,2026-07-19,Isabela Ito,Goiânia,Caneta esferográfica,papelaria,5,2.50,12.50,enviado,deixar com o porteiro; bloco B
+100424,2026-09-17,Vitória Barbosa,Belém,Caderno 200 folhas,papelaria,6,24.90,149.40,entregue,frete grátis (cupom NATAL)
+100425,2026-11-27,Gabriela Moraes,Salvador,Cabo USB-C 2m,eletrônicos,1,34.50,34.50,enviado,"portão azul
+fundos da casa"
+100426,2026-02-28,Natália Ribeiro,São Paulo,"Mochila ""Trilha"" 30L",bolsas,3,189.00,567.00,pago,entregar após as 18h
+100427,2026-08-13,Gabriela Hoffmann,Belo Horizonte,Caneca de cerâmica,casa,5,29.90,149.50,pago,"trocar, se possível, por outra cor"
+100428,2026-12-07,Rafael Pereira,Florianópolis,"Fone de ouvido, sem fio",eletrônicos,2,249.00,498.00,cancelado,frete grátis (cupom NATAL)
+100429,2026-03-01,Sofia Barbosa,Curitiba,Agenda 2027,papelaria,6,54.00,324.00,pago,frete grátis (cupom NATAL)
+100430,2026-12-27,Tiago Oliveira,Florianópolis,Caneca de cerâmica,casa,5,29.90,149.50,pago,"cliente pediu ""embalagem para presente"""

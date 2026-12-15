@@ -1,0 +1,6 @@
+[
+{"nome": "João", "valor": "1,50", "data": "15/12/2026", "cidade": "São Paulo"},
+{"nome": "Maria", "valor": "1.234,56", "data": "01/02/2026", "cidade": "Rio de Janeiro"},
+{"nome": "José", "valor": "0,99", "data": "31/12/2025", "cidade": "Belo Horizonte"},
+{"nome": "Ana; Paula", "valor": "10,00", "data": "05/05/2026", "cidade": "Florianópolis"}
+]
