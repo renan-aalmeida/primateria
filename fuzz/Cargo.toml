@@ -26,6 +26,11 @@ midas-format-ico = { path = "../formats/ico" }
 midas-format-pnm = { path = "../formats/pnm" }
 midas-format-qoi = { path = "../formats/qoi" }
 midas-format-tga = { path = "../formats/tga" }
+midas-format-wav = { path = "../formats/wav" }
+midas-format-aiff = { path = "../formats/aiff" }
+midas-format-toml = { path = "../formats/toml" }
+midas-format-csv = { path = "../formats/csv" }
+midas-format-xml = { path = "../formats/xml" }
 
 [profile.release]
 debug = 1
@@ -96,6 +101,41 @@ bench = false
 [[bin]]
 name = "tga"
 path = "fuzz_targets/tga.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wav"
+path = "fuzz_targets/wav.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "aiff"
+path = "fuzz_targets/aiff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "toml"
+path = "fuzz_targets/toml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csv"
+path = "fuzz_targets/csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xml"
+path = "fuzz_targets/xml.rs"
 test = false
 doc = false
 bench = false

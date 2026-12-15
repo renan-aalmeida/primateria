@@ -19,7 +19,12 @@ use midas_wasm::{convert_bytes, probe_bytes};
     feature = "ico",
     feature = "pnm",
     feature = "qoi",
-    feature = "tga"
+    feature = "tga",
+    feature = "wav",
+    feature = "aiff",
+    feature = "toml",
+    feature = "csv",
+    feature = "xml"
 ))]
 use midas_wasm::formats;
 
@@ -79,7 +84,12 @@ fn convert_target_is_case_insensitive() {
     feature = "ico",
     feature = "pnm",
     feature = "qoi",
-    feature = "tga"
+    feature = "tga",
+    feature = "wav",
+    feature = "aiff",
+    feature = "toml",
+    feature = "csv",
+    feature = "xml"
 ))]
 #[test]
 fn formats_contains_all_default_formats() {
@@ -87,7 +97,10 @@ fn formats_contains_all_default_formats() {
     names.sort();
     assert_eq!(
         names,
-        ["bmp", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"]
+        [
+            "aiff", "bmp", "csv", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "toml",
+            "wav", "webp", "xml"
+        ]
     );
 }
 

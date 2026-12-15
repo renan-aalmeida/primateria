@@ -100,5 +100,45 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Tga, Box::new(midas_format_tga::TgaEncoder));
     }
 
+    #[cfg(feature = "wav")]
+    {
+        registry
+            .register_probe(FormatId::Wav, Box::new(midas_format_wav::WavProbe))
+            .register_decoder(FormatId::Wav, Box::new(midas_format_wav::WavDecoder))
+            .register_encoder(FormatId::Wav, Box::new(midas_format_wav::WavEncoder));
+    }
+
+    #[cfg(feature = "aiff")]
+    {
+        registry
+            .register_probe(FormatId::Aiff, Box::new(midas_format_aiff::AiffProbe))
+            .register_decoder(FormatId::Aiff, Box::new(midas_format_aiff::AiffDecoder))
+            .register_encoder(FormatId::Aiff, Box::new(midas_format_aiff::AiffEncoder));
+    }
+
+    #[cfg(feature = "xml")]
+    {
+        registry
+            .register_probe(FormatId::Xml, Box::new(midas_format_xml::XmlProbe))
+            .register_decoder(FormatId::Xml, Box::new(midas_format_xml::XmlDecoder))
+            .register_encoder(FormatId::Xml, Box::new(midas_format_xml::XmlEncoder));
+    }
+
+    #[cfg(feature = "toml")]
+    {
+        registry
+            .register_probe(FormatId::Toml, Box::new(midas_format_toml::TomlProbe))
+            .register_decoder(FormatId::Toml, Box::new(midas_format_toml::TomlDecoder))
+            .register_encoder(FormatId::Toml, Box::new(midas_format_toml::TomlEncoder));
+    }
+
+    #[cfg(feature = "csv")]
+    {
+        registry
+            .register_probe(FormatId::Csv, Box::new(midas_format_csv::CsvProbe))
+            .register_decoder(FormatId::Csv, Box::new(midas_format_csv::CsvDecoder))
+            .register_encoder(FormatId::Csv, Box::new(midas_format_csv::CsvEncoder));
+    }
+
     registry
 }

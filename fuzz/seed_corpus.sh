@@ -23,6 +23,11 @@ copy_fixtures ico  'ico-*'
 copy_fixtures pnm  'pnm-*'
 copy_fixtures qoi  'qoi-*.qoi'
 copy_fixtures tga  'tga-*'
+copy_fixtures wav  'wav-*.wav'
+copy_fixtures aiff 'aiff-*.aif*'
+copy_fixtures toml 'toml-*.toml'
+copy_fixtures csv  'csv-*.csv'
+copy_fixtures xml  'xml-*.xml'
 
 # No PNG fixture is committed (tests/fixtures has none), so derive three seeds
 # through the existing CLI: RGB, palette and alpha-bearing sources.

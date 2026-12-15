@@ -37,6 +37,16 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Qoi);
     #[cfg(feature = "tga")]
     ids.push(FormatId::Tga);
+    #[cfg(feature = "wav")]
+    ids.push(FormatId::Wav);
+    #[cfg(feature = "aiff")]
+    ids.push(FormatId::Aiff);
+    #[cfg(feature = "toml")]
+    ids.push(FormatId::Toml);
+    #[cfg(feature = "csv")]
+    ids.push(FormatId::Csv);
+    #[cfg(feature = "xml")]
+    ids.push(FormatId::Xml);
     ids
 }
 
@@ -55,21 +65,28 @@ fn registry_lists_every_enabled_format() {
     feature = "ico",
     feature = "pnm",
     feature = "qoi",
-    feature = "tga"
+    feature = "tga",
+    feature = "wav",
+    feature = "aiff",
+    feature = "toml",
+    feature = "csv",
+    feature = "xml"
 ))]
 #[test]
 fn default_features_register_every_format() {
     let registry = midas::registry();
-    // Audio and data ids exist in core before their crates are wired in.
-    let images: Vec<FormatId> = FormatId::ALL
-        .iter()
-        .copied()
-        .filter(|id| id.class() == midas::Class::Image)
-        .collect();
-    assert_eq!(registry.formats(), images);
-    for &id in &images {
+    // shortcut: the audio and data crates land one at a time; compare with
+    // `FormatId::ALL` once every one is wired in.
+    let wired = enabled_formats();
+    assert_eq!(registry.formats(), wired);
+    for &id in &wired {
         assert!(registry.decoder(id).is_some(), "decoder missing for {id}");
-        assert!(registry.encoder(id).is_some(), "encoder missing for {id}");
+        let decode_only = matches!(id, FormatId::Mp3 | FormatId::Vorbis);
+        assert_eq!(
+            registry.encoder(id).is_some(),
+            !decode_only,
+            "encoder for {id}"
+        );
     }
 }
 
@@ -83,7 +100,12 @@ fn default_features_register_every_format() {
     feature = "ico",
     feature = "pnm",
     feature = "qoi",
-    feature = "tga"
+    feature = "tga",
+    feature = "wav",
+    feature = "aiff",
+    feature = "toml",
+    feature = "csv",
+    feature = "xml"
 )))]
 #[test]
 fn no_features_registers_nothing() {
@@ -144,6 +166,18 @@ fn known_fixtures() -> Vec<(&'static str, FormatId)> {
     // No 2.0 footer: the TGA probe only answers `Weak`, and still wins.
     #[cfg(feature = "tga")]
     cases.push(("tga-origin-top-left.tga", FormatId::Tga));
+    #[cfg(feature = "wav")]
+    cases.push(("wav-s16-stereo-44k.wav", FormatId::Wav));
+    #[cfg(feature = "aiff")]
+    cases.push(("aiff-s16-stereo.aiff", FormatId::Aiff));
+    #[cfg(feature = "aiff")]
+    cases.push(("aiff-sowt.aifc", FormatId::Aiff));
+    #[cfg(feature = "toml")]
+    cases.push(("toml-cargo.toml", FormatId::Toml));
+    #[cfg(feature = "csv")]
+    cases.push(("csv-simple.csv", FormatId::Csv));
+    #[cfg(feature = "xml")]
+    cases.push(("xml-rss.xml", FormatId::Xml));
     cases
 }
 

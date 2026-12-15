@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "toml", "csv", "xml"]
 png = ["dep:midas-format-png"]
 webp = ["dep:midas-format-webp"]
 jpeg = ["dep:midas-format-jpeg"]
@@ -19,6 +19,11 @@ ico = ["dep:midas-format-ico"]
 pnm = ["dep:midas-format-pnm"]
 qoi = ["dep:midas-format-qoi"]
 tga = ["dep:midas-format-tga"]
+wav = ["dep:midas-format-wav"]
+aiff = ["dep:midas-format-aiff"]
+toml = ["dep:midas-format-toml"]
+csv = ["dep:midas-format-csv"]
+xml = ["dep:midas-format-xml"]
 
 [dependencies]
 midas-core.workspace = true
@@ -32,6 +37,11 @@ midas-format-ico = { workspace = true, optional = true }
 midas-format-pnm = { workspace = true, optional = true }
 midas-format-qoi = { workspace = true, optional = true }
 midas-format-tga = { workspace = true, optional = true }
+midas-format-wav = { workspace = true, optional = true }
+midas-format-aiff = { workspace = true, optional = true }
+midas-format-toml = { workspace = true, optional = true }
+midas-format-csv = { workspace = true, optional = true }
+midas-format-xml = { workspace = true, optional = true }
 
 [dev-dependencies]
 image.workspace = true
