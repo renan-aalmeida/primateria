@@ -114,7 +114,7 @@ fn channel_mask(channels: u16) -> Option<u32> {
 mod tests {
     use super::*;
     use midas_core::{
-        Audio, AudioBuffer, Class, DecodeContext, Decoder, Image, ImageBuffer, Limits,
+        Audio, AudioBuffer, Class, DecodeContext, Decoder, Image, ImageBuffer, Limits, Value,
     };
 
     use crate::WavDecoder;
@@ -168,13 +168,18 @@ mod tests {
     #[test]
     fn non_audio_is_class_mismatch() {
         let image = Object::Image(Image::new(ImageBuffer::rgba8(1, 1, vec![0; 4]).unwrap()));
-        assert!(matches!(
-            WavEncoder.encode(&image, &EncodeOptions::default()),
-            Err(Error::ClassMismatch {
-                from: Class::Image,
-                to: Class::Audio
-            })
-        ));
+        let cases = [
+            (image, Class::Image),
+            (Object::Data(Value::Null), Class::Data),
+        ];
+        for (object, class) in cases {
+            match WavEncoder.encode(&object, &EncodeOptions::default()) {
+                Err(Error::ClassMismatch { from, to }) => {
+                    assert_eq!((from, to), (class, Class::Audio));
+                }
+                other => panic!("{class}: {other:?}"),
+            }
+        }
     }
 
     #[test]
