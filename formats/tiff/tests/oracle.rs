@@ -286,3 +286,44 @@ fn random_mutations_never_panic() {
         let _ = TiffDecoder.decode(&buffer, &limits);
     }
 }
+
+#[test]
+fn feature_fixture_mutations_never_panic() {
+    let limits = Limits {
+        max_input_bytes: 16 * 1024,
+        max_dimension: 256,
+        max_pixels: 65_536,
+    };
+    let mut state = 0x9E37_79B9u32;
+    let mut next = || {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        state
+    };
+    for name in [
+        "tiff-rgb16-lzw.tif",
+        "tiff-rgb16-big-endian.tif",
+        "tiff-rgb8-predictor-lzw.tif",
+        "tiff-rgb16-predictor-deflate-be.tif",
+        "tiff-rgb8-tiled.tif",
+        "tiff-rgba16-tiled-predictor-deflate-be.tif",
+        "tiff-rgb8-planar-lzw.tif",
+        "tiff-rgb16-planar-tiled-predictor-packbits.tif",
+        "tiff-ycbcr420-packbits.tif",
+        "tiff-ycbcr422-lzw.tif",
+        "tiff-ycbcr-bt709-deflate.tif",
+    ] {
+        let original = fixture(name);
+        for _ in 0..500 {
+            let mut buffer = original.clone();
+            // Bias half the mutations into the header and IFD, where the
+            // geometry lives.
+            for _ in 0..1 + next() % 8 {
+                let span = if next() % 2 == 0 { 400 } else { buffer.len() };
+                let index = (next() as usize) % span.min(buffer.len());
+                buffer[index] = next() as u8;
+            }
+            // Must return Ok or Err, never panic.
+            let _ = TiffDecoder.decode(&buffer, &limits);
+        }
+    }
+}
