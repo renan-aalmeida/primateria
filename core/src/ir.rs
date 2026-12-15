@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Object {
     Image(Image),
 }
@@ -119,6 +120,7 @@ fn luma(r: u8, g: u8, b: u8) -> u8 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PixelFormat {
     Rgba8,
     Rgb8,
@@ -147,6 +149,7 @@ impl PixelFormat {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ColorSpace {
     #[default]
     Srgb,
@@ -155,6 +158,7 @@ pub enum ColorSpace {
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
 pub struct Metadata {
     pub icc: Option<Vec<u8>>,
     pub exif: Option<Vec<u8>>,

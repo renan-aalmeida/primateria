@@ -26,6 +26,8 @@ pub fn format_names() -> Vec<&'static str> {
 }
 
 /// Returns the stable machine-readable code for a [`midas::Error`].
+///
+/// Variants added to the non-exhaustive `Error` later map to `"other"`.
 pub fn error_code(err: &midas::Error) -> &'static str {
     match err {
         midas::Error::UnsupportedFormat => "unsupported_format",
@@ -33,6 +35,7 @@ pub fn error_code(err: &midas::Error) -> &'static str {
         midas::Error::Corrupt(_) => "corrupt",
         midas::Error::LimitExceeded(_) => "limit_exceeded",
         midas::Error::Io(_) => "io",
+        _ => "other",
     }
 }
 

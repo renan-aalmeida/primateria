@@ -35,6 +35,7 @@ impl Decoder for MockDecoder {
             Err(Error::UnsupportedFormat) => Err(Error::UnsupportedFormat),
             Err(Error::LimitExceeded(s)) => Err(Error::LimitExceeded(s)),
             Err(Error::Io(e)) => Err(Error::Io(std::io::Error::new(e.kind(), e.to_string()))),
+            Err(_) => unreachable!("tests only store the variants above"),
         }
     }
 }
