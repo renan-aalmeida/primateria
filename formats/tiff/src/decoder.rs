@@ -92,7 +92,13 @@ impl Decoder for TiffDecoder {
                 let target = out
                     .get_mut(out_start..out_end)
                     .ok_or(Error::Corrupt("tiff: image too large"))?;
-                let row_data = raster::row_samples(row_data, info.sixteen_bit, parsed.order);
+                let row_data = raster::row_samples(
+                    row_data,
+                    info.sixteen_bit,
+                    parsed.order,
+                    info.predictor,
+                    samples,
+                );
                 raster::expand_row(
                     &row_data,
                     width,
@@ -117,6 +123,7 @@ pub(crate) struct ImageInfo {
     pub samples: u8,
     pub sixteen_bit: bool,
     pub compression: u16,
+    pub predictor: bool,
     pub photometric: Photometric,
     pub rows_per_strip: u32,
     pub strip_offsets: Vec<u32>,
@@ -199,9 +206,12 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
     if ifd.scalar_u32(tags::PLANAR_CONFIGURATION)?.unwrap_or(1) != 1 {
         return Err(Error::UnsupportedFeature("tiff: planar configuration 2"));
     }
-    if ifd.scalar_u32(tags::PREDICTOR)?.unwrap_or(1) != 1 {
-        return Err(Error::UnsupportedFeature("tiff: predictor"));
-    }
+    let predictor = match ifd.scalar_u32(tags::PREDICTOR)?.unwrap_or(1) {
+        1 => false,
+        2 => true,
+        3 => return Err(Error::UnsupportedFeature("tiff: floating point predictor")),
+        _ => return Err(Error::Corrupt("tiff: predictor")),
+    };
     if ifd.contains(tags::TILE_WIDTH) || ifd.contains(tags::TILE_LENGTH) {
         return Err(Error::UnsupportedFeature("tiff: tiled image"));
     }
@@ -268,6 +278,7 @@ pub(crate) fn read_info(ifd: &Ifd) -> Result<ImageInfo> {
         samples,
         sixteen_bit,
         compression,
+        predictor,
         photometric,
         rows_per_strip,
         strip_offsets,
@@ -646,13 +657,60 @@ mod tests {
     }
 
     #[test]
-    fn predictor_two_is_unsupported() {
-        let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
+    fn horizontal_predictor_undoes_8_bit_differences_per_row() {
+        let mut tags = standard(3, 2, 2, 3, 1, 2, 1);
         tags.push(Tag::short(tags::PREDICTOR, &[2]));
+        let strip = vec![
+            10, 20, 30, 1, 2, 3, 255, 0, 1, // row 0, wraps on the last red
+            5, 6, 7, 1, 1, 1, 1, 1, 1, // row 1 restarts from its own first pixel
+        ];
+        let bytes = build(&tags, &[strip]);
+        let object = decode(&bytes).expect("decode");
+        let image = object.as_image().expect("image");
+        assert_eq!(
+            image.buffer.data,
+            vec![
+                10, 20, 30, 255, 11, 22, 33, 255, 10, 22, 34, 255, //
+                5, 6, 7, 255, 6, 7, 8, 255, 7, 8, 9, 255,
+            ]
+        );
+    }
+
+    #[test]
+    fn horizontal_predictor_wraps_16_bit_samples_before_rounding() {
+        let mut tags = standard(3, 1, 1, 1, 1, 1, 1);
+        set(&mut tags, Tag::short(tags::BITS_PER_SAMPLE, &[16]));
+        tags.push(Tag::short(tags::PREDICTOR, &[2]));
+        // 65000, 65000 + 1000 = 464 (mod 2^16), 464 + 65535 = 463.
+        let strip = words(ByteOrder::Big, &[65000, 1000, 65535]);
+        let bytes = build_tiff(ByteOrder::Big, &tags, &[strip]);
+        let object = decode(&bytes).expect("decode");
+        let image = object.as_image().expect("image");
+        assert_eq!(
+            image.buffer.data,
+            vec![253, 253, 253, 255, 2, 2, 2, 255, 2, 2, 2, 255]
+        );
+    }
+
+    #[test]
+    fn floating_point_predictor_is_unsupported() {
+        let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
+        tags.push(Tag::short(tags::PREDICTOR, &[3]));
         let bytes = build(&tags, &[vec![0; 3]]);
         assert!(matches!(
             decode_error(&bytes),
-            Error::UnsupportedFeature("tiff: predictor")
+            Error::UnsupportedFeature("tiff: floating point predictor")
+        ));
+    }
+
+    #[test]
+    fn unknown_predictor_is_corrupt() {
+        let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
+        tags.push(Tag::short(tags::PREDICTOR, &[4]));
+        let bytes = build(&tags, &[vec![0; 3]]);
+        assert!(matches!(
+            decode_error(&bytes),
+            Error::Corrupt("tiff: predictor")
         ));
     }
 

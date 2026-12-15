@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use crate::header::ByteOrder;
 use crate::tags::{
     BITS_PER_SAMPLE, COLOR_MAP, COMPRESSION, EXTRA_SAMPLES, IMAGE_LENGTH, IMAGE_WIDTH, PHOTOMETRIC,
-    PLANAR_CONFIGURATION, ROWS_PER_STRIP, SAMPLES_PER_PIXEL, STRIP_BYTE_COUNTS, STRIP_OFFSETS,
-    TYPE_LONG, TYPE_SHORT,
+    PLANAR_CONFIGURATION, PREDICTOR, ROWS_PER_STRIP, SAMPLES_PER_PIXEL, STRIP_BYTE_COUNTS,
+    STRIP_OFFSETS, TYPE_LONG, TYPE_SHORT,
 };
 
 pub(crate) fn fixtures_dir() -> PathBuf {
@@ -287,6 +287,82 @@ pub(crate) fn build_tiff(order: ByteOrder, tags: &[Tag], strips: &[Vec<u8>]) -> 
     out
 }
 
+pub(crate) fn compress(compression: u32, data: &[u8]) -> Vec<u8> {
+    match compression {
+        5 => lzw_literal_encode(data),
+        8 | 32946 => miniz_oxide::deflate::compress_to_vec_zlib(data, 6),
+        32773 => packbits_encode(data),
+        _ => data.to_vec(),
+    }
+}
+
+/// Interleaved sample values (8-bit values unless `sixteen_bit`) plus the
+/// container options `raster_tiff` lays them out with.
+pub(crate) struct Raster<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub samples: u32,
+    pub photometric: u32,
+    pub values: &'a [u16],
+    pub sixteen_bit: bool,
+    pub order: ByteOrder,
+    pub compression: u32,
+    pub predictor: bool,
+    pub rows_per_strip: u32,
+}
+
+/// One row of samples, horizontally differenced when the raster asks for it,
+/// in the raster's sample width and byte order.
+fn encode_row(raster: &Raster, mut row: Vec<u16>, stride: usize) -> Vec<u8> {
+    let mask = if raster.sixteen_bit { 0xffff } else { 0x00ff };
+    if raster.predictor {
+        for index in (stride..row.len()).rev() {
+            row[index] = row[index].wrapping_sub(row[index - stride]) & mask;
+        }
+    }
+    if raster.sixteen_bit {
+        words(raster.order, &row)
+    } else {
+        row.iter().map(|&value| value as u8).collect()
+    }
+}
+
+pub(crate) fn raster_tiff(raster: &Raster) -> Vec<u8> {
+    let samples = raster.samples as usize;
+    let row_len = raster.width as usize * samples;
+    let mut strips = Vec::new();
+    for rows in raster
+        .values
+        .chunks(row_len * raster.rows_per_strip as usize)
+    {
+        let data: Vec<u8> = rows
+            .chunks(row_len)
+            .flat_map(|row| encode_row(raster, row.to_vec(), samples))
+            .collect();
+        strips.push(compress(raster.compression, &data));
+    }
+    let bits = if raster.sixteen_bit { 16 } else { 8 };
+    let mut tags = vec![
+        Tag::short(IMAGE_WIDTH, &[raster.width]),
+        Tag::short(IMAGE_LENGTH, &[raster.height]),
+        Tag::short(BITS_PER_SAMPLE, &vec![bits; samples]),
+        Tag::short(COMPRESSION, &[raster.compression]),
+        Tag::short(PHOTOMETRIC, &[raster.photometric]),
+        Tag::long(STRIP_OFFSETS, &vec![0; strips.len()]),
+        Tag::short(SAMPLES_PER_PIXEL, &[raster.samples]),
+        Tag::short(ROWS_PER_STRIP, &[raster.rows_per_strip]),
+        Tag::long(STRIP_BYTE_COUNTS, &vec![0; strips.len()]),
+        Tag::short(PLANAR_CONFIGURATION, &[1]),
+    ];
+    if raster.predictor {
+        tags.push(Tag::short(PREDICTOR, &[2]));
+    }
+    if samples == 4 {
+        tags.push(Tag::short(EXTRA_SAMPLES, &[2]));
+    }
+    build_tiff(raster.order, &tags, &strips)
+}
+
 fn rgb_tags(width: u32, height: u32, rows_per_strip: u32, strip_count: usize) -> Vec<Tag> {
     vec![
         Tag::short(IMAGE_WIDTH, &[width]),
@@ -547,6 +623,82 @@ fn regenerate_fixtures() {
         &build_tiff(ByteOrder::Big, &tags, &[words(ByteOrder::Big, &gray)]),
         230,
     );
+
+    // 15-22: Predictor 2 over three strips, 8- and 16-bit, every compression.
+    let rgb8: Vec<u16> = rgb_gradient(16, 12).into_iter().map(u16::from).collect();
+    let rgb16 = rgb16_pattern(16, 12);
+    for (name, sixteen_bit, order, compression, expected) in [
+        (
+            "tiff-rgb8-predictor-none.tif",
+            false,
+            ByteOrder::Little,
+            1,
+            752,
+        ),
+        (
+            "tiff-rgb8-predictor-lzw.tif",
+            false,
+            ByteOrder::Little,
+            5,
+            833,
+        ),
+        (
+            "tiff-rgb8-predictor-deflate.tif",
+            false,
+            ByteOrder::Little,
+            8,
+            340,
+        ),
+        (
+            "tiff-rgb8-predictor-packbits.tif",
+            false,
+            ByteOrder::Little,
+            32773,
+            757,
+        ),
+        (
+            "tiff-rgb16-predictor-none-be.tif",
+            true,
+            ByteOrder::Big,
+            1,
+            1328,
+        ),
+        (
+            "tiff-rgb16-predictor-lzw.tif",
+            true,
+            ByteOrder::Little,
+            5,
+            1529,
+        ),
+        (
+            "tiff-rgb16-predictor-deflate-be.tif",
+            true,
+            ByteOrder::Big,
+            8,
+            385,
+        ),
+        (
+            "tiff-rgb16-predictor-packbits.tif",
+            true,
+            ByteOrder::Little,
+            32773,
+            1337,
+        ),
+    ] {
+        let raster = Raster {
+            width: 16,
+            height: 12,
+            samples: 3,
+            photometric: 2,
+            values: if sixteen_bit { &rgb16 } else { &rgb8 },
+            sixteen_bit,
+            order,
+            compression,
+            predictor: true,
+            rows_per_strip: 4,
+        };
+        write(name, &raster_tiff(&raster), expected);
+    }
 }
 
 fn set_values(tags: &mut [Tag], tag: u16, values: &[u32]) {
