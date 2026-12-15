@@ -22,6 +22,7 @@
     feature = "wav",
     feature = "aiff",
     feature = "flac",
+    feature = "vorbis",
     feature = "json",
     feature = "yaml",
     feature = "toml",

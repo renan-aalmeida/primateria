@@ -91,6 +91,7 @@ gena aiff-fl32.aifc 44100 2 -f aiff -c:a pcm_f32be
 gena aiff-ulaw.aifc 8000 1 -f aiff -c:a pcm_mulaw
 gena flac-s16-stereo.flac 44100 2 -c:a flac
 gena flac-s24-stereo.flac 48000 2 -c:a flac -sample_fmt s32 -bits_per_raw_sample 24
+gena vorbis-stereo.ogg 44100 2 -c:a libvorbis -q:a 3
 
 # Structured data, written by hand.
 cat > "$stage/json-api.json" <<'DATA'
