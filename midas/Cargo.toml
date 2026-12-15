@@ -24,3 +24,6 @@ midas-format-jpeg = { workspace = true, optional = true }
 midas-format-bmp = { workspace = true, optional = true }
 midas-format-gif = { workspace = true, optional = true }
 midas-format-tiff = { workspace = true, optional = true }
+
+[dev-dependencies]
+image.workspace = true
