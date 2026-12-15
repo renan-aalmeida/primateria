@@ -1,0 +1,90 @@
+{
+  "empty value": null,
+  "empty entries": [
+    null,
+    null
+  ],
+  "same indent": [
+    "a",
+    "b"
+  ],
+  "nested": [
+    [
+      "x",
+      "y"
+    ],
+    [
+      "z"
+    ]
+  ],
+  "maps in a sequence": [
+    {
+      "a": 1,
+      "b": [
+        1,
+        2,
+        {
+          "c": "d"
+        }
+      ]
+    },
+    {
+      "e": "f"
+    }
+  ],
+  "wrapped": [
+    "a long plain item"
+  ],
+  "anchored map": {
+    "name": "base",
+    "tags": [
+      "x",
+      "y"
+    ]
+  },
+  "copy": {
+    "name": "base",
+    "tags": [
+      "x",
+      "y"
+    ]
+  },
+  "refs": [
+    1,
+    1
+  ],
+  "quoted key": "v",
+  "single 'key'": "v",
+  "1": "string key",
+  "2": "int-looking key",
+  "null": "null-looking key",
+  "<<": "not a merge",
+  "key with spaces": "trimmed",
+  "url": "http://example.com:8080/path?q=1#frag",
+  "colon:in:plain": "yes",
+  "hash#in#plain": "no",
+  "numbers": [
+    31,
+    15,
+    5,
+    -500.0,
+    0.01,
+    1.0,
+    0.5,
+    0
+  ],
+  "strings": [
+    "0x1G",
+    "true",
+    "12abc",
+    "1_000",
+    "on",
+    "off",
+    "1.2.3"
+  ],
+  "literal keep": "line\n\n",
+  "literal strip": "line",
+  "folded strip": "a b\nc",
+  "indented": "  two extra\nbase\n",
+  "last": "end"
+}

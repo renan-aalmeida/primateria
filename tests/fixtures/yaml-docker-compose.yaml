@@ -1,0 +1,72 @@
+# A web app with a database: anchors, a merge key read as a plain key,
+# flow sequences and quoted ports.
+version: "3.9"
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-env: &common-env
+  TZ: America/Sao_Paulo
+  LOG_LEVEL: info
+
+services:
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+      - "8443:443"
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - type: bind
+        source: ./nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+    depends_on: [app]
+    logging: *default-logging
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_ENV: production
+    environment:
+      <<: *common-env
+      DATABASE_URL_FILE: /run/secrets/database_url
+      PORT: 3000
+    command: ["node", "server.js", "--port", "3000"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    secrets:
+      - database_url
+    logging: *default-logging
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+
+volumes:
+  db-data: {}
+
+secrets:
+  database_url:
+    file: ./secrets/database_url.txt
+  db_password:
+    file: ./secrets/db_password.txt
