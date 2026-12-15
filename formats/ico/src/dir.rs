@@ -37,6 +37,10 @@ impl Entry {
         }
     }
 
+    pub(crate) fn area(&self) -> u32 {
+        self.width * self.height
+    }
+
     /// The entry's image data; `None` when `offset + size` is past the input.
     pub(crate) fn payload<'a>(&self, input: &'a [u8]) -> Option<&'a [u8]> {
         let start = usize::try_from(self.offset).ok()?;
