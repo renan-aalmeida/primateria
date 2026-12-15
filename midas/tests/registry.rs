@@ -41,6 +41,10 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Wav);
     #[cfg(feature = "aiff")]
     ids.push(FormatId::Aiff);
+    #[cfg(feature = "flac")]
+    ids.push(FormatId::Flac);
+    #[cfg(feature = "json")]
+    ids.push(FormatId::Json);
     #[cfg(feature = "yaml")]
     ids.push(FormatId::Yaml);
     #[cfg(feature = "toml")]
@@ -70,6 +74,8 @@ fn registry_lists_every_enabled_format() {
     feature = "tga",
     feature = "wav",
     feature = "aiff",
+    feature = "flac",
+    feature = "json",
     feature = "yaml",
     feature = "toml",
     feature = "csv",
@@ -106,6 +112,8 @@ fn default_features_register_every_format() {
     feature = "tga",
     feature = "wav",
     feature = "aiff",
+    feature = "flac",
+    feature = "json",
     feature = "yaml",
     feature = "toml",
     feature = "csv",
@@ -176,6 +184,10 @@ fn known_fixtures() -> Vec<(&'static str, FormatId)> {
     cases.push(("aiff-s16-stereo.aiff", FormatId::Aiff));
     #[cfg(feature = "aiff")]
     cases.push(("aiff-sowt.aifc", FormatId::Aiff));
+    #[cfg(feature = "flac")]
+    cases.push(("flac-s16-stereo-44k-l5.flac", FormatId::Flac));
+    #[cfg(feature = "json")]
+    cases.push(("json-api.json", FormatId::Json));
     #[cfg(feature = "toml")]
     cases.push(("toml-cargo.toml", FormatId::Toml));
     #[cfg(feature = "csv")]
