@@ -10,7 +10,12 @@ impl Probe for YamlProbe {
     /// `Weak` when the first 1 KiB is UTF-8 without NUL bytes (a character
     /// cut by the 1 KiB mark is fine), else `No`. YAML has no magic and reads
     /// almost any text, so the wiring registers it last among data formats.
+    /// Empty input is `No`: claiming it would turn "unknown format" into a
+    /// class mismatch for every empty file.
     fn probe(&self, input: &[u8]) -> Confidence {
+        if input.is_empty() {
+            return Confidence::No;
+        }
         let head = &input[..input.len().min(HEAD)];
         let utf8 = match std::str::from_utf8(head) {
             Ok(_) => true,
@@ -31,8 +36,7 @@ mod tests {
     #[test]
     fn utf8_text_is_weak() {
         for input in [
-            &b""[..],
-            b"a: 1\n",
+            &b"a: 1\n"[..],
             b"{\"a\": 1}",
             b"a,b\n1,2\n",
             "ü: ö".as_bytes(),
@@ -47,6 +51,7 @@ mod tests {
 
     #[test]
     fn nul_or_invalid_utf8_is_no() {
+        assert_eq!(YamlProbe.probe(b""), Confidence::No);
         assert_eq!(YamlProbe.probe(b"a: 1\0"), Confidence::No);
         assert_eq!(YamlProbe.probe(b"a: \xFF"), Confidence::No);
         assert_eq!(YamlProbe.probe(b"a\xC3"), Confidence::No);
