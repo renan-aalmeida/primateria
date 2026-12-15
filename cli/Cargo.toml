@@ -12,14 +12,17 @@ name = "midas"
 path = "src/main.rs"
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "pnm"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga"]
 png = ["midas/png"]
 webp = ["midas/webp"]
 jpeg = ["midas/jpeg"]
 bmp = ["midas/bmp"]
 gif = ["midas/gif"]
 tiff = ["midas/tiff"]
+ico = ["midas/ico"]
 pnm = ["midas/pnm"]
+qoi = ["midas/qoi"]
+tga = ["midas/tga"]
 
 [dependencies]
 midas = { workspace = true }

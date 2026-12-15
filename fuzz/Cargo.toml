@@ -22,7 +22,10 @@ midas-format-jpeg = { path = "../formats/jpeg" }
 midas-format-bmp = { path = "../formats/bmp" }
 midas-format-gif = { path = "../formats/gif" }
 midas-format-tiff = { path = "../formats/tiff" }
+midas-format-ico = { path = "../formats/ico" }
 midas-format-pnm = { path = "../formats/pnm" }
+midas-format-qoi = { path = "../formats/qoi" }
+midas-format-tga = { path = "../formats/tga" }
 
 [profile.release]
 debug = 1
@@ -72,6 +75,27 @@ bench = false
 [[bin]]
 name = "pnm"
 path = "fuzz_targets/pnm.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ico"
+path = "fuzz_targets/ico.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qoi"
+path = "fuzz_targets/qoi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tga"
+path = "fuzz_targets/tga.rs"
 test = false
 doc = false
 bench = false

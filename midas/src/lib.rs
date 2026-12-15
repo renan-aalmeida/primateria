@@ -9,8 +9,8 @@ pub use midas_core::{
 
 /// Builds a `Registry` containing every format compiled into this build.
 ///
-/// With default features that is every format: PNG, WebP, JPEG, BMP, GIF, TIFF
-/// and PNM.
+/// With default features that is every format: PNG, WebP, JPEG, BMP, GIF, TIFF,
+/// ICO, PNM, QOI and TGA.
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
 pub fn registry() -> Registry {
@@ -66,12 +66,38 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Tiff, Box::new(midas_format_tiff::TiffEncoder));
     }
 
+    #[cfg(feature = "ico")]
+    {
+        registry
+            .register_probe(FormatId::Ico, Box::new(midas_format_ico::IcoProbe))
+            .register_decoder(FormatId::Ico, Box::new(midas_format_ico::IcoDecoder))
+            .register_encoder(FormatId::Ico, Box::new(midas_format_ico::IcoEncoder));
+    }
+
     #[cfg(feature = "pnm")]
     {
         registry
             .register_probe(FormatId::Pnm, Box::new(midas_format_pnm::PnmProbe))
             .register_decoder(FormatId::Pnm, Box::new(midas_format_pnm::PnmDecoder))
             .register_encoder(FormatId::Pnm, Box::new(midas_format_pnm::PnmEncoder));
+    }
+
+    #[cfg(feature = "qoi")]
+    {
+        registry
+            .register_probe(FormatId::Qoi, Box::new(midas_format_qoi::QoiProbe))
+            .register_decoder(FormatId::Qoi, Box::new(midas_format_qoi::QoiDecoder))
+            .register_encoder(FormatId::Qoi, Box::new(midas_format_qoi::QoiEncoder));
+    }
+
+    // TGA has no magic number, so its probe answers at most `Weak` without the
+    // 2.0 footer. Registered last: on a tie the first registered probe wins.
+    #[cfg(feature = "tga")]
+    {
+        registry
+            .register_probe(FormatId::Tga, Box::new(midas_format_tga::TgaProbe))
+            .register_decoder(FormatId::Tga, Box::new(midas_format_tga::TgaDecoder))
+            .register_encoder(FormatId::Tga, Box::new(midas_format_tga::TgaEncoder));
     }
 
     registry
