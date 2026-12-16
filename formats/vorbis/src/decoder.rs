@@ -175,8 +175,14 @@ fn output_frames(blocksizes: [usize; 2], pages: &[Page], audio: &[(&Packet, Bloc
     }
 }
 
+/// Scales by 32768, rounds half away from zero and clips; NaN gives 0. It
+/// truncates and tests the exact fraction: `round()` is a libm call on x86-64
+/// without SSE4.1. Clamping first is the same as clamping the rounded value.
 fn to_i16(sample: f32) -> i16 {
-    (sample * 32768.0).round().clamp(-32768.0, 32767.0) as i16
+    let y = (sample * 32768.0).clamp(-32768.0, 32767.0);
+    let t = y as i32;
+    let frac = y - t as f32; // exact for |y| <= 32768; NaN stays NaN and t is 0
+    (t + i32::from(frac >= 0.5) - i32::from(frac <= -0.5)) as i16
 }
 
 /// The per-stream decoding state: transforms, windows and the buffers of
@@ -384,5 +390,30 @@ mod tests {
         assert_eq!(to_i16(-1.0), -32768);
         assert_eq!(to_i16(-2.0), -32768);
         assert_eq!(to_i16(f32::NAN), 0);
+    }
+
+    #[test]
+    fn matches_round_on_edges_and_a_dense_sweep() {
+        let old = |x: f32| (x * 32768.0).round().clamp(-32768.0, 32767.0) as i16;
+        let tiny = f32::from_bits(1);
+        let edges = [
+            f32::NAN,
+            -f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            0.0,
+            -0.0,
+            tiny,
+            -tiny,
+        ];
+        let edges = edges
+            .into_iter()
+            .chain([f32::MAX, f32::MIN, f32::MIN_POSITIVE, 1e10, -1e10]);
+        // Every multiple of 1/64 in [-40000, 40000] after scaling, so every .5, and its neighbours.
+        let sweep = (-40000 * 64..=40000 * 64).map(|k| k as f32 / 64.0 / 32768.0);
+        let sweep = sweep.flat_map(|x| [x, x.next_up(), x.next_down()]);
+        for x in edges.chain(sweep) {
+            assert_eq!(to_i16(x), old(x), "{x:e}");
+        }
     }
 }
