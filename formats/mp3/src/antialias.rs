@@ -11,7 +11,7 @@ const CI: [f64; 8] = [
 ];
 
 /// `(cs_i, ca_i) = (1, c_i) / sqrt(1 + c_i^2)`.
-fn coefficients() -> &'static [(f32, f32); 8] {
+pub(crate) fn coefficients() -> &'static [(f32, f32); 8] {
     static TABLE: OnceLock<[(f32, f32); 8]> = OnceLock::new();
     TABLE.get_or_init(|| {
         CI.map(|c| {

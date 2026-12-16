@@ -74,6 +74,12 @@ fn tables() -> &'static Tables {
     })
 }
 
+/// The synthesis window `D[i]`, full scale 1.0. The analysis window of the
+/// encoder is `C[i] = D[i] / 32` (ISO/IEC 11172-3 tables C.1 and B.3).
+pub(crate) fn window() -> &'static [f32; 512] {
+    &tables().window
+}
+
 /// DCT-II in place, `X[m] = sum_k x[k] cos(pi m (2k + 1) / 64)`: even rows
 /// from `x[k] + x[31 - k]`, odd rows from `x[k] - x[31 - k]`. Plain loops
 /// rather than a recursive fast DCT: the tests run in debug builds, where

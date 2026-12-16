@@ -6,6 +6,7 @@ use crate::{Error, Result};
 pub struct EncodeOptions {
     quality: Option<u8>,
     background: [u8; 3],
+    bitrate: Option<u16>,
 }
 
 impl Default for EncodeOptions {
@@ -13,6 +14,7 @@ impl Default for EncodeOptions {
         EncodeOptions {
             quality: None,
             background: [255, 255, 255],
+            bitrate: None,
         }
     }
 }
@@ -42,6 +44,20 @@ impl EncodeOptions {
     /// Defaults to white, `[255, 255, 255]`.
     pub fn background(&self) -> [u8; 3] {
         self.background
+    }
+
+    /// Bitrate of lossy audio in kbit/s. Each format has its own list of
+    /// bitrates, so the encoder checks it, not `validate`.
+    pub fn with_bitrate(self, kbps: u16) -> Self {
+        EncodeOptions {
+            bitrate: Some(kbps),
+            ..self
+        }
+    }
+
+    /// `None` means the encoder's own default.
+    pub fn bitrate(&self) -> Option<u16> {
+        self.bitrate
     }
 
     /// `InvalidOption("quality must be 1..=100")` for a quality of 0 or above 100.

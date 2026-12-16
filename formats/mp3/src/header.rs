@@ -40,7 +40,7 @@ pub(crate) const SAMPLE_RATES: [u32; 9] = [
 
 /// kbit/s by `[lsf][layer - 1][index]`.
 #[rustfmt::skip]
-const BITRATES: [[[u16; 15]; 3]; 2] = [
+pub(crate) const BITRATES: [[[u16; 15]; 3]; 2] = [
     [
         [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
         [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
