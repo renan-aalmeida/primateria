@@ -11,7 +11,7 @@ pub use midas_core::{
 ///
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
-/// - audio: WAV, AIFF, FLAC, and MP3 and Ogg Vorbis (decode only);
+/// - audio: WAV, AIFF, FLAC, MP3, and Ogg Vorbis (decode only);
 /// - data: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack and CBOR.
 ///
 /// With no format features it is empty and every `convert` returns
@@ -131,7 +131,8 @@ pub fn registry() -> Registry {
     {
         registry
             .register_probe(FormatId::Mp3, Box::new(midas_format_mp3::Mp3Probe))
-            .register_decoder(FormatId::Mp3, Box::new(midas_format_mp3::Mp3Decoder));
+            .register_decoder(FormatId::Mp3, Box::new(midas_format_mp3::Mp3Decoder))
+            .register_encoder(FormatId::Mp3, Box::new(midas_format_mp3::Mp3Encoder));
     }
 
     #[cfg(feature = "vorbis")]

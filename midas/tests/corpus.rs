@@ -103,11 +103,17 @@ fn survives(
                 ));
             }
         }
-        // Every audio encoder is lossless, so the samples come back exactly.
+        // The lossless encoders give the samples back exactly; MP3 gives back
+        // the shape, its gapless tag keeping the sample count.
         (Object::Audio(original), Object::Audio(decoded)) => {
-            if original.buffer != decoded.buffer {
-                let shape =
-                    |a: &midas::Audio| (a.buffer.sample_rate, a.buffer.channels, a.buffer.frames());
+            let shape =
+                |a: &midas::Audio| (a.buffer.sample_rate, a.buffer.channels, a.buffer.frames());
+            let kept = if to == FormatId::Mp3 {
+                shape(original) == shape(decoded)
+            } else {
+                original.buffer == decoded.buffer
+            };
+            if !kept {
                 return Err(format!(
                     "audio changed: {:?} -> {:?} (rate, channels, frames), or its samples",
                     shape(original),
