@@ -21,6 +21,7 @@ cd compare
 cargo run --release -- speed all            # results/speed-*.csv
 .venv/Scripts/python py/pillow_bench.py     # results/c-pillow.csv (C references)
 .venv/Scripts/python py/soundfile_bench.py  # results/c-libsndfile.csv
+python py/pydata_bench.py                   # results/c-python.csv; the system Python, whose PyYAML has libyaml
 cargo run --release -- reliability all      # results/suites.csv, results/hostile.csv
 cargo run --release -- report               # markdown from every results/*.csv
 ```
@@ -33,6 +34,7 @@ and never publish numbers measured while anything else was running.
 - Same input bytes, one thread, release build, for every library.
 - Before timing, each case checks that both libraries produce the same output
   (pixels, samples or values) and records the difference in the row's note.
+- A case slower than 1 s per run gets no warmup and 3 timed runs (`SLOW` in `src/lib.rs`).
 - Lib names: `midas`; a popular Rust crate by its crate name; a C library
   reached through Python prefixed `c:` (`c:pillow`, `c:libsndfile`).
 - The row format is `Row` in `src/lib.rs`; the Python scripts write the same

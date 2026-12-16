@@ -29,7 +29,11 @@ RESULTS = Path(os.environ.get("COMPARE_RESULTS", COMPARE / "results"))
 def measure(quick, f):
     """(median ns, runs), timed like `measure` in src/lib.rs."""
     warmup, budget, min_runs = (1, 0.2e9, 3) if quick else (3, 3e9, 10)
-    for _ in range(warmup):
+    t0 = time.perf_counter_ns()
+    f()
+    if time.perf_counter_ns() - t0 > 1e9:  # slow case: no more warmup, 3 runs (SLOW in src/lib.rs)
+        warmup, min_runs = 0, 3
+    for _ in range(warmup - 1):
         f()
     times = []
     start = time.perf_counter_ns()
@@ -54,7 +58,8 @@ def csv_write(rows):
 def libs():
     """(format, lib, decode, encode or None, note)."""
     out = [
-        ("json", "c:cpython-json", json.loads, lambda t: json.dumps(t, ensure_ascii=False), ""),
+        ("json", "c:cpython-json", json.loads, lambda t: json.dumps(t, ensure_ascii=False),
+         "compact: CPython's C encoder only runs without indent"),
         ("csv", "c:cpython-csv", csv_read, csv_write, ""),
         ("xml", "c:expat", ET.fromstring, None, ""),
     ]
