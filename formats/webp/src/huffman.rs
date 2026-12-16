@@ -143,6 +143,9 @@ pub(crate) fn read_huffman_code(
     }
     let code_length_code = HuffmanCode::from_lengths(&code_length_lengths)?;
 
+    // `max_symbol` bounds how many code-length tokens follow, not how many
+    // symbols they cover: a repeat token (16, 17, 18) fills several symbols
+    // and counts once, as in libwebp. Symbols left unread get length 0.
     let max_symbol = if br.read_bits(1)? == 0 {
         alphabet_size
     } else {
@@ -156,7 +159,9 @@ pub(crate) fn read_huffman_code(
     let mut lengths = vec![0u8; alphabet_size];
     let mut symbol = 0usize;
     let mut previous = 8u8;
-    while symbol < max_symbol {
+    let mut tokens_left = max_symbol;
+    while symbol < alphabet_size && tokens_left > 0 {
+        tokens_left -= 1;
         let code = code_length_code.read_symbol(br)?;
         if code < 16 {
             let length = code as u8;
@@ -176,7 +181,7 @@ pub(crate) fn read_huffman_code(
             let repeat = base + br.read_bits(extra_bits)? as usize;
             let value = if code == 16 { previous } else { 0 };
             let end = symbol.saturating_add(repeat);
-            if end > max_symbol {
+            if end > alphabet_size {
                 return Err(Error::Corrupt("webp: code length run overflows alphabet"));
             }
             if let Some(run) = lengths.get_mut(symbol..end) {
@@ -323,5 +328,50 @@ mod tests {
         let mut br = BitReader::new(&w.bytes);
         let code = read_huffman_code(&mut br, 4).unwrap();
         assert_eq!(code.read_symbol(&mut br).unwrap(), 0);
+    }
+
+    #[test]
+    fn max_symbol_counts_length_tokens_not_symbols() {
+        // libwebp's reading: max_symbol bounds how many code-length tokens are
+        // read, and one repeat token covers several symbols.
+        let mut w = BitWriter::new();
+        w.push(0, 1); // not a simple code
+        w.push(0, 4); // num_code_lengths = 4: symbols 17, 18, 0, 1
+        for length in [1, 0, 0, 1] {
+            w.push(length, 3); // 17 and 1 get code length 1: 1 → bit 0, 17 → bit 1
+        }
+        w.push(1, 1); // max_symbol is given
+        w.push(0, 3); // length_nbits = 2
+        w.push(1, 2); // max_symbol = 2 + 1 = 3 tokens
+        w.push(0, 1); // token 1: symbol 0 → code length 1
+        w.push(0, 1); // token 2: symbol 1 → code length 1
+        w.push(1, 1); // token 3: 17, a run of zeros…
+        w.push(7, 3); // …of 3 + 7 = 10, covering symbols 2 to 11
+        w.push(1, 1); // first payload bit: symbol 1
+
+        let mut br = BitReader::new(&w.bytes);
+        let code = read_huffman_code(&mut br, 40).unwrap();
+        assert_eq!(code.read_symbol(&mut br).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_run_past_the_alphabet_is_rejected() {
+        let mut w = BitWriter::new();
+        w.push(0, 1); // not a simple code
+        w.push(0, 4); // num_code_lengths = 4: symbols 17, 18, 0, 1
+        for length in [1, 0, 0, 1] {
+            w.push(length, 3);
+        }
+        w.push(0, 1); // max_symbol = alphabet_size
+        w.push(0, 1); // symbol 0 → code length 1
+        w.push(1, 1); // 17: a run of zeros…
+        w.push(7, 3); // …of 10, but only 4 symbols remain
+
+        let mut br = BitReader::new(&w.bytes);
+        let err = read_huffman_code(&mut br, 5).unwrap_err();
+        assert!(matches!(
+            err,
+            Error::Corrupt("webp: code length run overflows alphabet")
+        ));
     }
 }

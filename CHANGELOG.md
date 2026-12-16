@@ -71,6 +71,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Fixed
 
+- WebP: lossless files written by libwebp decode. A prefix code's optional `max_symbol` now bounds the code-length tokens read, as libwebp writes it, instead of the symbols they cover; before, such files failed with `incomplete huffman code` or `code length run overflows alphabet`.
 - TIFF: the LZW decoder emitted KwKwK strings (a code equal to the next free code) with their last byte first. 1.0 returned wrong pixels, without an error, for LZW streams that use that case, as ffmpeg's writer does: on a 3840x2160 ffmpeg LZW RGB TIFF, 4,899,830 of its 24,883,200 bytes came out wrong.
 - JPEG: single-component frames with sampling factors other than 1x1 are decoded over the component's own block grid.
 
