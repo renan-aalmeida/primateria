@@ -1,6 +1,7 @@
 #![deny(unsafe_code)]
 //! Midas MP3 format crate: decodes MPEG-1, MPEG-2 (LSF) and MPEG-2.5 Layer
-//! III audio, per ISO/IEC 11172-3 and 13818-3. There is no encoder.
+//! III audio, per ISO/IEC 11172-3 and 13818-3, and encodes MPEG-1 Layer III
+//! at a constant bitrate (see `Mp3Encoder` for what it leaves out).
 //!
 //! Decoding covers mono, stereo, dual channel and joint stereo (M/S and
 //! intensity, with the MPEG-2 intensity rules), long, short and mixed
@@ -20,16 +21,19 @@
 //! Layer I/II and free-format streams are `UnsupportedFeature`, as is a
 //! change of sample rate or channel count mid-stream.
 
+mod analysis;
 mod antialias;
 mod bands;
 mod bits;
 mod decoder;
+mod encoder;
 mod header;
 mod huffman;
 mod huffman_tables;
 mod imdct;
 mod layer3;
 mod probe;
+mod quantize;
 mod reorder;
 mod requantize;
 mod scalefactors;
@@ -40,4 +44,5 @@ mod synth;
 mod tags;
 
 pub use decoder::Mp3Decoder;
+pub use encoder::{Mp3Encoder, DEFAULT_BITRATE};
 pub use probe::Mp3Probe;

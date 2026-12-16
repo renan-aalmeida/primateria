@@ -1,4 +1,4 @@
-//! MSB-first bit reader.
+//! MSB-first bit reader and writer.
 
 /// Reads bits most significant first. Reads past the end yield zero bits and
 /// still advance `pos`, so a caller compares `pos` with its own limit instead
@@ -43,6 +43,28 @@ impl<'a> BitReader<'a> {
         let bit = (byte >> (7 - self.pos % 8)) & 1;
         self.pos += 1;
         usize::from(bit)
+    }
+}
+
+/// Writes bits most significant first, the encoder's mirror of `BitReader`.
+#[derive(Debug, Default)]
+pub(crate) struct BitWriter {
+    pub bytes: Vec<u8>,
+    /// Bits written so far.
+    pub len: usize,
+}
+
+impl BitWriter {
+    /// The low `n` bits of `value`, `n <= 32`.
+    pub fn put(&mut self, value: u32, n: u32) {
+        for shift in (0..n).rev() {
+            if self.len % 8 == 0 {
+                self.bytes.push(0);
+            }
+            let bit = ((value >> shift) & 1) as u8;
+            *self.bytes.last_mut().expect("pushed above") |= bit << (7 - self.len % 8);
+            self.len += 1;
+        }
     }
 }
 
