@@ -8,6 +8,9 @@ use midas_core::{Error, Result};
 
 use crate::bitreader::BitReader;
 
+/// Codes up to this many bits are found with one table lookup.
+const LOOKAHEAD: u32 = 9;
+
 /// A canonical Huffman table used while decoding.
 #[derive(Debug)]
 pub(crate) struct DecodeTable {
@@ -15,6 +18,9 @@ pub(crate) struct DecodeTable {
     mincode: [i32; 17],
     valptr: [i32; 17],
     symbols: Vec<u8>,
+    /// By the next `LOOKAHEAD` bits: `symbol << 8 | length`, or 0 when the
+    /// code is longer.
+    fast: Vec<u16>,
 }
 
 impl DecodeTable {
@@ -72,11 +78,25 @@ impl DecodeTable {
             }
         }
 
+        let mut fast = vec![0u16; 1 << LOOKAHEAD];
+        for length in 1..=LOOKAHEAD as usize {
+            if maxcode[length] < 0 {
+                continue;
+            }
+            for code in mincode[length]..=maxcode[length] {
+                let symbol = symbols[(valptr[length] + code - mincode[length]) as usize];
+                let shift = LOOKAHEAD as usize - length;
+                let first = (code as usize) << shift;
+                fast[first..first + (1 << shift)].fill(u16::from(symbol) << 8 | length as u16);
+            }
+        }
+
         Ok(DecodeTable {
             maxcode,
             mincode,
             valptr,
             symbols,
+            fast,
         })
     }
 
@@ -85,10 +105,17 @@ impl DecodeTable {
     /// `Corrupt("jpeg: truncated data")` from the bit reader, or
     /// `Corrupt("jpeg: invalid Huffman code")` when no code matches within 16 bits.
     pub(crate) fn decode(&self, br: &mut BitReader<'_>) -> Result<u8> {
-        let mut code = 0i32;
-        for length in 1..=16usize {
-            code = (code << 1) | br.read_bit()? as i32;
+        let bits = br.peek(16);
+        let entry = self.fast[(bits >> (16 - LOOKAHEAD)) as usize];
+        if entry != 0 {
+            br.consume(u32::from(entry & 0xFF))?;
+            return Ok((entry >> 8) as u8);
+        }
+        for length in LOOKAHEAD as usize + 1..=16 {
+            let code = (bits >> (16 - length)) as i32;
             if code <= self.maxcode[length] {
+                // Too few bits before a marker or the end is that error.
+                br.consume(length as u32)?;
                 let index = self.valptr[length] + (code - self.mincode[length]);
                 return self
                     .symbols
@@ -97,6 +124,7 @@ impl DecodeTable {
                     .ok_or(Error::Corrupt("jpeg: invalid Huffman code"));
             }
         }
+        br.consume(16)?;
         Err(Error::Corrupt("jpeg: invalid Huffman code"))
     }
 }

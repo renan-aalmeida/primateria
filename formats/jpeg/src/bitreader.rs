@@ -5,12 +5,20 @@ use midas_core::{Error, Result};
 /// Reads bits most-significant-bit first from an entropy-coded segment.
 ///
 /// A data byte `0xFF` is always followed by `0x00`; any other byte after
-/// `0xFF` is a marker and ends the segment.
+/// `0xFF` is a marker and ends the segment. Up to 8 bytes are buffered ahead,
+/// so a Huffman table can look at 16 bits at once; past a marker or the end,
+/// the look-ahead reads zeros, and only consuming those bits is an error.
 pub(crate) struct BitReader<'a> {
     data: &'a [u8],
+    /// The next byte to buffer.
     pos: usize,
-    bit_buf: u32,
+    /// The low `bit_count` bits are unread, oldest first.
+    bit_buf: u64,
     bit_count: u32,
+    /// Where buffering began: no byte before it is buffered.
+    floor: usize,
+    /// Why buffering stopped: the error for reading past what is buffered.
+    stop: Option<&'static str>,
 }
 
 impl<'a> BitReader<'a> {
@@ -20,6 +28,8 @@ impl<'a> BitReader<'a> {
             pos: start,
             bit_buf: 0,
             bit_count: 0,
+            floor: start,
+            stop: None,
         }
     }
 
@@ -28,37 +38,72 @@ impl<'a> BitReader<'a> {
     /// `Corrupt("jpeg: truncated data")` at end of input;
     /// `Corrupt("jpeg: unexpected marker")` when a marker interrupts the bits.
     pub(crate) fn read_bit(&mut self) -> Result<u32> {
-        if self.bit_count == 0 {
-            self.fill()?;
-        }
-        self.bit_count -= 1;
-        Ok((self.bit_buf >> self.bit_count) & 1)
+        let bit = self.peek(1);
+        self.consume(1)?;
+        Ok(bit)
     }
 
     /// Reads `count` bits (`0..=16`) into the low bits of the result, MSB first.
     pub(crate) fn read_bits(&mut self, count: u32) -> Result<u32> {
-        let mut value = 0u32;
-        for _ in 0..count {
-            value = (value << 1) | self.read_bit()?;
+        if count == 0 {
+            return Ok(0);
         }
+        let value = self.peek(count);
+        self.consume(count)?;
         Ok(value)
+    }
+
+    /// The next `count` bits (`1..=32`) without consuming them; bits past a
+    /// marker or the end read as zeros.
+    pub(crate) fn peek(&mut self, count: u32) -> u32 {
+        if self.bit_count < count {
+            self.fill();
+        }
+        let mask = (1u64 << count) - 1;
+        let bits = if self.bit_count >= count {
+            self.bit_buf >> (self.bit_count - count)
+        } else {
+            self.bit_buf << (count - self.bit_count)
+        };
+        (bits & mask) as u32
+    }
+
+    /// Consumes `count` peeked bits; the error `read_bit` would give when
+    /// fewer are left before a marker or the end.
+    pub(crate) fn consume(&mut self, count: u32) -> Result<()> {
+        if count > self.bit_count {
+            return Err(Error::Corrupt(self.stop.unwrap_or("jpeg: truncated data")));
+        }
+        self.bit_count -= count;
+        Ok(())
     }
 
     /// Offset of the next unread byte.
     pub(crate) fn position(&self) -> usize {
-        self.pos
+        let mut pos = self.pos;
+        for _ in 0..self.bit_count / 8 {
+            // A buffered 0xFF came from the two bytes FF 00.
+            let stuffed =
+                pos >= self.floor + 2 && self.data[pos - 1] == 0x00 && self.data[pos - 2] == 0xFF;
+            pos -= if stuffed { 2 } else { 1 };
+        }
+        pos
     }
 
     /// Discards the remaining bits of the current byte.
     pub(crate) fn align(&mut self) {
-        self.bit_count = 0;
+        self.bit_count -= self.bit_count % 8;
     }
 
-    /// Reads one marker code, skipping any `0xFF` fill bytes.
+    /// Reads one marker code, skipping any `0xFF` fill bytes. Buffered bytes
+    /// not yet read go back to the input first.
     ///
     /// `Corrupt("jpeg: truncated data")` at end of input;
     /// `Corrupt("jpeg: unexpected marker")` when the next byte is not `0xFF`.
     pub(crate) fn read_marker(&mut self) -> Result<u8> {
+        self.pos = self.position();
+        self.bit_count = 0;
+        self.stop = None;
         if self.data.get(self.pos).copied() != Some(0xFF) {
             if self.pos >= self.data.len() {
                 return Err(Error::Corrupt("jpeg: truncated data"));
@@ -73,6 +118,7 @@ impl<'a> BitReader<'a> {
             .get(self.pos)
             .ok_or(Error::Corrupt("jpeg: truncated data"))?;
         self.pos += 1;
+        self.floor = self.pos;
         Ok(code)
     }
 
@@ -93,27 +139,31 @@ impl<'a> BitReader<'a> {
         Ok(())
     }
 
-    fn fill(&mut self) -> Result<()> {
-        let byte = *self
-            .data
-            .get(self.pos)
-            .ok_or(Error::Corrupt("jpeg: truncated data"))?;
-        if byte == 0xFF {
-            let next = *self
-                .data
-                .get(self.pos + 1)
-                .ok_or(Error::Corrupt("jpeg: truncated data"))?;
-            if next != 0x00 {
-                return Err(Error::Corrupt("jpeg: unexpected marker"));
+    /// Buffers bytes until more than 56 bits are held, a marker or the end.
+    fn fill(&mut self) {
+        while self.bit_count <= 56 && self.stop.is_none() {
+            let Some(&byte) = self.data.get(self.pos) else {
+                self.stop = Some("jpeg: truncated data");
+                break;
+            };
+            if byte == 0xFF {
+                match self.data.get(self.pos + 1) {
+                    Some(0x00) => self.pos += 2,
+                    Some(_) => {
+                        self.stop = Some("jpeg: unexpected marker");
+                        break;
+                    }
+                    None => {
+                        self.stop = Some("jpeg: truncated data");
+                        break;
+                    }
+                }
+            } else {
+                self.pos += 1;
             }
-            self.pos += 2;
-            self.bit_buf = 0xFF;
-        } else {
-            self.pos += 1;
-            self.bit_buf = u32::from(byte);
+            self.bit_buf = (self.bit_buf << 8) | u64::from(byte);
+            self.bit_count += 8;
         }
-        self.bit_count = 8;
-        Ok(())
     }
 }
 
@@ -184,6 +234,23 @@ mod tests {
         let mut br = BitReader::new(&data, 0);
         let err = br.read_restart(0xD0).unwrap_err();
         assert!(matches!(err, Error::Corrupt("jpeg: unexpected marker")));
+    }
+
+    #[test]
+    fn peek_reads_zeros_past_a_marker_and_position_unreads_buffered_bytes() {
+        let data = [0x12, 0xFF, 0x00, 0x34, 0xFF, 0xD9];
+        let mut br = BitReader::new(&data, 0);
+        assert_eq!(br.peek(16), 0x12FF);
+        assert_eq!(br.read_bits(4).unwrap(), 0x1);
+        // The partly read byte counts as read; FF 00 is one byte of input.
+        assert_eq!(br.position(), 1);
+        assert_eq!(br.read_bits(12).unwrap(), 0x2FF);
+        assert_eq!(br.position(), 3);
+        assert_eq!(br.read_bits(8).unwrap(), 0x34);
+        assert_eq!(br.peek(8), 0);
+        let err = br.read_bit().unwrap_err();
+        assert!(matches!(err, Error::Corrupt("jpeg: unexpected marker")));
+        assert_eq!(br.read_marker().unwrap(), 0xD9);
     }
 
     #[test]
