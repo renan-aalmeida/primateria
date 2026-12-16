@@ -17,6 +17,8 @@ pub(crate) fn unfilter(raw: &[u8], row_len: usize, height: usize, bpp: usize) ->
     }
 
     let mut out = vec![0u8; row_len * height];
+    // The filters see zeros above the first row.
+    let zeros = vec![0u8; row_len];
     for y in 0..height {
         let start = y * stride;
         let filter = raw[start];
@@ -24,75 +26,81 @@ pub(crate) fn unfilter(raw: &[u8], row_len: usize, height: usize, bpp: usize) ->
         let (above, current) = out.split_at_mut(y * row_len);
         let row = &mut current[..row_len];
         let prev = if y == 0 {
-            None
+            &zeros[..]
         } else {
-            Some(&above[(y - 1) * row_len..])
+            &above[(y - 1) * row_len..]
         };
         apply_filter(filter, row, src, prev, bpp)?;
     }
     Ok(out)
 }
 
-/// `src` is one filtered row; `row` receives the unfiltered bytes.
+/// `src` is one filtered row; `row` receives the unfiltered bytes; `prev` is the
+/// unfiltered row above.
 pub(crate) fn apply_filter(
     filter: u8,
     row: &mut [u8],
     src: &[u8],
-    prev: Option<&[u8]>,
+    prev: &[u8],
     bpp: usize,
 ) -> Result<()> {
+    // A constant stride keeps the left pixel in registers.
+    match bpp {
+        1 => filter_row::<1>(filter, row, src, prev),
+        2 => filter_row::<2>(filter, row, src, prev),
+        3 => filter_row::<3>(filter, row, src, prev),
+        4 => filter_row::<4>(filter, row, src, prev),
+        6 => filter_row::<6>(filter, row, src, prev),
+        8 => filter_row::<8>(filter, row, src, prev),
+        // The `filter_bpp` of every valid IHDR is one of the above.
+        _ => Err(Error::Corrupt("png: invalid bit depth")),
+    }
+}
+
+/// Rows hold whole pixels: at 8 and 16 bits a row is `width * BPP` bytes, below
+/// 8 bits `BPP` is 1.
+fn filter_row<const BPP: usize>(filter: u8, row: &mut [u8], src: &[u8], prev: &[u8]) -> Result<()> {
+    let src_pixels = src.as_chunks::<BPP>().0;
+    let prev_pixels = prev.as_chunks::<BPP>().0;
+    let mut left = [0u8; BPP];
     match filter {
         0 => row.copy_from_slice(src),
         1 => {
-            for i in 0..row.len() {
-                let a = left(row, i, bpp);
-                row[i] = src[i].wrapping_add(a);
+            for (out, raw) in row.as_chunks_mut::<BPP>().0.iter_mut().zip(src_pixels) {
+                for (a, &s) in left.iter_mut().zip(raw) {
+                    *a = s.wrapping_add(*a);
+                }
+                *out = left;
             }
         }
         2 => {
-            for i in 0..row.len() {
-                let b = above(prev, i);
-                row[i] = src[i].wrapping_add(b);
+            for ((out, &s), &b) in row.iter_mut().zip(src).zip(prev) {
+                *out = s.wrapping_add(b);
             }
         }
         3 => {
-            for i in 0..row.len() {
-                let a = u16::from(left(row, i, bpp));
-                let b = u16::from(above(prev, i));
-                row[i] = src[i].wrapping_add(((a + b) / 2) as u8);
+            let rows = src_pixels.iter().zip(prev_pixels);
+            for (out, (raw, up)) in row.as_chunks_mut::<BPP>().0.iter_mut().zip(rows) {
+                for ((a, &s), &b) in left.iter_mut().zip(raw).zip(up) {
+                    *a = s.wrapping_add(((u16::from(*a) + u16::from(b)) / 2) as u8);
+                }
+                *out = left;
             }
         }
         4 => {
-            for i in 0..row.len() {
-                let a = left(row, i, bpp);
-                let b = above(prev, i);
-                let c = up_left(prev, i, bpp);
-                row[i] = src[i].wrapping_add(paeth(a, b, c));
+            let mut up_left = [0u8; BPP];
+            let rows = src_pixels.iter().zip(prev_pixels);
+            for (out, (raw, up)) in row.as_chunks_mut::<BPP>().0.iter_mut().zip(rows) {
+                for (((a, &s), &b), &c) in left.iter_mut().zip(raw).zip(up).zip(&up_left) {
+                    *a = s.wrapping_add(paeth(*a, b, c));
+                }
+                up_left = *up;
+                *out = left;
             }
         }
         _ => return Err(Error::Corrupt("png: invalid filter type")),
     }
     Ok(())
-}
-
-fn left(row: &[u8], i: usize, bpp: usize) -> u8 {
-    if i < bpp {
-        0
-    } else {
-        row[i - bpp]
-    }
-}
-
-fn above(prev: Option<&[u8]>, i: usize) -> u8 {
-    prev.and_then(|row| row.get(i)).copied().unwrap_or(0)
-}
-
-fn up_left(prev: Option<&[u8]>, i: usize, bpp: usize) -> u8 {
-    if i < bpp {
-        0
-    } else {
-        prev.and_then(|row| row.get(i - bpp)).copied().unwrap_or(0)
-    }
 }
 
 /// The PNG Paeth predictor.
@@ -119,8 +127,48 @@ mod tests {
 
     fn unfilter_one(filter: u8, src: &[u8], prev: Option<&[u8]>, bpp: usize) -> Vec<u8> {
         let mut out = vec![0u8; src.len()];
-        apply_filter(filter, &mut out, src, prev, bpp).unwrap();
+        let zeros = vec![0u8; src.len()];
+        apply_filter(filter, &mut out, src, prev.unwrap_or(&zeros), bpp).unwrap();
         out
+    }
+
+    /// The byte-at-a-time definition from the PNG spec.
+    fn reference(filter: u8, src: &[u8], prev: &[u8], bpp: usize) -> Vec<u8> {
+        let mut row = vec![0u8; src.len()];
+        for i in 0..src.len() {
+            let a = if i < bpp { 0 } else { row[i - bpp] };
+            let c = if i < bpp { 0 } else { prev[i - bpp] };
+            let b = prev[i];
+            let predictor = match filter {
+                0 => 0,
+                1 => a,
+                2 => b,
+                3 => ((u16::from(a) + u16::from(b)) / 2) as u8,
+                _ => paeth(a, b, c),
+            };
+            row[i] = src[i].wrapping_add(predictor);
+        }
+        row
+    }
+
+    #[test]
+    fn every_bpp_matches_the_byte_at_a_time_definition() {
+        for bpp in [1, 2, 3, 4, 6, 8] {
+            let len = bpp * 7;
+            let src: Vec<u8> = (0..len).map(|i| (i * 37 + bpp * 11) as u8).collect();
+            let prev: Vec<u8> = (0..len).map(|i| (i * 89 + 7) as u8).collect();
+            for filter in 0..=4 {
+                for above in [None, Some(&prev[..])] {
+                    let zeros = vec![0u8; len];
+                    assert_eq!(
+                        unfilter_one(filter, &src, above, bpp),
+                        reference(filter, &src, above.unwrap_or(&zeros), bpp),
+                        "bpp {bpp}, filter {filter}, above {}",
+                        above.is_some()
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -167,7 +215,7 @@ mod tests {
     #[test]
     fn unknown_filter_is_corrupt() {
         let mut out = vec![0u8; 1];
-        let err = apply_filter(5, &mut out, &[7], None, 1).unwrap_err();
+        let err = apply_filter(5, &mut out, &[7], &[0], 1).unwrap_err();
         assert!(matches!(err, Error::Corrupt("png: invalid filter type")));
     }
 }

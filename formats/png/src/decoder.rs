@@ -290,6 +290,7 @@ impl State {
             .checked_mul(height)
             .and_then(|pixels| pixels.checked_mul(4))
             .ok_or(TOO_LARGE)?;
+        let converter = self.converter();
         let mut rgba = vec![0u8; size];
         let mut rest = raw.as_slice();
         for (x0, y0, dx, dy, pass_width, pass_height) in passes {
@@ -299,13 +300,22 @@ impl State {
                 .ok_or(Error::Corrupt("png: unexpected decompressed size"))?;
             rest = tail;
             let pixels = unfilter(data, row_len, pass_height, self.header.filter_bpp())?;
+            // One pass row in RGBA8, before its pixels are spread `dx` apart.
+            let mut line = vec![0u8; pass_width * 4];
             // pass_width >= 1, so row_len >= 1.
             for (py, row) in pixels.chunks_exact(row_len).enumerate() {
-                for px in 0..pass_width {
-                    // Inside the image by construction, so below the checked `size`.
-                    let at = ((y0 + py * dy) * width + x0 + px * dx) * 4;
-                    let out = rgba.get_mut(at..at + 4).ok_or(TOO_LARGE)?;
-                    out.copy_from_slice(&self.pixel(row, px)?);
+                // Inside the image by construction, so below the checked `size`.
+                let at = (y0 + py * dy) * width * 4;
+                let out = rgba.get_mut(at..at + width * 4).ok_or(TOO_LARGE)?;
+                if dx == 1 {
+                    // Only with x0 == 0: the pass row is the whole image row.
+                    converter.row(row, out)?;
+                } else {
+                    converter.row(row, &mut line)?;
+                    let targets = out.as_chunks_mut::<4>().0.iter_mut().skip(x0).step_by(dx);
+                    for (target, pixel) in targets.zip(line.as_chunks::<4>().0) {
+                        *target = *pixel;
+                    }
                 }
             }
         }
@@ -319,89 +329,149 @@ impl State {
         Ok(Object::Image(image))
     }
 
-    /// Pixel `x` of an unfiltered row, as RGBA8.
-    fn pixel(&self, row: &[u8], x: usize) -> Result<[u8; 4]> {
-        let depth = usize::from(self.header.bit_depth);
-        let channels = self.header.channels();
-        let mut samples = [0u16; 4];
-        for (channel, sample) in samples.iter_mut().enumerate().take(channels) {
-            // `row_len` was computed with checked arithmetic, so this cannot overflow.
-            let bit = (x * channels + channel) * depth;
-            let byte = |i: usize| {
-                row.get(i)
-                    .copied()
-                    .ok_or(Error::Corrupt("png: unexpected decompressed size"))
-            };
-            *sample = if depth == 16 {
-                u16::from_be_bytes([byte(bit / 8)?, byte(bit / 8 + 1)?])
-            } else {
-                // Packed MSB first; at depth 8 this is the whole byte.
-                u16::from(byte(bit / 8)? >> (8 - depth - bit % 8)) & ((1 << depth) - 1)
-            };
-        }
-        let scale = |value: u16| {
-            if depth == 16 {
-                // The `image` oracle's u16 -> u8 rounding.
-                ((u32::from(value) + 128) / 257) as u8
-            } else {
-                // 1-bit ×255, 2-bit ×85, 4-bit ×17, 8-bit ×1.
-                (value * (255 / ((1 << depth) - 1))) as u8
+    /// The bit depth, colour type, palette and tRNS, resolved once per image.
+    fn converter(&self) -> Converter {
+        let (colour_type, bit_depth) = (self.header.colour_type, self.header.bit_depth);
+        let trns = self.transparency.as_deref();
+        let key = trns.filter(|_| matches!(colour_type, 0 | 2)).map(|trns| {
+            let mut key = [0u16; 3];
+            for (sample, bytes) in key.iter_mut().zip(trns.as_chunks::<2>().0) {
+                *sample = u16::from_be_bytes(*bytes);
             }
-        };
-        // tRNS keys are 16-bit big-endian samples, compared before any scaling.
-        let keyed = |n: usize| {
-            self.transparency.as_deref().is_some_and(|key| {
-                key.as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|&k| u16::from_be_bytes(k))
-                    .eq(samples[..n].iter().copied())
-            })
-        };
-        Ok(match self.header.colour_type {
-            0 => {
-                let gray = scale(samples[0]);
-                let alpha = if keyed(1) { 0 } else { 255 };
-                [gray, gray, gray, alpha]
-            }
-            2 => {
-                let alpha = if keyed(3) { 0 } else { 255 };
-                [
-                    scale(samples[0]),
-                    scale(samples[1]),
-                    scale(samples[2]),
-                    alpha,
-                ]
-            }
+            key
+        });
+        let lut = match colour_type {
             3 => {
-                let index = usize::from(samples[0]);
-                let palette = self
-                    .palette
-                    .as_deref()
-                    .ok_or(Error::Corrupt("png: missing palette"))?;
-                let entry = palette
-                    .get(index * 3..index * 3 + 3)
-                    .ok_or(Error::Corrupt("png: palette index out of range"))?;
-                let alpha = self
-                    .transparency
-                    .as_deref()
-                    .and_then(|t| t.get(index))
-                    .copied()
-                    .unwrap_or(255);
-                [entry[0], entry[1], entry[2], alpha]
+                let palette = self.palette.as_deref().unwrap_or_default();
+                let entries = palette.as_chunks::<3>().0.iter().enumerate();
+                entries
+                    .map(|(index, &[r, g, b])| {
+                        let alpha = trns.and_then(|t| t.get(index)).copied().unwrap_or(255);
+                        [r, g, b, alpha]
+                    })
+                    .collect()
             }
-            4 => {
-                let gray = scale(samples[0]);
-                [gray, gray, gray, scale(samples[1])]
+            0 if bit_depth <= 8 => {
+                let max = (1u16 << bit_depth) - 1;
+                (0..=max)
+                    .map(|sample| {
+                        // 1-bit ×255, 2-bit ×85, 4-bit ×17, 8-bit ×1.
+                        let gray = (sample * (255 / max)) as u8;
+                        [gray, gray, gray, alpha(key, [sample, 0, 0])]
+                    })
+                    .collect()
             }
-            _ => [
-                scale(samples[0]),
-                scale(samples[1]),
-                scale(samples[2]),
-                scale(samples[3]),
-            ],
-        })
+            _ => Vec::new(),
+        };
+        Converter {
+            colour_type,
+            bit_depth,
+            lut,
+            key,
+        }
     }
+}
+
+/// Turns unfiltered rows into RGBA8.
+struct Converter {
+    colour_type: u8,
+    bit_depth: u8,
+    /// RGBA8 of every palette index, or of every gray sample up to 8 bits.
+    lut: Vec<[u8; 4]>,
+    /// The gray or RGB tRNS key as 16-bit samples; gray fills only the first.
+    key: Option<[u16; 3]>,
+}
+
+impl Converter {
+    /// Converts one unfiltered row into the `out.len() / 4` RGBA8 pixels of `out`.
+    fn row(&self, row: &[u8], out: &mut [u8]) -> Result<()> {
+        let pixels = out.as_chunks_mut::<4>().0;
+        match (self.colour_type, self.bit_depth) {
+            (0 | 3, 8) => {
+                for (pixel, &sample) in pixels.iter_mut().zip(row) {
+                    *pixel = self.lookup(sample)?;
+                }
+            }
+            (0 | 3, depth @ (1 | 2 | 4)) => {
+                let mask = (1u8 << depth) - 1;
+                // Packed MSB first; the padding bits at the end of a row are ignored.
+                for (group, &byte) in pixels.chunks_mut(usize::from(8 / depth)).zip(row) {
+                    let mut shift = 8;
+                    for pixel in group {
+                        shift -= depth;
+                        *pixel = self.lookup((byte >> shift) & mask)?;
+                    }
+                }
+            }
+            (0, _) => {
+                for (pixel, &bytes) in pixels.iter_mut().zip(row.as_chunks::<2>().0) {
+                    let sample = u16::from_be_bytes(bytes);
+                    let gray = scale16(sample);
+                    *pixel = [gray, gray, gray, alpha(self.key, [sample, 0, 0])];
+                }
+            }
+            (2, 8) => {
+                for (pixel, &[r, g, b]) in pixels.iter_mut().zip(row.as_chunks::<3>().0) {
+                    *pixel = [r, g, b, alpha(self.key, [r, g, b].map(u16::from))];
+                }
+            }
+            (2, _) => {
+                for (pixel, &[r0, r1, g0, g1, b0, b1]) in
+                    pixels.iter_mut().zip(row.as_chunks::<6>().0)
+                {
+                    let rgb = [[r0, r1], [g0, g1], [b0, b1]].map(u16::from_be_bytes);
+                    let [r, g, b] = rgb.map(scale16);
+                    *pixel = [r, g, b, alpha(self.key, rgb)];
+                }
+            }
+            (4, 8) => {
+                for (pixel, &[gray, a]) in pixels.iter_mut().zip(row.as_chunks::<2>().0) {
+                    *pixel = [gray, gray, gray, a];
+                }
+            }
+            (4, _) => {
+                for (pixel, &[g0, g1, a0, a1]) in pixels.iter_mut().zip(row.as_chunks::<4>().0) {
+                    let [gray, a] = [[g0, g1], [a0, a1]].map(|s| scale16(u16::from_be_bytes(s)));
+                    *pixel = [gray, gray, gray, a];
+                }
+            }
+            (_, 8) => {
+                for (pixel, &rgba) in pixels.iter_mut().zip(row.as_chunks::<4>().0) {
+                    *pixel = rgba;
+                }
+            }
+            _ => {
+                for (pixel, &[r0, r1, g0, g1, b0, b1, a0, a1]) in
+                    pixels.iter_mut().zip(row.as_chunks::<8>().0)
+                {
+                    let samples = [[r0, r1], [g0, g1], [b0, b1], [a0, a1]];
+                    *pixel = samples.map(|s| scale16(u16::from_be_bytes(s)));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn lookup(&self, index: u8) -> Result<[u8; 4]> {
+        self.lut
+            .get(usize::from(index))
+            .copied()
+            .ok_or(Error::Corrupt("png: palette index out of range"))
+    }
+}
+
+/// tRNS keys are compared before any scaling.
+fn alpha(key: Option<[u16; 3]>, samples: [u16; 3]) -> u8 {
+    if key == Some(samples) {
+        0
+    } else {
+        255
+    }
+}
+
+/// The `image` oracle's u16 -> u8 rounding.
+fn scale16(sample: u16) -> u8 {
+    ((u32::from(sample) + 128) / 257) as u8
 }
 
 #[cfg(test)]
