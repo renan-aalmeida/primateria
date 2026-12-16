@@ -111,21 +111,20 @@ fn filter_row<const BPP: usize>(filter: u8, row: &mut [u8], src: &[u8], prev: &[
     Ok(())
 }
 
-/// The PNG Paeth predictor.
+/// The PNG Paeth predictor, with the spec's tie order (a, then b, then c).
+/// Written as two selects so it compiles without branches: on noisy rows a
+/// branch per byte mispredicts.
 pub(crate) fn paeth(a: u8, b: u8, c: u8) -> u8 {
-    let a = i32::from(a);
-    let b = i32::from(b);
-    let c = i32::from(c);
-    let p = a + b - c;
-    let pa = (p - a).abs();
-    let pb = (p - b).abs();
-    let pc = (p - c).abs();
-    if pa <= pb && pa <= pc {
-        a as u8
-    } else if pb <= pc {
-        b as u8
+    let (a16, b16, c16) = (i16::from(a), i16::from(b), i16::from(c));
+    // p = a + b - c, so |p - a| = |b - c| and |p - b| = |a - c|.
+    let pa = (b16 - c16).abs();
+    let pb = (a16 - c16).abs();
+    let pc = (a16 + b16 - 2 * c16).abs();
+    let (best, value) = if pb < pa { (pb, b) } else { (pa, a) };
+    if pc < best {
+        c
     } else {
-        c as u8
+        value
     }
 }
 
@@ -173,6 +172,32 @@ mod tests {
                         "bpp {bpp}, filter {filter}, above {}",
                         above.is_some()
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn paeth_matches_the_spec_for_every_input() {
+        let spec = |a: u8, b: u8, c: u8| {
+            let p = i32::from(a) + i32::from(b) - i32::from(c);
+            let (pa, pb, pc) = (
+                (p - i32::from(a)).abs(),
+                (p - i32::from(b)).abs(),
+                (p - i32::from(c)).abs(),
+            );
+            if pa <= pb && pa <= pc {
+                a
+            } else if pb <= pc {
+                b
+            } else {
+                c
+            }
+        };
+        for a in 0..=255 {
+            for b in 0..=255 {
+                for c in 0..=255 {
+                    assert_eq!(paeth(a, b, c), spec(a, b, c), "a {a} b {b} c {c}");
                 }
             }
         }

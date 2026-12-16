@@ -65,6 +65,30 @@ impl Decoder for PngDecoder {
     }
 }
 
+/// Inflates the zlib stream `idat` into exactly `expected` bytes, in one
+/// pass into a buffer of the final size.
+///
+/// `Corrupt("png: corrupt deflate stream")` for a bad, truncated or longer
+/// stream (or a bad Adler-32); `Corrupt("png: unexpected decompressed size")`
+/// for a shorter one.
+fn inflate(idat: &[u8], expected: usize) -> Result<Vec<u8>> {
+    use miniz_oxide::inflate::core::{decompress, inflate_flags, DecompressorOxide};
+    use miniz_oxide::inflate::TINFLStatus;
+    // Deflate yields at most 1032 bytes per input byte (a 258-byte match in
+    // two bits), so a tiny stream never gets a huge buffer.
+    let bound = idat.len().saturating_mul(1032).saturating_add(258);
+    let mut out = vec![0u8; expected.min(bound)];
+    let flags = inflate_flags::TINFL_FLAG_PARSE_ZLIB_HEADER
+        | inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
+    let mut state = Box::<DecompressorOxide>::default();
+    let (status, _, written) = decompress(&mut state, idat, &mut out, 0, flags);
+    match status {
+        TINFLStatus::Done if written == expected => Ok(out),
+        TINFLStatus::Done => Err(Error::Corrupt("png: unexpected decompressed size")),
+        _ => Err(Error::Corrupt("png: corrupt deflate stream")),
+    }
+}
+
 /// Adam7 passes as `(x0, y0, dx, dy)`: first pixel and step of each sub-image.
 pub(crate) const ADAM7: [(usize, usize, usize, usize); 7] = [
     (0, 0, 8, 8),
@@ -280,11 +304,7 @@ impl State {
                 .ok_or(TOO_LARGE)?;
         }
 
-        let raw = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&self.idat, expected)
-            .map_err(|_| Error::Corrupt("png: corrupt deflate stream"))?;
-        if raw.len() != expected {
-            return Err(Error::Corrupt("png: unexpected decompressed size"));
-        }
+        let raw = inflate(&self.idat, expected)?;
 
         let size = width
             .checked_mul(height)
@@ -1248,6 +1268,22 @@ mod tests {
         let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6);
         let png = assemble(1, 1, 8, 6, 0, &[(b"IDAT", &compressed), (b"IEND", b"x")]);
         assert!(matches!(error(&png), Error::Corrupt("png: non-empty IEND")));
+    }
+
+    #[test]
+    fn inflate_checks_the_length_both_ways() {
+        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&[7; 100], 6);
+        assert_eq!(super::inflate(&compressed, 100).unwrap(), vec![7; 100]);
+        assert!(matches!(
+            super::inflate(&compressed, 99),
+            Err(Error::Corrupt("png: corrupt deflate stream"))
+        ));
+        // A claimed size far past what the stream can give is short, and its
+        // buffer stays at the deflate bound instead of the claim.
+        assert!(matches!(
+            super::inflate(&compressed, usize::MAX),
+            Err(Error::Corrupt("png: unexpected decompressed size"))
+        ));
     }
 
     #[test]
