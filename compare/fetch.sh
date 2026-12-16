@@ -20,15 +20,16 @@ if [ ! -d "$SU/pngsuite" ]; then
     curl -fsSL http://www.schaik.com/pngsuite/PngSuite-2017jul19.tgz | tar -xz -C "$SU/pngsuite"
 fi
 
-# shallow clone of one branch, only the listed paths (all paths if none)
+# shallow clone of one branch, only the listed paths (all paths if none),
+# bytes as committed (no CRLF conversion on Windows)
 clone() {
     local dir=$1 url=$2 branch=$3
     shift 3
     [ -d "$SU/$dir" ] && return
     if [ $# -eq 0 ]; then
-        git clone -q --depth 1 -b "$branch" "$url" "$SU/$dir"
+        git clone -q -c core.autocrlf=false --depth 1 -b "$branch" "$url" "$SU/$dir"
     else
-        git clone -q --depth 1 --filter=blob:none --sparse -b "$branch" "$url" "$SU/$dir"
+        git clone -q -c core.autocrlf=false --depth 1 --filter=blob:none --sparse -b "$branch" "$url" "$SU/$dir"
         git -C "$SU/$dir" sparse-checkout set "$@"
     fi
 }
