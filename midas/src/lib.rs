@@ -2,9 +2,9 @@
 //! Midas facade: the `midas-core` API plus a registry with the default format set.
 
 pub use midas_core::{
-    apply_orientation, exif, Audio, AudioBuffer, AudioMeta, Class, ColorSpace, Confidence,
-    DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer, Limits,
-    Metadata, Object, PixelFormat, Probe, Registry, Result, Samples, Value,
+    apply_orientation, exif, Audio, AudioBuffer, AudioMeta, Block, Class, ColorSpace, Confidence,
+    DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer,
+    Inline, Limits, Metadata, Object, PixelFormat, Probe, Registry, Result, Samples, Value,
 };
 
 /// Builds a `Registry` containing every format compiled into this build.
@@ -12,7 +12,8 @@ pub use midas_core::{
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
 /// - audio: WAV, AIFF, FLAC, MP3, and Ogg Vorbis (decode only);
-/// - data: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack and CBOR.
+/// - data: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack and CBOR;
+/// - documents: Markdown (decode only) and HTML (encode only).
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -194,7 +195,7 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Yaml, Box::new(midas_format_yaml::YamlEncoder));
     }
 
-    // Binary formats with no magic: any text format claims short text first.
+    // Binary formats with no magic: the text data formats above claim short text first.
     #[cfg(feature = "msgpack")]
     {
         registry
@@ -218,6 +219,26 @@ pub fn registry() -> Registry {
             .register_probe(FormatId::Cbor, Box::new(midas_format_cbor::CborProbe))
             .register_decoder(FormatId::Cbor, Box::new(midas_format_cbor::CborDecoder))
             .register_encoder(FormatId::Cbor, Box::new(midas_format_cbor::CborEncoder));
+    }
+
+    // Any text is Markdown, so its `Weak` probe goes last: it decides only for
+    // a `.md` name or text no other format claims.
+    #[cfg(feature = "markdown")]
+    {
+        registry
+            .register_probe(
+                FormatId::Markdown,
+                Box::new(midas_format_markdown::MarkdownProbe),
+            )
+            .register_decoder(
+                FormatId::Markdown,
+                Box::new(midas_format_markdown::MarkdownDecoder),
+            );
+    }
+
+    #[cfg(feature = "html")]
+    {
+        registry.register_encoder(FormatId::Html, Box::new(midas_format_html::HtmlEncoder));
     }
 
     registry

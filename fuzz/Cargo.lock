@@ -146,6 +146,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas-format-markdown"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-mp3"
 version = "1.0.0"
 dependencies = [
@@ -253,6 +260,7 @@ dependencies = [
  "midas-format-ico",
  "midas-format-jpeg",
  "midas-format-json",
+ "midas-format-markdown",
  "midas-format-mp3",
  "midas-format-msgpack",
  "midas-format-png",

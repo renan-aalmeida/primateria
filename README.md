@@ -1,7 +1,7 @@
 <h1 align="center">🪙 Midas</h1>
 
 <p align="center">
-  <strong>A file-conversion engine in Rust for images, audio and structured data. It decodes to one canonical IR and encodes from it — with its own readers and writers.</strong>
+  <strong>A file-conversion engine in Rust for images, audio, structured data and documents. It decodes to one canonical IR and encodes from it — with its own readers and writers.</strong>
 </p>
 
 <p align="center">
@@ -38,7 +38,7 @@ Conversion is one pipeline:
 flowchart LR
     IN([Input bytes]) --> P{Probe<br/>highest Confidence}
     P --> D[Decoder]
-    D --> IR[(Canonical IR<br/>Object::Image · Audio · Data)]
+    D --> IR[(Canonical IR<br/>Object::Image · Audio · Data · Document)]
     IR --> T[Transform<br/>EXIF orientation, images only]
     T --> E[Encoder]
     E --> OUT([Output bytes])
@@ -49,7 +49,7 @@ flowchart LR
 One IR, N decoders and M encoders. No pairwise converters, so no **N×M matrix** of conversions to maintain.
 
 - 🔌 A format crate owns its bitstream end to end. It depends on `midas-core` only for the IR types and the `Probe` / `Decoder` / `Encoder` traits — **never** on another format crate. A container that embeds another format (a PNG inside an ICO, a JPEG or PNG inside a BMP) hands the payload to `DecodeContext::decode_nested`, which finds the registered decoder.
-- 🧩 `Object` is a `#[non_exhaustive]` enum with one variant per class — `Image`, `Audio` and `Data` today — so `Video` and document classes can be added later without changing the pipeline signature.
+- 🧩 `Object` is a `#[non_exhaustive]` enum with one variant per class — `Image`, `Audio`, `Data` and `Document` today — so a `Video` class can be added later without changing the pipeline signature.
 
 **Why Rust?** Not for fashion:
 
@@ -79,15 +79,15 @@ The numbers behind this: [how it compares](#compare).
 
 ## ✅ What works today
 
-Formats come in three classes: image, audio and data. A file converts to any format of its own class that has an encoder.
+Formats come in four classes: image, audio, data and document. A file converts to any format of its own class that has an encoder.
 
-**Workspace facts:** twenty-seven crates, `1.0.0` (not published on crates.io), edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2, plus `wasm-bindgen` in `midas-wasm`. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
+**Workspace facts:** twenty-nine crates, `1.0.0` (not published on crates.io), edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2, plus `wasm-bindgen` in `midas-wasm`. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
 
 ### How classes work
 
 - **Same class only.** Every format has one class (`FormatId::class()`), and `midas formats` prints it. A target of another class is `Error::ClassMismatch`, raised before anything is decoded: PNG → WAV fails with `cannot convert image to audio`.
 - **No silent loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, binary data (MessagePack `bin`, CBOR byte strings) into any text format, anything but a one-key map into XML, and the other cases in the tables below. Lossy audio is the one exception: decoding MP3 or Vorbis to PCM, and encoding to MP3, which you ask for by choosing it. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
-- **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, JSON Lines, XML, TOML, CSV, YAML, then MessagePack and CBOR. JSON Lines answers as JSON does, so JSON wins without a hint: the `.jsonl` or `.ndjson` extension, or `--from jsonl`, picks it. MessagePack and CBOR have no magic number: their probes answer `Weak` only when the whole input is exactly one well-formed value, and CBOR answers `Certain` after its self-describe tag `d9 d9 f7`.
+- **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack, CBOR, then Markdown, which claims any other text. JSON Lines answers as JSON does, so JSON wins without a hint: the `.jsonl` or `.ndjson` extension, or `--from jsonl`, picks it. MessagePack and CBOR have no magic number: their probes answer `Weak` only when the whole input is exactly one well-formed value, and CBOR answers `Certain` after its self-describe tag `d9 d9 f7`.
 
 ### Images
 
@@ -145,6 +145,15 @@ Every data format decodes to one `Value` tree, and maps keep their key order, so
 - Mixed content keeps its text but not where it sat: `<p>a <b>x</b> c</p>` is `{"p": {"b": "x", "#text": "a  c"}}`.
 - Namespaces are not resolved: `svg:rect` stays `svg:rect`.
 
+### Documents
+
+Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code) and inlines (emphasis, code, links, images, line breaks). HTML is the only target for now.
+
+| Format | Decode | Encode |
+|---|---|---|
+| Markdown | CommonMark 0.31.2, after the reference implementation commonmark.js: all 580 spec examples without raw HTML pass. Raw HTML is not recognized: `<div>` stays text, so it comes out escaped instead of reaching the page. UTF-8 only | — |
+| HTML | — | an HTML5 page with `<meta charset="utf-8">` and the first heading as `<title>`; the body is the reference renderer's output, byte for byte. As in cmark's safe mode, `javascript:`, `vbscript:`, `file:` and non-image `data:` URLs become an empty `href` or `src` |
+
 ### ❌ Not present yet
 
 - No animation: GIF decodes its first frame, APNG its default image, animated WebP is `UnsupportedFeature`, and nothing writes animation.
@@ -157,6 +166,7 @@ Every data format decodes to one `Value` tree, and maps keep their key order, so
 - No conversion across classes: an image never becomes audio or data.
 - No Vorbis encoding, no psychoacoustic model in the MP3 encoder, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8 and UTF-16 with a BOM.
+- No Markdown output and no HTML input; no GitHub extensions (tables, task lists, strikethrough); raw HTML in Markdown is escaped, never passed through; no PDF or DOCX.
 
 <a id="compare"></a>
 
@@ -228,7 +238,7 @@ const yml = convert(bytes, 'yaml', undefined, undefined, 'json'); // from forces
 const name = probe(bytes);                        // 'png', 'webp', … or undefined
 ```
 
-There is no file name in wasm, so no extension hint: without `from`, the content decides, and for text formats the first `Weak` probe wins (JSON, JSON Lines, XML, TOML, CSV, YAML, then MessagePack and CBOR). Pass `from` when you know the source. `formats()` returns the names only.
+There is no file name in wasm, so no extension hint: without `from`, the content decides, and for text formats the first `Weak` probe wins (JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack, CBOR, then Markdown). Pass `from` when you know the source. `formats()` returns the names only.
 
 Errors are thrown as `Error` with a `midas:<code>:` prefix. An unknown target or source format is `midas:unknown_format`; a quality that isn't a whole number from 1 to 100, or a background that isn't six hex digits, is `midas:invalid_option`; a target of another class is `midas:class_mismatch`, and a value the target can't hold is `midas:would_lose_data`.
 
@@ -255,6 +265,9 @@ cargo run -p midas-cli -- convert tests/corpus/ok/json-api.json api.yaml
 
 # CSV with ; delimiters → JSON, every value a string
 cargo run -p midas-cli -- convert tests/corpus/ok/csv-semicolon.csv rows.json
+
+# Markdown → an HTML page
+cargo run -p midas-cli -- convert README.md readme.html
 
 # JSON under another extension: --from names the source
 cargo run -p midas-cli -- convert data.txt data.yaml --from json
@@ -336,7 +349,7 @@ flowchart TB
     end
 
     FACADE["midas<br/>facade · registry()"]
-    CORE["midas-core<br/>image · audio · data IR · traits · registry · limits · orientation"]
+    CORE["midas-core<br/>image · audio · data · document IR · traits · registry · limits · orientation"]
 
     subgraph formats["Format crates"]
         direction TB
@@ -368,6 +381,11 @@ flowchart TB
             TOML["midas-format-toml<br/>TOML 1.0 decode · encode"]
             CSV["midas-format-csv<br/>decode · encode"]
             XML["midas-format-xml<br/>decode · encode"]
+        end
+        subgraph docfmt["Document"]
+            direction LR
+            MD["midas-format-markdown<br/>CommonMark decode"]
+            HTML["midas-format-html<br/>encode only"]
         end
     end
 
@@ -428,7 +446,7 @@ cargo fmt --check
 | **3** | **Modern** | AVIF/JXL decision (skip vs FFI), animation |
 | **1.0** | **Solid** ✅ shipped | Six formats — **PNG, JPEG, BMP, GIF, WebP, TIFF** — with library, CLI and WASM, fuzzed and benchmarked |
 | **Unreleased** | **Depth** ✅ done | Ten formats — adds **ICO/CUR, PNM, QOI, TGA** — deeper PNG/JPEG/TIFF/WebP decoding, EXIF orientation, encode quality and background; see [CHANGELOG](CHANGELOG.md) |
-| **Unreleased** | **Classes** | Audio — **WAV, AIFF, FLAC**, plus **MP3** decoding and encoding and **Ogg Vorbis** decoding — and data — **JSON, YAML, TOML, CSV, XML** — next to images, each converting within its class; see [what works today](#works) |
+| **Unreleased** | **Classes** | Audio — **WAV, AIFF, FLAC**, plus **MP3** decoding and encoding and **Ogg Vorbis** decoding — data — **JSON, YAML, TOML, CSV, XML** — and documents — **Markdown → HTML** — next to images, each converting within its class; see [what works today](#works) |
 
 > ⚠️ Phases may move: this is a roadmap, not a promise.
 

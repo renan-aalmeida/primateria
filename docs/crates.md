@@ -8,7 +8,7 @@ Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
-| `midas-core` | `core/` | ✅ now | image, audio and data IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation |
+| `midas-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation |
 | `midas-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
 | `midas-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L encode |
 | `midas-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
@@ -29,6 +29,8 @@ Workspace layout. Every crate below exists in this repository.
 | `midas-format-toml` | `formats/toml/` | ✅ now | TOML 1.0 decode and encode |
 | `midas-format-csv` | `formats/csv/` | ✅ now | RFC 4180 with `,` `;` or tab decode; `,` and CRLF encode |
 | `midas-format-xml` | `formats/xml/` | ✅ now | XML 1.0 by the Midas XML convention, decode and encode |
+| `midas-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 decode (raw HTML stays text) |
+| `midas-format-html` | `formats/html/` | ✅ now | HTML5 page encode, safe-mode URLs |
 | `midas-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--background`), `probe`, `formats`, `help` |
 | `midas` | `midas/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
 | `midas-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |

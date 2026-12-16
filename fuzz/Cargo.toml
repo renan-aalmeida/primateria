@@ -31,6 +31,7 @@ midas-format-aiff = { path = "../formats/aiff" }
 midas-format-toml = { path = "../formats/toml" }
 midas-format-csv = { path = "../formats/csv" }
 midas-format-xml = { path = "../formats/xml" }
+midas-format-markdown = { path = "../formats/markdown" }
 midas-format-yaml = { path = "../formats/yaml" }
 midas-format-flac = { path = "../formats/flac" }
 midas-format-json = { path = "../formats/json" }
@@ -199,6 +200,13 @@ bench = false
 [[bin]]
 name = "cbor"
 path = "fuzz_targets/cbor.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markdown"
+path = "fuzz_targets/markdown.rs"
 test = false
 doc = false
 bench = false
