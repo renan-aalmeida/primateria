@@ -1,0 +1,15 @@
+[package]
+name = "midas-format-markdown"
+description = "Midas Markdown format crate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+
+[dependencies]
+midas-core.workspace = true
+
+[dev-dependencies]
+midas-format-html.workspace = true
+midas-format-json.workspace = true
