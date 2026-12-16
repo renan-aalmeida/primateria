@@ -87,7 +87,7 @@ struct Frame<'a> {
     /// The element's map so far: `("@name", String)` per attribute in
     /// document order, then one entry per child name in order of first
     /// appearance.
-    map: Vec<(Cow<'a, str>, Value<'a>)>,
+    map: Map<'a>,
     /// How many of `map`'s entries are attributes.
     attrs: usize,
     /// Child entries that became arrays: nodes, counted when the element
@@ -118,7 +118,10 @@ impl<'a> Frame<'a> {
                 // this name's group.
                 Value::Array(values) => values.push(value),
                 first => {
-                    *first = Value::Array(vec![std::mem::replace(first, Value::Null), value]);
+                    let mut values = Vec::with_capacity(4);
+                    values.push(std::mem::replace(first, Value::Null));
+                    values.push(value);
+                    *first = Value::Array(values);
                     self.arrays += 1;
                 }
             },
@@ -146,6 +149,27 @@ impl<'a> Frame<'a> {
     }
 }
 
+/// `text.chars().all(is_xml_char)`, faster: in UTF-8 the only non-`Char`s
+/// are the control bytes but tab, LF and CR, and U+FFFE and U+FFFF
+/// (`EF BF BE`, `EF BF BF`).
+fn all_xml_chars(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if !bytes
+        .iter()
+        .all(|&b| b >= 0x20 || matches!(b, b'\t' | b'\n' | b'\r'))
+    {
+        return false;
+    }
+    let mut rest = bytes;
+    while let Some(at) = rest.iter().position(|&b| b == 0xEF) {
+        if rest[at + 1] == 0xBF && rest[at + 2] >= 0xBE {
+            return false;
+        }
+        rest = &rest[at + 3..];
+    }
+    true
+}
+
 /// Appends `chunk` of the input to `text`, which stays a borrow of the input
 /// while it is empty or a single chunk.
 fn append<'a>(text: &mut Cow<'a, str>, chunk: &'a str) {
@@ -163,7 +187,11 @@ struct Parser<'a> {
     nodes: u64,
     /// The input had a UTF-16 BOM, so the declaration may say UTF-16.
     utf16: bool,
+    /// Emptied element maps, reused while building the next ones.
+    spare: Vec<Map<'a>>,
 }
+
+type Map<'a> = Vec<(Cow<'a, str>, Value<'a>)>;
 
 impl<'a> Parser<'a> {
     fn new(text: &'a str, limits: Limits, utf16: bool) -> Self {
@@ -173,6 +201,7 @@ impl<'a> Parser<'a> {
             limits,
             nodes: 0,
             utf16,
+            spare: Vec::new(),
         }
     }
 
@@ -212,17 +241,28 @@ impl<'a> Parser<'a> {
     /// The `Name` production.
     fn name(&mut self) -> Result<&'a str> {
         let rest = self.rest();
+        let bytes = rest.as_bytes();
+        // ASCII `NameChar`s, a byte at a time; a non-ASCII byte after them
+        // sends the name through the full productions.
+        let ascii = bytes
+            .iter()
+            .position(|&b| !(b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-' | b'.')))
+            .unwrap_or(bytes.len());
         let mut end = 0;
-        for (at, c) in rest.char_indices() {
-            let ok = if at == 0 {
-                is_name_start(c)
-            } else {
-                is_name_char(c)
-            };
-            if !ok {
-                break;
+        if bytes.get(ascii).is_some_and(|b| !b.is_ascii()) {
+            for (at, c) in rest.char_indices() {
+                let ok = if at == 0 {
+                    is_name_start(c)
+                } else {
+                    is_name_char(c)
+                };
+                if !ok {
+                    break;
+                }
+                end = at + c.len_utf8();
             }
-            end = at + c.len_utf8();
+        } else if bytes.first().is_some_and(|&b| is_name_start(char::from(b))) {
+            end = ascii;
         }
         if end == 0 {
             return Err(Error::Corrupt("xml: invalid name"));
@@ -237,7 +277,7 @@ impl<'a> Parser<'a> {
     }
 
     fn document(&mut self) -> Result<Value<'a>> {
-        if !self.text.chars().all(is_xml_char) {
+        if !all_xml_chars(self.text) {
             return Err(Error::Corrupt("xml: invalid character"));
         }
         self.xml_decl()?;
@@ -413,45 +453,64 @@ impl<'a> Parser<'a> {
                 let Some(top) = stack.last_mut() else {
                     return Err(Error::Corrupt("xml: unclosed element"));
                 };
-                if self.eat("</") {
-                    let name = self.name()?;
-                    self.skip_space();
-                    self.expect(">", "xml: malformed end tag")?;
-                    if name != top.name {
-                        return Err(Error::Corrupt("xml: mismatched end tag"));
+                // Dispatch on the next byte or two: the same checks, in the
+                // same order, as trying each token in turn.
+                let bytes = self.text.as_bytes();
+                match bytes.get(self.pos) {
+                    None => return Err(Error::Corrupt("xml: unclosed element")),
+                    Some(b'<') => match bytes.get(self.pos + 1) {
+                        Some(b'/') => {
+                            self.pos += 2;
+                            let name = self.name()?;
+                            self.skip_space();
+                            self.expect(">", "xml: malformed end tag")?;
+                            if name != top.name {
+                                return Err(Error::Corrupt("xml: mismatched end tag"));
+                            }
+                            closed = stack.pop();
+                        }
+                        Some(b'!') => {
+                            if self.eat("<!--") {
+                                self.comment()?;
+                            } else if self.eat("<![CDATA[") {
+                                let rest = self.rest();
+                                let end = rest
+                                    .find("]]>")
+                                    .ok_or(Error::Corrupt("xml: unterminated CDATA section"))?;
+                                append(&mut top.text, &rest[..end]);
+                                self.pos += end + 3;
+                            } else if self.rest().starts_with("<!DOCTYPE") {
+                                return Err(Error::UnsupportedFeature("xml: DOCTYPE"));
+                            } else {
+                                return Err(Error::Corrupt("xml: invalid markup"));
+                            }
+                        }
+                        Some(b'?') => {
+                            self.pos += 2;
+                            self.pi()?;
+                        }
+                        _ => {
+                            top.end_segment();
+                            break;
+                        }
+                    },
+                    Some(b'&') => {
+                        self.pos += 1;
+                        self.reference(top.text.to_mut())?;
                     }
-                    closed = stack.pop();
-                } else if self.eat("<!--") {
-                    self.comment()?;
-                } else if self.eat("<![CDATA[") {
-                    let rest = self.rest();
-                    let end = rest
-                        .find("]]>")
-                        .ok_or(Error::Corrupt("xml: unterminated CDATA section"))?;
-                    append(&mut top.text, &rest[..end]);
-                    self.pos += end + 3;
-                } else if self.rest().starts_with("<!DOCTYPE") {
-                    return Err(Error::UnsupportedFeature("xml: DOCTYPE"));
-                } else if self.rest().starts_with("<!") {
-                    return Err(Error::Corrupt("xml: invalid markup"));
-                } else if self.eat("<?") {
-                    self.pi()?;
-                } else if self.peek() == Some(b'<') {
-                    top.end_segment();
-                    break;
-                } else if self.eat("&") {
-                    self.reference(top.text.to_mut())?;
-                } else if self.peek().is_none() {
-                    return Err(Error::Corrupt("xml: unclosed element"));
-                } else {
-                    let rest = self.rest();
-                    let len = rest.find(['<', '&']).unwrap_or(rest.len());
-                    let chunk = &rest[..len];
-                    if chunk.contains("]]>") {
-                        return Err(Error::Corrupt("xml: ']]>' in text"));
+                    Some(_) => {
+                        let rest = self.rest();
+                        let len = rest
+                            .bytes()
+                            .position(|b| b == b'<' || b == b'&')
+                            .unwrap_or(rest.len());
+                        let chunk = &rest[..len];
+                        if chunk.as_bytes().contains(&b']') && chunk.contains("]]>") {
+                            return Err(Error::Corrupt("xml: ']]>' in text"));
+                        }
+                        append(&mut top.text, chunk);
+                        self.pos += len;
                     }
-                    append(&mut top.text, chunk);
-                    self.pos += len;
                 }
             }
         }
@@ -466,7 +525,7 @@ impl<'a> Parser<'a> {
         self.count_node()?;
         let mut frame = Frame {
             name,
-            map: Vec::new(),
+            map: self.spare.pop().unwrap_or_default(),
             attrs: 0,
             arrays: 0,
             index: None,
@@ -580,6 +639,7 @@ impl<'a> Parser<'a> {
     /// A closed element's content, by the Midas XML convention.
     fn finish(&mut self, mut frame: Frame<'a>) -> Result<Value<'a>> {
         if frame.map.is_empty() {
+            self.spare.push(frame.map);
             return Ok(Value::String(frame.text));
         }
         let text = if frame.map.len() == frame.attrs {
@@ -594,7 +654,15 @@ impl<'a> Parser<'a> {
         for _ in 0..frame.arrays {
             self.count_node()?;
         }
-        let mut map = frame.map;
+        let mut map = if frame.map.len() < LINEAR {
+            // Built in a reused buffer: move it into one of the exact size.
+            let mut map = Vec::with_capacity(frame.map.len() + usize::from(!text.is_empty()));
+            map.append(&mut frame.map);
+            self.spare.push(frame.map);
+            map
+        } else {
+            frame.map
+        };
         if !text.is_empty() {
             self.count_node()?;
             map.push((Cow::Borrowed("#text"), Value::String(text)));
@@ -654,6 +722,50 @@ mod tests {
                 ("tail", true),
             ]
         );
+    }
+
+    #[test]
+    fn all_xml_chars_matches_the_char_production() {
+        for c in [
+            '\0',
+            '\u{8}',
+            '\t',
+            '\n',
+            '\r',
+            ' ',
+            '\u{7F}',
+            '\u{85}',
+            'é',
+            '\u{D7FF}',
+            '\u{E000}',
+            '\u{EFBF}',
+            '\u{FFFD}',
+            '\u{FFFE}',
+            '\u{FFFF}',
+            '\u{10000}',
+            '\u{10FFFF}',
+        ] {
+            let text = format!("a{c}b");
+            let expected = text.chars().all(is_xml_char);
+            assert_eq!(all_xml_chars(&text), expected, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn names_take_ascii_and_other_name_chars() {
+        let value = decode("<r><a·b/><é1/><c.d-e:f_0/></r>".as_bytes());
+        let mut found = Vec::new();
+        strings(&value, &mut found);
+        let names: Vec<&str> = found.iter().map(|&(text, _)| text).collect();
+        assert_eq!(names, ["r", "a·b", "", "é1", "", "c.d-e:f_0", ""]);
+        for input in ["<-r/>", "<1r/>", "<r><·b/></r>"] {
+            let result =
+                XmlDecoder.decode(input.as_bytes(), &DecodeContext::new(&Limits::default()));
+            assert!(
+                matches!(result, Err(Error::Corrupt("xml: invalid name"))),
+                "{input}: {result:?}"
+            );
+        }
     }
 
     #[test]
