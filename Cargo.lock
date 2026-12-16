@@ -316,9 +316,11 @@ dependencies = [
  "midas-format-csv",
  "midas-format-flac",
  "midas-format-gif",
+ "midas-format-html",
  "midas-format-ico",
  "midas-format-jpeg",
  "midas-format-json",
+ "midas-format-markdown",
  "midas-format-mp3",
  "midas-format-msgpack",
  "midas-format-png",
@@ -408,6 +410,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas-format-html"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-ico"
 version = "1.0.0"
 dependencies = [
@@ -429,6 +438,15 @@ name = "midas-format-json"
 version = "1.0.0"
 dependencies = [
  "midas-core",
+]
+
+[[package]]
+name = "midas-format-markdown"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+ "midas-format-html",
+ "midas-format-json",
 ]
 
 [[package]]

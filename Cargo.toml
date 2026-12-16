@@ -24,6 +24,8 @@ members = [
     "formats/xml",
     "formats/msgpack",
     "formats/cbor",
+    "formats/markdown",
+    "formats/html",
     "cli",
     "benches",
     "midas",
@@ -62,6 +64,8 @@ midas-format-csv = { path = "formats/csv", version = "1.0.0" }
 midas-format-xml = { path = "formats/xml", version = "1.0.0" }
 midas-format-msgpack = { path = "formats/msgpack", version = "1.0.0" }
 midas-format-cbor = { path = "formats/cbor", version = "1.0.0" }
+midas-format-markdown = { path = "formats/markdown", version = "1.0.0" }
+midas-format-html = { path = "formats/html", version = "1.0.0" }
 midas = { path = "midas", version = "1.0.0", default-features = false }
 miniz_oxide = "0.9"
 thiserror = "2"

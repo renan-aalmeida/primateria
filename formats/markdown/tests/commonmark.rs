@@ -1,0 +1,69 @@
+//! The CommonMark 0.31.2 spec examples: Markdown through `MarkdownDecoder` and
+//! `HtmlEncoder`, compared with the spec's HTML. Raw HTML is escaped by design,
+//! so its examples fail; the floor below keeps the rest from regressing.
+
+use midas_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object, Value};
+use midas_format_html::HtmlEncoder;
+use midas_format_json::JsonDecoder;
+use midas_format_markdown::MarkdownDecoder;
+
+/// Examples that pass today; raise it when the parser improves.
+const FLOOR: usize = 580;
+
+fn field<'a>(example: &'a [(String, Value)], name: &str) -> &'a Value {
+    &example.iter().find(|(key, _)| key == name).expect(name).1
+}
+
+fn text(value: &Value) -> &str {
+    match value {
+        Value::String(s) => s,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The HTML between `<body>\n` and `</body>`.
+fn body(page: &str) -> &str {
+    let start = page.find("<body>\n").expect("body") + "<body>\n".len();
+    let end = page.rfind("</body>").expect("end of body");
+    &page[start..end]
+}
+
+#[test]
+fn spec_examples() {
+    let ctx = DecodeContext::new(&Limits::default());
+    let json = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/spec/spec.json"))
+        .expect("spec.json");
+    let Ok(Object::Data(Value::Array(examples))) = JsonDecoder.decode(&json, &ctx) else {
+        panic!("spec.json is not an array");
+    };
+    let mut failed: Vec<(i64, String)> = Vec::new();
+    for example in &examples {
+        let Value::Map(example) = example else {
+            panic!("{example:?}")
+        };
+        let markdown = text(field(example, "markdown"));
+        let expected = text(field(example, "html"));
+        let Value::Int(number) = field(example, "example") else {
+            panic!("example number")
+        };
+        let document = MarkdownDecoder
+            .decode(markdown.as_bytes(), &ctx)
+            .expect("decode");
+        let page = HtmlEncoder
+            .encode(&document, &EncodeOptions::default())
+            .expect("encode");
+        let page = String::from_utf8(page).expect("UTF-8");
+        if body(&page) != expected {
+            failed.push((*number, text(field(example, "section")).to_string()));
+        }
+    }
+    let passed = examples.len() - failed.len();
+    println!(
+        "CommonMark spec: {passed} of {} examples pass",
+        examples.len()
+    );
+    for (number, section) in &failed {
+        println!("  fails: example {number} ({section})");
+    }
+    assert!(passed >= FLOOR, "{passed} pass, floor is {FLOOR}");
+}
