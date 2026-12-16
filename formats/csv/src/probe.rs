@@ -1,3 +1,4 @@
+use midas_core::text::decode_text_head;
 use midas_core::{Confidence, Error, Probe};
 
 use crate::reader::{detect, Reader, UNTERMINATED};
@@ -11,7 +12,7 @@ const RECORDS: usize = 5;
 pub struct CsvProbe;
 
 impl Probe for CsvProbe {
-    /// `Weak` when the first 64 KiB are UTF-8 without NUL, the header is
+    /// `Weak` when the first 64 KiB are UTF-8, or UTF-16 with a BOM, without NUL, the header is
     /// complete and has at least one `,` `;` or `\t` outside quotes, and the
     /// first up to 5 complete records after it parse with the header's field
     /// count. `No` otherwise, and for input whose first non-space character
@@ -26,17 +27,11 @@ impl Probe for CsvProbe {
 }
 
 fn looks_like_csv(input: &[u8]) -> bool {
-    let head = &input[..input.len().min(HEAD)];
-    let truncated = head.len() < input.len();
-    let text = match std::str::from_utf8(head) {
-        Ok(text) => text,
-        // A character the head cuts in two is not invalid UTF-8.
-        Err(err) if truncated && err.error_len().is_none() => {
-            std::str::from_utf8(&head[..err.valid_up_to()]).unwrap_or_default()
-        }
-        Err(_) => return false,
+    let truncated = input.len() > HEAD;
+    let Some(text) = decode_text_head(input, HEAD) else {
+        return false;
     };
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let text = &*text;
     if text.contains('\0') || matches!(text.trim_start().bytes().next(), Some(b'{' | b'[' | b'<')) {
         return false;
     }
@@ -96,7 +91,9 @@ mod tests {
         assert_eq!(probe("a,\"b\n"), Confidence::No);
         assert_eq!(probe("a,b\0\n"), Confidence::No);
         assert_eq!(probe(b"a,b\n\xff,1\n"), Confidence::No);
-        assert_eq!(probe(b"\xff\xfea\0,\0b\0"), Confidence::No);
+        // UTF-16 with a BOM is read; an odd byte count is not UTF-16.
+        assert_eq!(probe(b"\xff\xfea\0,\0b\0"), Confidence::Weak);
+        assert_eq!(probe(b"\xff\xfea\0,\0b"), Confidence::No);
         assert_eq!(probe("{\"a\": 1, \"b\": 2}"), Confidence::No);
         assert_eq!(probe("  \n[1, 2, 3]"), Confidence::No);
         assert_eq!(probe("\u{feff}[1, 2]"), Confidence::No);

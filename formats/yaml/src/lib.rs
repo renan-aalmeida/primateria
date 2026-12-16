@@ -9,7 +9,8 @@
 //! - plain, single-quoted and double-quoted scalars (every escape, `\u`
 //!   surrogate pairs as in JSON), folded across lines; `|` and `>` block
 //!   scalars with chomping (`-`, `+`) and indentation indicators;
-//! - comments, a leading `---` and a trailing `...`; a UTF-8 BOM;
+//! - comments, a leading `---` and a trailing `...`; a UTF-8 BOM, and
+//!   UTF-16 input with its BOM;
 //! - anchors and aliases, expanded by copying;
 //! - plain scalars by the core schema: null (`null`, `~`, empty), bool
 //!   (`true`, `false`), int (decimal, `0o`, `0x`), float (`.inf`, `.nan`,
@@ -21,9 +22,9 @@
 //! Errors:
 //! - `UnsupportedFeature`: `"yaml: tags"`, `"yaml: complex keys"` (`? `, a
 //!   flow collection or an alias as a key), `"yaml: multiple documents"`,
-//!   `"yaml: directives"`, `"yaml: UTF-16"`;
+//!   `"yaml: directives"`;
 //! - `Corrupt`: malformed input, a duplicate key, tabs in indentation,
-//!   invalid UTF-8, control characters, an unknown alias;
+//!   invalid UTF-8 or UTF-16, control characters, an unknown alias;
 //! - `WouldLoseData`: an int outside i64, a decimal float that overflows;
 //! - `LimitExceeded("data depth" | "data nodes")`: an alias counts its full
 //!   size before it is copied, and an anchor's stored copy counts too.

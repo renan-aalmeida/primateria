@@ -1,3 +1,4 @@
+use midas_core::text::decode_text_head;
 use midas_core::{Confidence, Probe};
 
 use crate::chars::{is_name_start, is_space};
@@ -9,24 +10,17 @@ const HEAD: usize = 4096;
 pub struct XmlProbe;
 
 impl Probe for XmlProbe {
-    /// Looks at the first 4 KiB. `No` when they hold a NUL byte or invalid
-    /// UTF-8. After a UTF-8 BOM and whitespace: `Certain` on `<?xml` followed
+    /// Looks at the first 4 KiB, as UTF-8 or as UTF-16 after a UTF-16 BOM.
+    /// `No` when they hold a NUL or invalid text. After a BOM and whitespace: `Certain` on `<?xml` followed
     /// by whitespace; `Weak` on `<` followed by a name-start character, `<!--`
     /// or `<?`; `No` otherwise.
     fn probe(&self, input: &[u8]) -> Confidence {
-        let head = &input[..input.len().min(HEAD)];
-        if head.contains(&0) {
+        let Some(text) = decode_text_head(input, HEAD) else {
+            return Confidence::No;
+        };
+        if text.contains('\0') {
             return Confidence::No;
         }
-        let text = match std::str::from_utf8(head) {
-            Ok(text) => text,
-            // A character cut by the end of the head is not an error.
-            Err(err) if err.error_len().is_none() && head.len() < input.len() => {
-                std::str::from_utf8(&head[..err.valid_up_to()]).unwrap_or_default()
-            }
-            Err(_) => return Confidence::No,
-        };
-        let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
         let text = text.trim_start_matches(is_space);
         if text
             .strip_prefix("<?xml")
@@ -92,8 +86,9 @@ mod tests {
         assert_eq!(probe(b"<?xml version=\"1.0\"?>\0"), Confidence::No);
         assert_eq!(probe(b"<a>\xFF</a>"), Confidence::No);
         assert_eq!(probe(b"<a>\xC3"), Confidence::No);
-        // UTF-16 has NUL bytes in its ASCII.
-        assert_eq!(probe(b"\xFF\xFE<\0?\0x\0m\0l\0 \0"), Confidence::No);
+        // UTF-16 without a BOM has NUL bytes in its ASCII.
+        assert_eq!(probe(b"<\0?\0x\0m\0l\0 \0"), Confidence::No);
+        assert_eq!(probe(b"\xFF\xFE<\0?\0x\0m\0l\0 \0"), Confidence::Certain);
     }
 
     #[test]

@@ -374,10 +374,6 @@ fn unsupported_features_have_their_messages() {
             other => panic!("{yaml:?}: {other:?}"),
         }
     }
-    assert!(matches!(
-        decode(b"\xFF\xFEa\0"),
-        Err(Error::UnsupportedFeature("yaml: UTF-16"))
-    ));
 }
 
 #[test]
@@ -609,5 +605,25 @@ fn non_data_objects_are_a_class_mismatch() {
     assert!(matches!(
         YamlEncoder.encode(&image, &EncodeOptions::default()),
         Err(Error::ClassMismatch { .. })
+    ));
+}
+
+#[test]
+fn utf16_with_a_bom_reads_like_utf8() {
+    let yaml = "nome: João\nitens:\n  - 😀\n";
+    let utf8 = decode(yaml.as_bytes()).unwrap();
+    for (bom, unit) in [
+        ([0xFF, 0xFE], u16::to_le_bytes as fn(u16) -> [u8; 2]),
+        ([0xFE, 0xFF], u16::to_be_bytes),
+    ] {
+        let input: Vec<u8> = bom
+            .into_iter()
+            .chain(yaml.encode_utf16().flat_map(unit))
+            .collect();
+        assert_eq!(decode(&input).unwrap(), utf8);
+    }
+    assert!(matches!(
+        decode(b"\xFF\xFEa\0:"),
+        Err(Error::Corrupt("yaml: invalid UTF-16"))
     ));
 }

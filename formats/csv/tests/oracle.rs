@@ -254,12 +254,10 @@ fn malformed_input_is_corrupt() {
         decode(b"a,b\n\xc3(,1\n"),
         Err(Error::Corrupt("csv: invalid UTF-8"))
     ));
-    for bom in [&b"\xff\xfea\0,\0b\0"[..], b"\xfe\xff\0a\0,\0b"] {
-        assert!(matches!(
-            decode(bom),
-            Err(Error::UnsupportedFeature("csv: UTF-16"))
-        ));
-    }
+    assert!(matches!(
+        decode(b"\xff\xfea\0,\0b"),
+        Err(Error::Corrupt("csv: invalid UTF-16"))
+    ));
 }
 
 #[test]
@@ -539,4 +537,23 @@ fn write_encoded_fixtures() {
         std::fs::write(dir.join(format!("csv-{name}.csv.midas")), ours).unwrap();
     }
     println!("{}", dir.display());
+}
+
+#[test]
+fn utf16_with_a_bom_reads_like_utf8() {
+    // Excel's "Unicode text": UTF-16LE with a BOM, tab-separated, CRLF.
+    let text = "nome\tvalor\r\nJoão\t\"1,50\"\r\nZoë\t😀\r\n";
+    let le: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    let be: Vec<u8> = [0xFE, 0xFF]
+        .into_iter()
+        .chain(text.encode_utf16().flat_map(u16::to_be_bytes))
+        .collect();
+    let expected = table(&["nome", "valor"], &[&["João", "1,50"], &["Zoë", "😀"]]);
+    for input in [&le, &be] {
+        assert_eq!(decode(input).unwrap(), expected);
+        assert_eq!(CsvProbe.probe(input), Confidence::Weak);
+    }
 }

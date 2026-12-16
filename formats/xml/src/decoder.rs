@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
+use midas_core::text::decode_text;
 use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
 use crate::chars::{is_name_char, is_name_start, is_space, is_xml_char};
@@ -15,14 +16,15 @@ const BAD_DECL: &str = "xml: bad XML declaration";
 /// quadratic.
 const LINEAR: usize = 16;
 
-/// Decodes well-formed XML 1.0 in UTF-8 into `Object::Data`, by the Midas XML
-/// convention.
+/// Decodes well-formed XML 1.0 in UTF-8, or in UTF-16 with a BOM, into
+/// `Object::Data`, by the Midas XML convention.
 ///
 /// Errors:
 /// - core's `check_input_len`, `check_data_depth` (per element nesting, the
 ///   root being 1) and `check_data_nodes` (per value created) ones;
-/// - `UnsupportedFeature`: `"xml: non-UTF-8 encoding"` (a UTF-16 BOM, or a
-///   declared encoding other than UTF-8), `"xml: version other than 1.0"`,
+/// - `UnsupportedFeature`: `"xml: non-UTF-8 encoding"` (a declared encoding
+///   other than UTF-8, or than UTF-16 after a UTF-16 BOM),
+///   `"xml: version other than 1.0"`,
 ///   `"xml: DOCTYPE"`;
 /// - `Corrupt("xml: ...")` for anything not well-formed.
 #[derive(Debug, Default, Clone, Copy)]
@@ -32,17 +34,23 @@ impl Decoder for XmlDecoder {
     fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
-        if input.starts_with(&[0xFF, 0xFE]) || input.starts_with(&[0xFE, 0xFF]) {
-            return Err(Error::UnsupportedFeature("xml: non-UTF-8 encoding"));
-        }
-        let input = input.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(input);
+        let utf16 = input.starts_with(&[0xFF, 0xFE]) || input.starts_with(&[0xFE, 0xFF]);
+        let converted;
+        let input = if utf16 {
+            converted = decode_text(input).map_err(|_| Error::Corrupt("xml: invalid UTF-16"))?;
+            converted.as_bytes()
+        } else {
+            input.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(input)
+        };
         let input = normalize_newlines(input);
         match std::str::from_utf8(&input) {
-            Ok(text) => Parser::new(text, limits).document().map(Object::Data),
+            Ok(text) => Parser::new(text, limits, utf16)
+                .document()
+                .map(Object::Data),
             Err(err) => {
                 // A declared non-UTF-8 encoding explains the bad bytes better.
                 let valid = std::str::from_utf8(&input[..err.valid_up_to()]).unwrap_or_default();
-                Parser::new(valid, limits).xml_decl()?;
+                Parser::new(valid, limits, utf16).xml_decl()?;
                 Err(Error::Corrupt("xml: invalid UTF-8"))
             }
         }
@@ -129,15 +137,18 @@ struct Parser<'a> {
     pos: usize,
     limits: &'a Limits,
     nodes: u64,
+    /// The input had a UTF-16 BOM, so the declaration may say UTF-16.
+    utf16: bool,
 }
 
 impl<'a> Parser<'a> {
-    fn new(text: &'a str, limits: &'a Limits) -> Self {
+    fn new(text: &'a str, limits: &'a Limits, utf16: bool) -> Self {
         Parser {
             text,
             pos: 0,
             limits,
             nodes: 0,
+            utf16,
         }
     }
 
@@ -233,7 +244,7 @@ impl<'a> Parser<'a> {
     }
 
     /// The XML declaration, if the input starts with one: version 1.0, and
-    /// an encoding, if any, of UTF-8.
+    /// an encoding, if any, of UTF-8, or UTF-16 for input with a UTF-16 BOM.
     fn xml_decl(&mut self) -> Result<()> {
         let rest = self.rest().as_bytes();
         if !rest.starts_with(b"<?xml")
@@ -264,7 +275,8 @@ impl<'a> Parser<'a> {
             if !well_formed {
                 return Err(Error::Corrupt(BAD_DECL));
             }
-            if !encoding.eq_ignore_ascii_case("UTF-8") {
+            let declared = if self.utf16 { "UTF-16" } else { "UTF-8" };
+            if !encoding.eq_ignore_ascii_case(declared) {
                 return Err(Error::UnsupportedFeature("xml: non-UTF-8 encoding"));
             }
         }
