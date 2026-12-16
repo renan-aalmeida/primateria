@@ -29,7 +29,10 @@ use midas_wasm::{convert_bytes, probe_bytes};
     feature = "yaml",
     feature = "toml",
     feature = "csv",
-    feature = "xml"
+    feature = "xml",
+    feature = "jsonl",
+    feature = "msgpack",
+    feature = "cbor"
 ))]
 use midas_wasm::formats;
 
@@ -99,7 +102,10 @@ fn convert_target_is_case_insensitive() {
     feature = "yaml",
     feature = "toml",
     feature = "csv",
-    feature = "xml"
+    feature = "xml",
+    feature = "jsonl",
+    feature = "msgpack",
+    feature = "cbor"
 ))]
 #[test]
 fn formats_contains_all_default_formats() {
@@ -108,8 +114,9 @@ fn formats_contains_all_default_formats() {
     assert_eq!(
         names,
         [
-            "aiff", "bmp", "csv", "flac", "gif", "ico", "jpeg", "json", "mp3", "png", "pnm", "qoi",
-            "tga", "tiff", "toml", "vorbis", "wav", "webp", "xml", "yaml"
+            "aiff", "bmp", "cbor", "csv", "flac", "gif", "ico", "jpeg", "json", "jsonl", "mp3",
+            "msgpack", "png", "pnm", "qoi", "tga", "tiff", "toml", "vorbis", "wav", "webp", "xml",
+            "yaml"
         ]
     );
 }

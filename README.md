@@ -81,13 +81,13 @@ The numbers behind this: [how it compares](#compare).
 
 Formats come in three classes: image, audio and data. A file converts to any format of its own class that has an encoder.
 
-**Workspace facts:** twenty-five crates, `1.0.0` (not published on crates.io), edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2, plus `wasm-bindgen` in `midas-wasm`. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
+**Workspace facts:** twenty-seven crates, `1.0.0` (not published on crates.io), edition 2021, `rust-version = "1.88"`, `license = "MIT OR Apache-2.0"`. Runtime deps: `miniz_oxide` 0.9 and `thiserror` 2, plus `wasm-bindgen` in `midas-wasm`. `image` 0.25 is **dev-only** (differential oracle). No C libraries. Every crate carries `#![deny(unsafe_code)]`.
 
 ### How classes work
 
 - **Same class only.** Every format has one class (`FormatId::class()`), and `midas formats` prints it. A target of another class is `Error::ClassMismatch`, raised before anything is decoded: PNG → WAV fails with `cannot convert image to audio`.
-- **No silent loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, anything but a one-key map into XML, and the other cases in the tables below. Decoding lossy MP3 or Vorbis to PCM is the one exception. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
-- **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, XML, TOML, CSV, then YAML.
+- **No silent loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, binary data (MessagePack `bin`, CBOR byte strings) into any text format, anything but a one-key map into XML, and the other cases in the tables below. Decoding lossy MP3 or Vorbis to PCM is the one exception. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
+- **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, JSON Lines, XML, TOML, CSV, YAML, then MessagePack and CBOR. JSON Lines answers as JSON does, so JSON wins without a hint: the `.jsonl` or `.ndjson` extension, or `--from jsonl`, picks it. MessagePack and CBOR have no magic number: their probes answer `Weak` only when the whole input is exactly one well-formed value, and CBOR answers `Certain` after its self-describe tag `d9 d9 f7`.
 
 ### Images
 
@@ -124,15 +124,18 @@ Sample rate and channel count are kept as they are: there is no resampling or re
 
 ### Data
 
-Every data format decodes to one `Value` tree, and maps keep their key order, so output is deterministic. Input is UTF-8: a BOM is skipped, and UTF-16 is `UnsupportedFeature`.
+Every data format decodes to one `Value` tree, and maps keep their key order, so output is deterministic. Text input is UTF-8, or UTF-16 with a BOM (Excel's "Unicode text" export), read as UTF-8; a UTF-8 BOM is skipped. TOML is UTF-8 only, as its spec says; UTF-16 without a BOM and UTF-32 are `UnsupportedFeature` or `Corrupt`. Text encoders write UTF-8.
 
 | Format | Decode | Encode |
 |---|---|---|
 | JSON | strict RFC 8259: no comments, trailing commas or `NaN`; an integer outside i64 is `WouldLoseData` | byte-identical to Python's `json.dumps(indent=2, ensure_ascii=False)` plus a final newline; NaN and infinity are `WouldLoseData` |
+| JSON Lines (`jsonl`, `ndjson`) | one JSON value per line, read as a list; blank lines are skipped, and limits count the whole file | one value per line in JSON's one-line form (`, ` and `: `), each ending in `\n`; the top level must be a list |
 | YAML | one YAML 1.2 document, a safe subset: block and flow collections, every scalar style, comments, anchors and aliases (expanded, and counted against the node limit), the core schema (`yes` and `no` are strings); tags, multiple documents and complex keys are `UnsupportedFeature` | block style, 2-space indent, strings quoted only when needed |
 | TOML | all of TOML 1.0, datetimes included | key order kept; the top level must be a map, and `null` is `WouldLoseData` |
 | CSV | RFC 4180 with a header row; the delimiter, `,` `;` or tab, is detected from the header; every value is a string, with no type guessing | an array of flat maps with the same keys, written with `,` and CRLF like Python's `csv.writer`; `null` and nested values are `WouldLoseData` |
-| XML | well-formed XML 1.0 in UTF-8, by the Midas XML convention below; any `DOCTYPE` is `UnsupportedFeature`, so there are no external entities (XXE) and no entity expansion | the top level must be a one-key map, the root element; `null`, nested arrays and empty arrays are `WouldLoseData` |
+| XML | well-formed XML 1.0 in UTF-8, or UTF-16 with a BOM, by the Midas XML convention below; any `DOCTYPE` is `UnsupportedFeature`, so there are no external entities (XXE) and no entity expansion | the top level must be a one-key map, the root element; `null`, nested arrays and empty arrays are `WouldLoseData` |
+| MessagePack | one value, every type but extensions (`UnsupportedFeature`); map keys must be strings; a `uint 64` above i64 is `WouldLoseData` | integers and lengths in their smallest form, every float as `float 64`, datetimes as strings |
+| CBOR | one RFC 8949 data item, definite or indefinite length, half, single and double floats; tag 0 is a datetime and the self-describe tag is skipped; other tags, `undefined` and simple values are `UnsupportedFeature`; map keys must be text | shortest-form integers and lengths, definite lengths, every float as a double; a full RFC 3339 datetime with an offset as tag 0, other datetimes as text |
 
 **The Midas XML convention:**
 
@@ -153,7 +156,7 @@ Every data format decodes to one `Value` tree, and maps keep their key order, so
 - No BMP output other than 32-bpp V4; no `info` command.
 - No conversion across classes: an image never becomes audio or data.
 - No MP3 or Vorbis encoding, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
-- No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8.
+- No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8 and UTF-16 with a BOM.
 
 <a id="compare"></a>
 
@@ -225,7 +228,7 @@ const yml = convert(bytes, 'yaml', undefined, undefined, 'json'); // from forces
 const name = probe(bytes);                        // 'png', 'webp', … or undefined
 ```
 
-There is no file name in wasm, so no extension hint: without `from`, the content decides, and for text formats the first `Weak` probe wins (JSON, XML, TOML, CSV, then YAML). Pass `from` when you know the source. `formats()` returns the names only.
+There is no file name in wasm, so no extension hint: without `from`, the content decides, and for text formats the first `Weak` probe wins (JSON, JSON Lines, XML, TOML, CSV, YAML, then MessagePack and CBOR). Pass `from` when you know the source. `formats()` returns the names only.
 
 Errors are thrown as `Error` with a `midas:<code>:` prefix. An unknown target or source format is `midas:unknown_format`; a quality that isn't a whole number from 1 to 100, or a background that isn't six hex digits, is `midas:invalid_option`; a target of another class is `midas:class_mismatch`, and a value the target can't hold is `midas:would_lose_data`.
 

@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor"]
 png = ["dep:midas-format-png"]
 webp = ["dep:midas-format-webp"]
 jpeg = ["dep:midas-format-jpeg"]
@@ -29,6 +29,9 @@ yaml = ["dep:midas-format-yaml"]
 toml = ["dep:midas-format-toml"]
 csv = ["dep:midas-format-csv"]
 xml = ["dep:midas-format-xml"]
+jsonl = ["dep:midas-format-json"]
+msgpack = ["dep:midas-format-msgpack"]
+cbor = ["dep:midas-format-cbor"]
 
 [dependencies]
 midas-core.workspace = true
@@ -52,6 +55,8 @@ midas-format-yaml = { workspace = true, optional = true }
 midas-format-toml = { workspace = true, optional = true }
 midas-format-csv = { workspace = true, optional = true }
 midas-format-xml = { workspace = true, optional = true }
+midas-format-msgpack = { workspace = true, optional = true }
+midas-format-cbor = { workspace = true, optional = true }
 
 [dev-dependencies]
 image.workspace = true

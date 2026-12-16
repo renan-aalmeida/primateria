@@ -28,7 +28,10 @@
     feature = "yaml",
     feature = "toml",
     feature = "csv",
-    feature = "xml"
+    feature = "xml",
+    feature = "jsonl",
+    feature = "msgpack",
+    feature = "cbor"
 ))]
 
 use midas::{
@@ -113,13 +116,22 @@ fn survives(
             }
         }
         (Object::Data(original), Object::Data(decoded)) => {
-            // JSON and YAML share one value model, so they convert both ways
-            // unchanged; other pairs may legitimately reshape (CSV strings,
-            // XML `#text`, TOML datetimes).
-            let same_model = matches!(
-                (from, to),
-                (FormatId::Json, FormatId::Yaml) | (FormatId::Yaml, FormatId::Json)
-            );
+            // These share one value model, so they convert to each other
+            // unchanged or refuse (byte strings in text, a JSON Lines top
+            // level that is not a list); other pairs may legitimately reshape
+            // (CSV strings, XML `#text`, TOML datetimes). CBOR's tag-0
+            // datetimes would become text, so the corpus CBOR file has none.
+            let model = |id| {
+                matches!(
+                    id,
+                    FormatId::Json
+                        | FormatId::Yaml
+                        | FormatId::Jsonl
+                        | FormatId::Msgpack
+                        | FormatId::Cbor
+                )
+            };
+            let same_model = model(from) && model(to);
             if (from == to || same_model) && original != decoded {
                 return Err("value changed".into());
             }
