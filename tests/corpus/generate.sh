@@ -165,9 +165,34 @@ printf '\x89\xa2\x75\x38\xcc\xc8\xa3\x75\x36\x34\xcf\x00\x00\x01\x00\x00\x00\x00
 # Self-describe tag, indefinite map, text, bytes and array, a half float, uint64.
 # No tag 0: a CBOR datetime becomes text in the other formats of its model.
 printf '\xd9\xd9\xf7\xbf\x65\x74\x69\x74\x6c\x65\x7f\x62\x4d\x69\x63\x64\x61\x73\xff\x64\x68\x61\x6c\x66\xf9\x3e\x00\x65\x62\x79\x74\x65\x73\x5f\x42\x01\x02\x41\x03\xff\x64\x6c\x69\x73\x74\x9f\x01\x20\xf6\xf5\xff\x63\x62\x69\x67\x1b\x00\x00\x00\x01\x00\x00\x00\x00\xff' > "$stage/cbor-indefinite.cbor"
+cat > "$stage/markdown-readme.md" <<'DATA'
+# Café da manhã
+
+Um cardápio *simples*, com **pão de queijo** e `café coado`.
+
+## Itens
+
+1. Pão de queijo
+2. Café
+   - coado
+   - expresso
+
+> Aberto das 7h às 11h.
+> Veja o [mapa][mapa] ou escreva para <contato@example.com>.
+
+```sh
+echo "bom dia" <&3
+```
+
+Preço: R$ 12,50 &mdash; troco &lt;não&gt; incluso.\
+Até logo!
+
+[mapa]: https://example.com/mapa "Como chegar"
+DATA
 
 # Classify by running the converter: ok/ if it converts to PNG (to WAV for
-# audio, to YAML for data), unsupported/ if the error is UnsupportedFeature.
+# audio, to YAML for data, to HTML for documents), unsupported/ if the error
+# is UnsupportedFeature.
 # Anything else is a bug: stop and report it.
 cargo build -q -p midas-cli
 bin=../../target/debug/midas
@@ -180,6 +205,7 @@ for f in "$stage"/*; do
     # Byte strings have no text form: check the binary formats on each other.
     *.msgpack) out=out.cbor ;;
     *.cbor) out=out.msgpack ;;
+    *.md) out=out.html ;;
     *) out=out.png ;;
   esac
   if err=$("$bin" convert "$f" "$stage/$out" 2>&1); then

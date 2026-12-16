@@ -12,7 +12,7 @@ name = "midas"
 path = "src/main.rs"
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor", "markdown", "html"]
 png = ["midas/png"]
 webp = ["midas/webp"]
 jpeg = ["midas/jpeg"]
@@ -36,6 +36,8 @@ xml = ["midas/xml"]
 jsonl = ["midas/jsonl"]
 msgpack = ["midas/msgpack"]
 cbor = ["midas/cbor"]
+markdown = ["midas/markdown"]
+html = ["midas/html"]
 
 [dependencies]
 midas = { workspace = true }
