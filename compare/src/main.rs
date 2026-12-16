@@ -1,5 +1,7 @@
 use midas_compare::{reliability, report, speed, write_csv};
 
+type Run = fn(bool) -> Vec<midas_compare::Row>;
+
 const USAGE: &str = "\
 usage:
   midas-compare speed <images|audio|data|all> [--quick]
@@ -19,7 +21,7 @@ fn main() {
         .collect();
     match words.as_slice() {
         ["speed", which] => {
-            let classes: &[(&str, fn(bool) -> Vec<midas_compare::Row>)] = &[
+            let classes: &[(&str, Run)] = &[
                 ("images", speed::images::run),
                 ("audio", speed::audio::run),
                 ("data", speed::data::run),
