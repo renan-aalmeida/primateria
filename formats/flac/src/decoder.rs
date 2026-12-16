@@ -68,17 +68,23 @@ impl Decoder for FlacDecoder {
         }
         // shortcut: MD5 of decoded audio not verified, add when a caller needs integrity checks
         let bits = info.bits;
-        let mut stream = Stream {
-            reader: BitReader::new(&input[frames..]),
-            info: &info,
-            limits,
-            chans: vec![Vec::new(); usize::from(info.channels)],
-        };
+        let frames = &input[frames..];
         let samples = match bits {
-            0..=8 => Samples::U8(stream.decode(|v| ((v << (8 - bits)) + 128) as u8)?),
-            9..=16 => Samples::I16(stream.decode(|v| (v << (16 - bits)) as i16)?),
-            17..=24 => Samples::I24(stream.decode(|v| (v << (24 - bits)) as i32)?),
-            _ => Samples::I32(stream.decode(|v| (v << (32 - bits)) as i32)?),
+            0..=8 => Samples::U8(
+                Stream::new(frames, &info, limits)
+                    .decode(|v: i32| ((v << (8 - bits)) + 128) as u8)?,
+            ),
+            9..=16 => Samples::I16(
+                Stream::new(frames, &info, limits).decode(|v: i32| (v << (16 - bits)) as i16)?,
+            ),
+            17..=24 => {
+                Samples::I24(Stream::new(frames, &info, limits).decode(|v: i32| v << (24 - bits))?)
+            }
+            25..=31 => {
+                Samples::I32(Stream::new(frames, &info, limits).decode(|v: i32| v << (32 - bits))?)
+            }
+            // The side channel of 32-bit audio has 33 bits.
+            _ => Samples::I32(Stream::new(frames, &info, limits).decode(|v: i64| v as i32)?),
         };
         let buffer = AudioBuffer::new(info.sample_rate, info.channels, samples)?;
         Ok(Object::Audio(Audio::new(buffer)))
@@ -130,18 +136,45 @@ fn parse_streaminfo(body: &[u8]) -> Result<StreamInfo> {
     })
 }
 
-struct Stream<'a, 'b> {
+/// A channel sample: `i32`, or `i64` where 32-bit audio needs 33 bits.
+trait Sample: Copy + From<i32> + Into<i64> {
+    /// `v`, which the caller has checked fits.
+    fn from_i64(v: i64) -> Self;
+}
+
+impl Sample for i32 {
+    fn from_i64(v: i64) -> Self {
+        v as i32
+    }
+}
+
+impl Sample for i64 {
+    fn from_i64(v: i64) -> Self {
+        v
+    }
+}
+
+struct Stream<'a, 'b, S> {
     reader: BitReader<'a>,
     info: &'b StreamInfo,
     limits: &'b Limits,
     /// One block of one channel each, reused across frames.
-    chans: Vec<Vec<i64>>,
+    chans: Vec<Vec<S>>,
 }
 
-impl Stream<'_, '_> {
+impl<'a, 'b, S: Sample> Stream<'a, 'b, S> {
+    fn new(frames: &'a [u8], info: &'b StreamInfo, limits: &'b Limits) -> Self {
+        Stream {
+            reader: BitReader::new(frames),
+            info,
+            limits,
+            chans: vec![Vec::new(); usize::from(info.channels)],
+        }
+    }
+
     /// Every frame up to the STREAMINFO total (or the end when it is 0),
     /// interleaved through `convert`.
-    fn decode<T>(&mut self, convert: impl Fn(i64) -> T) -> Result<Vec<T>> {
+    fn decode<T: Copy + Default>(mut self, convert: impl Fn(S) -> T) -> Result<Vec<T>> {
         let total = self.info.total;
         let channels = u64::from(self.info.channels);
         // Grows with decoded frames, so a STREAMINFO total the input does not
@@ -159,9 +192,18 @@ impl Stream<'_, '_> {
                 block
             };
             self.limits.check_audio_samples((done + take) * channels)?;
-            out.reserve((take * channels) as usize);
-            for i in 0..take as usize {
-                out.extend(self.chans.iter().map(|chan| convert(chan[i])));
+            let start = out.len();
+            if let [a, b] = &self.chans[..] {
+                out.resize(start + 2 * take as usize, T::default());
+                let pairs = out[start..].as_chunks_mut::<2>().0;
+                for (pair, (&a, &b)) in pairs.iter_mut().zip(a.iter().zip(b)) {
+                    *pair = [convert(a), convert(b)];
+                }
+            } else {
+                out.reserve((take * channels) as usize);
+                for i in 0..take as usize {
+                    out.extend(self.chans.iter().map(|chan| convert(chan[i])));
+                }
             }
             done += take;
         }
@@ -238,26 +280,34 @@ impl Stream<'_, '_> {
             return Err(Error::Corrupt("flac: frame CRC mismatch"));
         }
 
+        let (min, max) = range(bits);
+        let out_of_range = Error::Corrupt("flac: sample out of range");
         if let [a, b] = &mut self.chans[..] {
             for (a, b) in a.iter_mut().zip(b.iter_mut()) {
-                match assignment {
-                    8 => *b = *a - *b,
-                    9 => *a += *b,
+                // In i64: the side channel has one more bit than `S` may hold.
+                let (x, y) = ((*a).into(), (*b).into());
+                let (x, y) = match assignment {
+                    8 => (x, x - y),
+                    9 => (x + y, y),
                     10 => {
-                        let mid = (*a << 1) | (*b & 1);
-                        (*a, *b) = ((mid + *b) >> 1, (mid - *b) >> 1);
+                        let mid = (x << 1) | (y & 1);
+                        ((mid + y) >> 1, (mid - y) >> 1)
                     }
                     _ => break,
+                };
+                if x < min || x > max || y < min || y > max {
+                    return Err(out_of_range);
                 }
+                (*a, *b) = (S::from_i64(x), S::from_i64(y));
             }
         }
-        let (min, max) = range(bits);
-        if self
-            .chans
-            .iter()
-            .any(|chan| chan.iter().any(|&v| v < min || v > max))
-        {
-            return Err(Error::Corrupt("flac: sample out of range"));
+        if self.chans.iter().any(|chan| {
+            chan.iter().any(|&v| {
+                let v: i64 = v.into();
+                v < min || v > max
+            })
+        }) {
+            return Err(out_of_range);
         }
         Ok(block)
     }
@@ -286,7 +336,12 @@ fn skip_coded_number(r: &mut BitReader<'_>) -> Result<()> {
 }
 
 /// Decodes one subframe of `bits`-bit samples into `out`.
-fn subframe(r: &mut BitReader<'_>, bits: u32, block: usize, out: &mut Vec<i64>) -> Result<()> {
+fn subframe<S: Sample>(
+    r: &mut BitReader<'_>,
+    bits: u32,
+    block: usize,
+    out: &mut Vec<S>,
+) -> Result<()> {
     out.clear();
     if r.read(1)? != 0 {
         return Err(Error::Corrupt("flac: subframe padding bit set"));
@@ -302,10 +357,10 @@ fn subframe(r: &mut BitReader<'_>, bits: u32, block: usize, out: &mut Vec<i64>) 
     }
     let bits = bits - wasted;
     match kind {
-        0 => out.resize(block, r.read_signed(bits)?),
+        0 => out.resize(block, S::from_i64(r.read_signed(bits)?)),
         1 => {
             for _ in 0..block {
-                out.push(r.read_signed(bits)?);
+                out.push(S::from_i64(r.read_signed(bits)?));
             }
         }
         8..=12 => predicted(r, bits, block, FIXED[kind as usize - 8], 0, out)?,
@@ -329,35 +384,36 @@ fn subframe(r: &mut BitReader<'_>, bits: u32, block: usize, out: &mut Vec<i64>) 
         _ => return Err(Error::Corrupt("flac: reserved subframe type")),
     }
     if wasted > 0 {
-        out.iter_mut().for_each(|v| *v <<= wasted);
+        out.iter_mut()
+            .for_each(|v| *v = S::from_i64((*v).into() << wasted));
     }
     Ok(())
 }
 
-fn predicted(
+fn predicted<S: Sample>(
     r: &mut BitReader<'_>,
     bits: u32,
     block: usize,
     coefs: &[i64],
     shift: u32,
-    out: &mut Vec<i64>,
+    out: &mut Vec<S>,
 ) -> Result<()> {
     warmup(r, bits, block, coefs.len(), out)?;
     restore(r, bits, block, coefs, shift, out)
 }
 
-fn warmup(
+fn warmup<S: Sample>(
     r: &mut BitReader<'_>,
     bits: u32,
     block: usize,
     order: usize,
-    out: &mut Vec<i64>,
+    out: &mut Vec<S>,
 ) -> Result<()> {
     if order > block {
         return Err(Error::Corrupt("flac: predictor order exceeds block size"));
     }
     for _ in 0..order {
-        out.push(r.read_signed(bits)?);
+        out.push(S::from_i64(r.read_signed(bits)?));
     }
     Ok(())
 }
@@ -365,28 +421,30 @@ fn warmup(
 /// Reads the residual after the warm-up samples in `out` and adds the
 /// prediction to each value. Samples stay within `bits` (at most 33), so with
 /// coefficients of at most 15 bits and 32 taps no sum overflows an `i64`.
-fn restore(
+fn restore<S: Sample>(
     r: &mut BitReader<'_>,
     bits: u32,
     block: usize,
     coefs: &[i64],
     shift: u32,
-    out: &mut Vec<i64>,
+    out: &mut Vec<S>,
 ) -> Result<()> {
     residual(r, block, coefs.len(), out)?;
     let (min, max) = range(bits);
-    for i in coefs.len()..block {
+    let order = coefs.len();
+    for i in order..block {
         // An index loop: iterator adapters dominate the debug-build tests.
+        let history = &out[i - order..i];
         let (mut prediction, mut j) = (0i64, 0);
-        while j < coefs.len() {
-            prediction += coefs[j] * out[i - 1 - j];
+        while j < order {
+            prediction += coefs[j] * history[order - 1 - j].into();
             j += 1;
         }
-        let value = out[i] + (prediction >> shift);
+        let value = out[i].into() + (prediction >> shift);
         if !(min..=max).contains(&value) {
             return Err(Error::Corrupt("flac: sample out of range"));
         }
-        out[i] = value;
+        out[i] = S::from_i64(value);
     }
     Ok(())
 }
@@ -394,7 +452,12 @@ fn restore(
 /// Appends the `block - order` residual values: Rice partitions with 4- or
 /// 5-bit parameters, where the all-ones parameter escapes to fixed-width
 /// values. Residuals fit an `i32`.
-fn residual(r: &mut BitReader<'_>, block: usize, order: usize, out: &mut Vec<i64>) -> Result<()> {
+fn residual<S: Sample>(
+    r: &mut BitReader<'_>,
+    block: usize,
+    order: usize,
+    out: &mut Vec<S>,
+) -> Result<()> {
     let (param_bits, escape) = match r.read(2)? {
         0 => (4, 15),
         1 => (5, 31),
@@ -418,15 +481,13 @@ fn residual(r: &mut BitReader<'_>, block: usize, order: usize, out: &mut Vec<i64
         if param == escape {
             let width = r.read(5)? as u32;
             for _ in 0..count {
-                out.push(r.read_signed(width)?);
+                out.push(S::from_i64(r.read_signed(width)?));
             }
             continue;
         }
-        for _ in 0..count {
-            let high = u64::from(r.read_unary(u32::MAX >> param, "flac: residual out of range")?);
-            let folded = (high << param) | r.read(param)?;
-            out.push((folded >> 1) as i64 ^ -((folded & 1) as i64));
-        }
+        r.read_rice(param, count, "flac: residual out of range", |v| {
+            out.push(S::from(v));
+        })?;
     }
     Ok(())
 }
