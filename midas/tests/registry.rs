@@ -305,11 +305,11 @@ impl midas::Probe for StubProbe {
 struct StubDecoder;
 
 impl midas::Decoder for StubDecoder {
-    fn decode(
+    fn decode<'a>(
         &self,
-        _input: &[u8],
+        _input: &'a [u8],
         _ctx: &midas::DecodeContext<'_>,
-    ) -> midas::Result<midas::Object> {
+    ) -> midas::Result<midas::Object<'a>> {
         Err(midas::Error::UnsupportedFormat)
     }
 }

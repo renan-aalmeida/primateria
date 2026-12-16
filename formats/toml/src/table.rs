@@ -16,7 +16,10 @@
 
 use std::collections::HashMap;
 
-use midas_core::{Error, Limits, Result, Value};
+use midas_core::{Error, Limits, Result};
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 pub(crate) const ROOT: usize = 0;
 
@@ -241,7 +244,7 @@ impl<'a> Tree<'a> {
                         Value::Array(ids.into_iter().map(|id| self.take(id)).collect())
                     }
                 };
-                (key, value)
+                (key.into(), value)
             })
             .collect();
         Value::Map(map)

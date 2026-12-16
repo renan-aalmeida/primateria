@@ -50,7 +50,7 @@ fn assert_same_as_oracle(name: &str) {
     assert_eq!(ours, oracle, "{name}: RGBA bytes");
 }
 
-fn image_object(width: u32, height: u32, rgba: Vec<u8>) -> Object {
+fn image_object(width: u32, height: u32, rgba: Vec<u8>) -> Object<'static> {
     let buffer = ImageBuffer::rgba8(width, height, rgba).expect("valid buffer");
     Object::Image(Image::new(buffer))
 }

@@ -41,9 +41,9 @@ fn decode(bytes: &[u8]) -> midas::Result<Object> {
 }
 
 /// The fixture, its decoded image, and a BMP wrapping it at the same size.
-fn wrapped(compression: u32, name: &str) -> (Object, Vec<u8>) {
+fn wrapped(compression: u32, name: &str) -> (Object<'static>, Vec<u8>) {
     let payload = fixture(name);
-    let direct = decode(&payload).expect("payload decodes");
+    let direct = decode(&payload).expect("payload decodes").into_owned();
     let buffer = &direct.as_image().expect("image").buffer;
     let bmp = wrap(compression, buffer.width, buffer.height, &payload);
     (direct, bmp)

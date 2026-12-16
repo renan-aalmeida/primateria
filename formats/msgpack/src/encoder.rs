@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn lengths_take_the_smallest_form() {
-        let text = |len: usize| Value::String("a".repeat(len));
+        let text = |len: usize| Value::String("a".repeat(len).into());
         assert_eq!(encode(&text(0)), b"\xa0");
         assert_eq!(encode(&text(31))[0], 0xbf);
         assert_eq!(encode(&text(32))[..2], [0xd9, 32]);
@@ -199,7 +199,13 @@ mod tests {
         assert_eq!(encode(&array(15))[0], 0x9f);
         assert_eq!(encode(&array(16))[..3], [0xdc, 0, 16]);
         assert_eq!(encode(&array(65536))[..5], [0xdd, 0, 1, 0, 0]);
-        let map = |len: usize| Value::Map((0..len).map(|i| (i.to_string(), Value::Null)).collect());
+        let map = |len: usize| {
+            Value::Map(
+                (0..len)
+                    .map(|i| (i.to_string().into(), Value::Null))
+                    .collect(),
+            )
+        };
         assert_eq!(encode(&map(15))[0], 0x8f);
         assert_eq!(encode(&map(16))[..3], [0xde, 0, 16]);
     }

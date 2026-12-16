@@ -81,7 +81,7 @@ impl Registry {
     ///
     /// The pixels stay as stored; `meta.orientation` says how to turn them
     /// upright (see `apply_orientation`).
-    pub fn decode(&self, input: &[u8], limits: &Limits) -> Result<Object> {
+    pub fn decode<'i>(&self, input: &'i [u8], limits: &Limits) -> Result<Object<'i>> {
         limits.check_input_len(input.len())?;
         let from = self.detect(input, None).ok_or(Error::UnsupportedFormat)?;
         self.decode_from(input, from, limits)
@@ -91,7 +91,12 @@ impl Registry {
     /// 1. `limits.check_input_len(input.len())`
     /// 2. decoder for `from` → `Error::UnsupportedFormat` if not compiled in
     /// 3. `decoder.decode`, as in `decode`
-    pub fn decode_from(&self, input: &[u8], from: FormatId, limits: &Limits) -> Result<Object> {
+    pub fn decode_from<'i>(
+        &self,
+        input: &'i [u8],
+        from: FormatId,
+        limits: &Limits,
+    ) -> Result<Object<'i>> {
         limits.check_input_len(input.len())?;
         let decoder = self.decoder(from).ok_or(Error::UnsupportedFormat)?;
         decoder.decode(input, &DecodeContext::with_registry(limits, self))

@@ -28,7 +28,7 @@ use crate::{EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
 pub struct WavDecoder;
 
 impl Decoder for WavDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         if matches!(input.get(..4), Some(b"RF64" | b"BW64")) {

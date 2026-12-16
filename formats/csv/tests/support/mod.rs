@@ -2,7 +2,8 @@
 //! strings, which is all `csv.DictReader` rows hold. It panics on anything
 //! else; format crates never depend on each other, so the json crate is out.
 
-use midas_core::Value;
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 
 pub fn parse_json(text: &str) -> Value {
     let mut parser = Parser {
@@ -48,7 +49,7 @@ impl Parser {
     fn value(&mut self) -> Value {
         self.skip_space();
         match self.next() {
-            '"' => Value::String(self.string()),
+            '"' => Value::String(self.string().into()),
             '[' => {
                 let mut items = Vec::new();
                 while !self.eat(']') {
@@ -68,7 +69,7 @@ impl Parser {
                     assert!(self.eat('"'), "expected a key");
                     let key = self.string();
                     assert!(self.eat(':'), "expected :");
-                    entries.push((key, self.value()));
+                    entries.push((key.into(), self.value()));
                 }
                 Value::Map(entries)
             }

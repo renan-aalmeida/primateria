@@ -3,7 +3,8 @@
 //! else. Format crates never depend on each other, so this is not
 //! `midas-format-json`.
 
-use midas_core::Value;
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 
 pub fn parse(text: &str) -> Value {
     let mut reader = Reader { text, pos: 0 };
@@ -61,7 +62,7 @@ impl Reader<'_> {
                     self.space();
                     let key = self.string();
                     self.expect(b':');
-                    map.push((key, self.value()));
+                    map.push((key.into(), self.value()));
                     if !self.more(b'}') {
                         return Value::Map(map);
                     }
@@ -82,7 +83,7 @@ impl Reader<'_> {
                     }
                 }
             }
-            Some(b'"') => Value::String(self.string()),
+            Some(b'"') => Value::String(self.string().into()),
             other => panic!("JSON: unsupported value at byte {}: {other:?}", self.pos),
         }
     }

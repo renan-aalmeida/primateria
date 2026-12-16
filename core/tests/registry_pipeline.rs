@@ -21,12 +21,12 @@ impl Probe for MockProbe {
 }
 
 struct MockDecoder {
-    result: Result<Object>,
+    result: Result<Object<'static>>,
     calls: Arc<AtomicUsize>,
 }
 
 impl Decoder for MockDecoder {
-    fn decode(&self, _input: &[u8], _ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, _input: &'a [u8], _ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         match &self.result {
             Ok(obj) => Ok(obj.clone()),
@@ -57,14 +57,14 @@ impl Encoder for MockEncoder {
     }
 }
 
-fn one_pixel_image() -> Object {
+fn one_pixel_image() -> Object<'static> {
     let buffer = ImageBuffer::rgba8(1, 1, vec![1, 2, 3, 4]).unwrap();
     Object::Image(Image::new(buffer))
 }
 
 fn registry_with(
     probe_answer: Confidence,
-    decode_result: Result<Object>,
+    decode_result: Result<Object<'static>>,
 ) -> (
     Registry,
     Arc<AtomicUsize>,
@@ -428,7 +428,7 @@ struct NestingDecoder {
 }
 
 impl Decoder for NestingDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         ctx.decode_nested(FormatId::Png, input)
     }
@@ -440,7 +440,7 @@ struct LimitsDecoder {
 }
 
 impl Decoder for LimitsDecoder {
-    fn decode(&self, _input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, _input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         self.seen_max_pixels
             .store(ctx.limits().max_pixels, Ordering::SeqCst);
         Ok(one_pixel_image())

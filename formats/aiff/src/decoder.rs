@@ -23,7 +23,7 @@ use crate::probe::is_aifc;
 pub struct AiffDecoder;
 
 impl Decoder for AiffDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let aifc = is_aifc(input).ok_or(Error::Corrupt("aiff: not a FORM AIFF or AIFC file"))?;

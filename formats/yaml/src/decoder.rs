@@ -8,9 +8,12 @@
 use std::collections::HashMap;
 
 use midas_core::text::{decode_text, InvalidText};
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
+use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
 
 use crate::schema::resolve_plain;
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 /// Decodes one YAML document into `Object::Data`; the subset and its errors
 /// are in the crate docs.
@@ -18,7 +21,7 @@ use crate::schema::resolve_plain;
 pub struct YamlDecoder;
 
 impl Decoder for YamlDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let text = decode_text(input).map_err(|bad| {
@@ -88,7 +91,7 @@ fn scalar_value(scalar: Scalar) -> Result<Value> {
     if scalar.plain {
         resolve_plain(&scalar.text)
     } else {
-        Ok(Value::String(scalar.text))
+        Ok(Value::String(scalar.text.into()))
     }
 }
 
@@ -104,8 +107,8 @@ fn one<'a>(first: Option<&'a str>, second: Option<&'a str>) -> Result<Option<&'a
     }
 }
 
-fn unique(entries: &[(String, Value)]) -> Result<()> {
-    let mut keys: Vec<&str> = entries.iter().map(|(key, _)| key.as_str()).collect();
+fn unique(entries: &[(std::borrow::Cow<'static, str>, Value)]) -> Result<()> {
+    let mut keys: Vec<&str> = entries.iter().map(|(key, _)| &**key).collect();
     keys.sort_unstable();
     if keys.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err(Error::Corrupt("yaml: duplicate key"));
@@ -341,7 +344,7 @@ impl<'a> Parser<'a> {
             let value = if scalar.plain {
                 resolve_plain(&scalar.text)?
             } else {
-                Value::String(scalar.text.clone())
+                Value::String(scalar.text.clone().into())
             };
             self.register(name, &value, 1, 0)?;
         }
@@ -434,7 +437,7 @@ impl<'a> Parser<'a> {
                 self.anchored(anchor, depth, |p| {
                     let text = p.block_scalar(parent)?;
                     p.count(1)?;
-                    Ok(Value::String(text))
+                    Ok(Value::String(text.into()))
                 })
             }
             Some(b'*') => {
@@ -471,7 +474,7 @@ impl<'a> Parser<'a> {
                         let text = p.plain_more(head.text, parent, false)?;
                         resolve_plain(&text)?
                     } else {
-                        Value::String(head.text)
+                        Value::String(head.text.into())
                     };
                     p.end_line()?;
                     Ok(value)
@@ -499,7 +502,7 @@ impl<'a> Parser<'a> {
         let mut key = first;
         loop {
             let value = self.block_node(indent, true, level)?;
-            entries.push((key, value));
+            entries.push((key.into(), value));
             let next = self.cur_indent();
             if next < indent {
                 break;
@@ -989,7 +992,7 @@ impl<'a> Parser<'a> {
                 self.count(1)?;
                 Value::Null
             };
-            entries.push((key, value));
+            entries.push((key.into(), value));
             self.flow_ws()?;
             match self.peek() {
                 Some(b',') => self.pos += 1,
@@ -1041,7 +1044,7 @@ impl<'a> Parser<'a> {
                         self.count(1)?;
                         let key = self.key(head, anchor)?;
                         let value = self.flow_value(level)?;
-                        return Ok(Value::Map(vec![(key, value)]));
+                        return Ok(Value::Map(vec![(key.into(), value)]));
                     }
                 }
                 return self.anchored(anchor, depth, |p| {

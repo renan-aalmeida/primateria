@@ -3,14 +3,17 @@
 
 use midas_core::{
     Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer,
-    Limits, Object, Probe, Result, Value,
+    Limits, Object, Probe, Result,
 };
+
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 use midas_format_xml::{XmlDecoder, XmlEncoder, XmlProbe};
 
 fn decode_with(input: &[u8], limits: &Limits) -> Result<Value> {
     let object = XmlDecoder.decode(input, &DecodeContext::new(limits))?;
     assert_eq!(object.class(), Class::Data);
-    Ok(object.as_data().expect("data object").clone())
+    Ok(object.as_data().expect("data object").clone().into_owned())
 }
 
 fn decode(input: &[u8]) -> Result<Value> {
@@ -22,14 +25,14 @@ fn encode(value: &Value) -> Result<Vec<u8>> {
 }
 
 fn s(text: &str) -> Value {
-    Value::String(text.to_owned())
+    Value::String(text.to_owned().into())
 }
 
 fn map(entries: Vec<(&str, Value)>) -> Value {
     Value::Map(
         entries
             .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
+            .map(|(k, v)| (k.to_owned().into(), v))
             .collect(),
     )
 }
@@ -306,7 +309,10 @@ fn encodes_the_convention_exactly() {
                 "nested",
                 map(vec![
                     ("@q", s("say \"hi\"\t&\n<x>\r")),
-                    ("leaf", Value::DateTime("2026-12-15T00:00:00Z".to_owned())),
+                    (
+                        "leaf",
+                        Value::DateTime("2026-12-15T00:00:00Z".to_owned().into()),
+                    ),
                 ]),
             ),
             ("#text", s("tail\ntext")),

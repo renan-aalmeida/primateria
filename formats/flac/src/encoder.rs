@@ -519,7 +519,7 @@ mod tests {
         object.as_audio().unwrap().clone()
     }
 
-    fn audio(channels: u16, samples: Samples) -> Object {
+    fn audio(channels: u16, samples: Samples) -> Object<'static> {
         Object::Audio(Audio::new(
             AudioBuffer::new(48_000, channels, samples).unwrap(),
         ))

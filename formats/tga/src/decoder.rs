@@ -22,7 +22,7 @@ const TOO_BIG: Error = Error::LimitExceeded("pixels");
 const TRUNCATED_PIXELS: Error = Error::Corrupt("tga: truncated pixel data");
 
 impl Decoder for TgaDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let header = parse(input)?;

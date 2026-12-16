@@ -24,7 +24,7 @@ const TRUNCATED: Error = Error::Corrupt("ico: truncated data");
 pub struct IcoDecoder;
 
 impl Decoder for IcoDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         ctx.limits().check_input_len(input.len())?;
         let (kind, count) = dir::header(input).ok_or(Error::Corrupt("ico: bad header"))?;
         let entry = dir::entries(input, kind, count)
@@ -51,7 +51,7 @@ fn key(entry: &Entry) -> (u32, u16) {
 }
 
 /// The nested decoder's object, its image converted to `Rgba8`.
-fn decode_png(payload: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+fn decode_png<'a>(payload: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
     let mut object = ctx.decode_nested(FormatId::Png, payload)?;
     if let Object::Image(image) = &mut object {
         if image.buffer.format != PixelFormat::Rgba8 {
@@ -66,7 +66,7 @@ fn decode_png(payload: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
 
 /// A `BITMAPINFOHEADER` whose height counts the XOR and AND bitmaps, the
 /// palette, bottom-up XOR rows and the 1-bpp AND mask, rows padded to 4 bytes.
-fn decode_dib(dib: &[u8], limits: &Limits) -> Result<Object> {
+fn decode_dib(dib: &[u8], limits: &Limits) -> Result<Object<'static>> {
     let header = dib.get(..DIB_HEADER_LEN).ok_or(TRUNCATED)?;
     let header_len = le32(header, 0);
     let width = u32::try_from(le32(header, 4) as i32);

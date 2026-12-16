@@ -29,7 +29,7 @@ use crate::tags::{audio_end, audio_start, vbr_info, Trim};
 pub struct Mp3Decoder;
 
 impl Decoder for Mp3Decoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let start = audio_start(input);

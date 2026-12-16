@@ -1,6 +1,9 @@
 //! TOML 1.0 integers and floats, from a token of `[0-9A-Za-z_.+-]` bytes.
 
-use midas_core::{Error, Result, Value};
+use midas_core::{Error, Result};
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 /// Integers: decimal with an optional sign and no leading zero, or `0x`,
 /// `0o`, `0b` without a sign; `_` only between digits; i64 range, else

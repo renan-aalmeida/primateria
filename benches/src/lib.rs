@@ -23,7 +23,7 @@ pub fn fixture(name: &str) -> Vec<u8> {
 }
 
 /// Deterministic Rgba8 image, identical bytes on every platform and run.
-pub fn synthetic_image(size: u32) -> Object {
+pub fn synthetic_image(size: u32) -> Object<'static> {
     let mut data = Vec::with_capacity(size as usize * size as usize * 4);
     let mut state: u32 = 0x2545_F491;
     for y in 0..size {

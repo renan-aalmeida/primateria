@@ -16,7 +16,7 @@ pub(crate) const MAX_HUFFMAN_GROUPS: usize = 8192;
 pub struct WebpDecoder;
 
 impl Decoder for WebpDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let container = container::parse(input)?;

@@ -18,7 +18,7 @@ use crate::rle::decode_rle;
 pub struct BmpDecoder;
 
 impl Decoder for BmpDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let file = parse_file_header(input)?;
@@ -70,7 +70,7 @@ impl Decoder for BmpDecoder {
     }
 }
 
-fn rgba_object(width: u32, height: u32, rgba: Vec<u8>) -> Result<Object> {
+fn rgba_object(width: u32, height: u32, rgba: Vec<u8>) -> Result<Object<'static>> {
     let buffer = ImageBuffer::rgba8(width, height, rgba)?;
     Ok(Object::Image(Image::new(buffer)))
 }
@@ -79,7 +79,11 @@ fn rgba_object(width: u32, height: u32, rgba: Vec<u8>) -> Result<Object> {
 /// decoded by the registered decoder for that format. Without one it is
 /// `UnsupportedFeature("nested image")`; an image whose size differs from the
 /// header's is `Corrupt("bmp: embedded image size mismatch")`.
-fn decode_embedded(payload: &[u8], info: &InfoHeader, ctx: &DecodeContext<'_>) -> Result<Object> {
+fn decode_embedded<'a>(
+    payload: &'a [u8],
+    info: &InfoHeader,
+    ctx: &DecodeContext<'_>,
+) -> Result<Object<'a>> {
     let id = if info.compression == 4 {
         FormatId::Jpeg
     } else {

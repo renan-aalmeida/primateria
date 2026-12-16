@@ -2,9 +2,12 @@
 //! item's own depth, checked against `max_data_depth` before each container
 //! and tag.
 
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
+use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
 
 use crate::datetime::is_date_time;
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 const END: Error = Error::Corrupt("cbor: unexpected end of input");
 const BREAK: u8 = 0xff;
@@ -24,7 +27,7 @@ const BREAK: u8 = 0xff;
 pub struct CborDecoder;
 
 impl Decoder for CborDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let mut reader = Reader {
@@ -92,7 +95,7 @@ impl<'a> Reader<'a> {
             // -1 - n, which is `!n` in two's complement.
             (1, Some(n)) => Value::Int(!i64::try_from(n).map_err(|_| OUT_OF_RANGE)?),
             (2, length) => Value::Bytes(self.string(2, length)?),
-            (3, length) => Value::String(text(self.string(3, length)?)?),
+            (3, length) => Value::String(text(self.string(3, length)?)?.into()),
             (4, length) => {
                 self.limits.check_data_depth(depth + 1)?;
                 let mut items = Vec::with_capacity(self.capacity(length));
@@ -219,11 +222,11 @@ fn half(bits: u16) -> f64 {
     }
 }
 
-fn has_duplicate(entries: &[(String, Value)]) -> bool {
+fn has_duplicate(entries: &[(std::borrow::Cow<'static, str>, Value)]) -> bool {
     if entries.len() < 2 {
         return false;
     }
-    let mut keys: Vec<&str> = entries.iter().map(|(key, _)| key.as_str()).collect();
+    let mut keys: Vec<&str> = entries.iter().map(|(key, _)| &**key).collect();
     keys.sort_unstable();
     keys.windows(2).any(|pair| pair[0] == pair[1])
 }
@@ -234,7 +237,7 @@ mod tests {
 
     fn decode_with(input: &[u8], limits: &Limits) -> Result<Value> {
         let object = CborDecoder.decode(input, &DecodeContext::new(limits))?;
-        Ok(object.as_data().expect("data object").clone())
+        Ok(object.as_data().expect("data object").clone().into_owned())
     }
 
     fn decode(input: &[u8]) -> Result<Value> {
@@ -249,7 +252,7 @@ mod tests {
     }
 
     fn s(text: &str) -> Value {
-        Value::String(text.into())
+        Value::String(text.to_owned().into())
     }
 
     /// RFC 8949 appendix A, the examples `Value` can hold.

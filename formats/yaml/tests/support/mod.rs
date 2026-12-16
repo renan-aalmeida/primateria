@@ -2,7 +2,8 @@
 //! format crate. Like Python's `json`, it also reads `NaN`, `Infinity` and
 //! `-Infinity`. It panics on malformed input: the files are ours.
 
-use midas_core::Value;
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 
 pub fn parse_json(text: &str) -> Value {
     let mut json = Json {
@@ -43,7 +44,7 @@ impl Json<'_> {
                 let key = self.string();
                 self.ws();
                 assert!(self.eat(":"), "expected ':' at {}", self.pos);
-                entries.push((key, self.value()));
+                entries.push((key.into(), self.value()));
             }
             return Value::Map(entries);
         }
@@ -67,7 +68,7 @@ impl Json<'_> {
             }
         }
         if self.s[self.pos] == b'"' {
-            return Value::String(self.string());
+            return Value::String(self.string().into());
         }
         let start = self.pos;
         while matches!(

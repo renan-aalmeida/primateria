@@ -163,10 +163,8 @@ fn a_32_bpp_icon_without_a_mask_matches_the_oracle() {
 
 #[test]
 fn png_payload_without_a_registry_is_unsupported() {
-    let result = IcoDecoder.decode(
-        &fixture("ico-png.ico"),
-        &DecodeContext::new(&Limits::default()),
-    );
+    let input = fixture("ico-png.ico");
+    let result = IcoDecoder.decode(&input, &DecodeContext::new(&Limits::default()));
     assert!(matches!(
         result,
         Err(Error::UnsupportedFeature("nested image"))
@@ -177,7 +175,7 @@ fn png_payload_without_a_registry_is_unsupported() {
 struct GrayPng;
 
 impl Decoder for GrayPng {
-    fn decode(&self, _input: &[u8], _ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, _input: &'a [u8], _ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let buffer = ImageBuffer::new(2, 1, PixelFormat::Gray8, vec![10, 200])?;
         Ok(Object::Image(Image::new(buffer)))
     }

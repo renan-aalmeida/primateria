@@ -286,7 +286,7 @@ mod tests {
         Metadata, Object, PixelFormat,
     };
 
-    fn object(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Object {
+    fn object(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Object<'static> {
         let buffer = ImageBuffer::new(width, height, format, data).expect("buffer");
         Object::Image(Image::new(buffer))
     }

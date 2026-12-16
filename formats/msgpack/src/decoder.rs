@@ -1,7 +1,10 @@
 //! MessagePack decoder: one value, read recursively. Recursion depth is the
 //! value's own depth, checked against `max_data_depth` before each container.
 
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
+use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 const END: Error = Error::Corrupt("msgpack: unexpected end of input");
 
@@ -19,7 +22,7 @@ const END: Error = Error::Corrupt("msgpack: unexpected end of input");
 pub struct MsgpackDecoder;
 
 impl Decoder for MsgpackDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let mut reader = Reader {
@@ -78,7 +81,7 @@ impl<'a> Reader<'a> {
             0xe0..=0xff => Value::Int(i64::from(marker as i8)),
             0x80..=0x8f => self.map(usize::from(marker & 0x0f), depth)?,
             0x90..=0x9f => self.array_value(usize::from(marker & 0x0f), depth)?,
-            0xa0..=0xbf => Value::String(self.string(usize::from(marker & 0x1f))?),
+            0xa0..=0xbf => Value::String(self.string(usize::from(marker & 0x1f))?.into()),
             0xc0 => Value::Null,
             0xc1 => return Err(Error::Corrupt("msgpack: reserved byte 0xc1")),
             0xc2 => Value::Bool(false),
@@ -105,7 +108,7 @@ impl<'a> Reader<'a> {
             0xd3 => Value::Int(i64::from_be_bytes(self.array()?)),
             0xd9..=0xdb => {
                 let len = self.len(1 << (marker - 0xd9))?;
-                Value::String(self.string(len)?)
+                Value::String(self.string(len)?.into())
             }
             0xdc | 0xdd => {
                 let len = self.len(2 << (marker - 0xdc))?;
@@ -161,11 +164,11 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn has_duplicate(entries: &[(String, Value)]) -> bool {
+fn has_duplicate(entries: &[(std::borrow::Cow<'static, str>, Value)]) -> bool {
     if entries.len() < 2 {
         return false;
     }
-    let mut keys: Vec<&str> = entries.iter().map(|(key, _)| key.as_str()).collect();
+    let mut keys: Vec<&str> = entries.iter().map(|(key, _)| &**key).collect();
     keys.sort_unstable();
     keys.windows(2).any(|pair| pair[0] == pair[1])
 }
@@ -176,7 +179,7 @@ mod tests {
 
     fn decode_with(input: &[u8], limits: &Limits) -> Result<Value> {
         let object = MsgpackDecoder.decode(input, &DecodeContext::new(limits))?;
-        Ok(object.as_data().expect("data object").clone())
+        Ok(object.as_data().expect("data object").clone().into_owned())
     }
 
     fn decode(input: &[u8]) -> Result<Value> {
@@ -209,7 +212,7 @@ mod tests {
             ),
             (b"\xca\x3f\xc0\x00\x00", Value::Float(1.5)),
             (b"\xcb\x3f\xf8\x00\x00\x00\x00\x00\x00", Value::Float(1.5)),
-            (b"\xa0", Value::String(String::new())),
+            (b"\xa0", Value::String(String::new().into())),
             (b"\xa2\xc3\xa9", Value::String("é".into())),
             (b"\xd9\x01a", Value::String("a".into())),
             (b"\xda\x00\x01a", Value::String("a".into())),

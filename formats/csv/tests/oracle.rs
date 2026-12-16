@@ -14,8 +14,11 @@ mod support;
 
 use midas_core::{
     Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer,
-    Limits, Object, Probe, Result, Value,
+    Limits, Object, Probe, Result,
 };
+
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 use midas_format_csv::{CsvDecoder, CsvEncoder, CsvProbe};
 
 const FIXTURES: [&str; 9] = [
@@ -49,7 +52,7 @@ fn python_rows(name: &str) -> Value {
 
 fn decode_with(bytes: &[u8], limits: &Limits) -> Result<Value> {
     let object = CsvDecoder.decode(bytes, &DecodeContext::new(limits))?;
-    Ok(object.as_data().expect("data object").clone())
+    Ok(object.as_data().expect("data object").clone().into_owned())
 }
 
 fn decode(bytes: impl AsRef<[u8]>) -> Result<Value> {
@@ -61,14 +64,14 @@ fn encode(value: &Value) -> Result<Vec<u8>> {
 }
 
 fn string(text: &str) -> Value {
-    Value::String(text.into())
+    Value::String(text.to_owned().into())
 }
 
 fn map(entries: &[(&str, Value)]) -> Value {
     Value::Map(
         entries
             .iter()
-            .map(|(key, value)| (key.to_string(), value.clone()))
+            .map(|(key, value)| (key.to_string().into(), value.clone()))
             .collect(),
     )
 }

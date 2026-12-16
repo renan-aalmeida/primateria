@@ -57,7 +57,7 @@ fn element(out: &mut String, name: &str, content: &Value, depth: u32) -> Result<
     };
     let mut keys = HashSet::new();
     for (key, value) in entries {
-        if !keys.insert(key.as_str()) {
+        if !keys.insert(&**key) {
             return Err(Error::WouldLoseData("xml: duplicate key"));
         }
         if let Some(attr) = key.strip_prefix('@') {
@@ -128,7 +128,7 @@ fn check_name(name: &str) -> Result<()> {
 
 /// A scalar as text: `Int` in decimal, `Float` as [`float_text`], `Bool` as
 /// `true`/`false`, `String` and `DateTime` as they are.
-fn scalar_text(value: &Value) -> Result<Cow<'_, str>> {
+fn scalar_text<'v>(value: &'v Value<'_>) -> Result<Cow<'v, str>> {
     Ok(match value {
         Value::String(text) | Value::DateTime(text) => Cow::Borrowed(text),
         Value::Int(int) => Cow::Owned(int.to_string()),
