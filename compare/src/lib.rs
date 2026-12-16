@@ -8,7 +8,7 @@ pub mod speed;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
@@ -101,7 +101,7 @@ pub fn cap_memory(cap: usize) {
 
 // ---------------------------------------------------------------- timing
 
-/// Above this per run, `measure` and the Python scripts settle for 3 runs.
+/// Above this per run, `measure` and the Python scripts settle for 1 timed run.
 pub const SLOW: Duration = Duration::from_secs(1);
 
 /// Median wall time of `f` over repeated runs, plus its peak heap bytes.
@@ -113,18 +113,19 @@ pub struct Measurement {
 
 /// One peak-memory run, warmup, then timed runs until both the time budget
 /// and the minimum run count are met. A case slower than `SLOW` per run gets
-/// no warmup and 3 timed runs. `quick` is for checking that the code runs,
-/// never for numbers.
+/// no warmup and 1 timed run. This is one pass: `run.sh` measures 5 passes
+/// and `merge` keeps each cell's median across them. `quick` is for checking
+/// that the code runs, never for numbers.
 pub fn measure<R>(quick: bool, mut f: impl FnMut() -> R) -> Measurement {
     let (mut warmup, budget, mut min_runs) = if quick {
         (1, Duration::from_millis(200), 3)
     } else {
-        (3, Duration::from_secs(3), 10)
+        (1, Duration::from_millis(600), 3)
     };
     let first = Instant::now();
     let peak = peak_bytes(&mut f);
     if first.elapsed() > SLOW {
-        (warmup, min_runs) = (0, 3);
+        (warmup, min_runs) = (0, 1);
     }
     for _ in 0..warmup {
         black_box(f());
@@ -300,9 +301,70 @@ pub fn write_csv(name: &str, rows: &[Row]) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
+/// The rows of a results CSV, or `None` when the file is not one.
+pub fn read_csv(path: &Path) -> Option<Vec<Row>> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut lines = text.lines();
+    (lines.next().map(str::trim_end) == Some(CSV_HEADER))
+        .then(|| lines.filter_map(Row::from_csv).collect())
+}
+
+/// One row per (class, format, op, input, lib) in first-seen order, from the
+/// same CSV of several passes: the median of the passes' medians, their runs
+/// summed and the largest peak. A burst of background load then moves one
+/// pass, not the result.
+pub fn merge(passes: &[Vec<Row>]) -> Vec<Row> {
+    let same = |a: &Row, b: &Row| {
+        (&a.class, &a.format, &a.op, &a.input, &a.lib)
+            == (&b.class, &b.format, &b.op, &b.input, &b.lib)
+    };
+    let mut cells: Vec<(Row, Vec<u64>)> = Vec::new();
+    for row in passes.iter().flatten() {
+        match cells.iter_mut().find(|(r, _)| same(r, row)) {
+            Some((r, times)) => {
+                times.push(row.median_ns);
+                r.runs += row.runs;
+                r.peak_bytes = r.peak_bytes.max(row.peak_bytes);
+            }
+            None => cells.push((row.clone(), vec![row.median_ns])),
+        }
+    }
+    cells
+        .into_iter()
+        .map(|(mut r, mut times)| {
+            times.sort_unstable();
+            r.median_ns = times[times.len() / 2];
+            r
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merge_keeps_the_median_pass_of_each_cell() {
+        let row = |lib: &str, ns: u64, peak: u64| {
+            let m = Measurement {
+                median: Duration::from_nanos(ns),
+                runs: 3,
+                peak_bytes: peak,
+            };
+            Row::new("image", "png", "decode", "k", 1, 1, "px", lib, &m)
+        };
+        let passes = vec![
+            vec![row("midas", 10, 5), row("image", 7, 1)],
+            vec![row("midas", 90, 6), row("image", 8, 1)],
+            vec![row("midas", 20, 4), row("image", 6, 1)],
+        ];
+        let merged = merge(&passes);
+        let got: Vec<_> = merged
+            .iter()
+            .map(|r| (r.lib.as_str(), r.median_ns, r.runs, r.peak_bytes))
+            .collect();
+        assert_eq!(got, [("midas", 20, 9, 6), ("image", 7, 9, 1)]);
+    }
 
     #[test]
     fn row_round_trips_through_csv() {

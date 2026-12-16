@@ -16,9 +16,12 @@ Both write only to gitignored folders: `inputs/`, `suites/`, `.venv/`.
 
 ## Run
 
-`compare/run.sh` runs everything below in order on an idle machine (about
-40 minutes on a 2-core i3) and writes `results/report.md` with the machine,
-tool and crate versions on top. Step by step:
+`compare/run.sh` runs everything below on an idle machine (about 40 minutes
+on a 2-core i3) and writes `results/report.md` with the machine, tool and
+crate versions on top. It measures speed in 5 passes, each running every
+Rust crate and every C reference, into `results/pass-N/`, then
+`merge results/pass-*` keeps each cell's median across passes. One pass,
+step by step:
 
 ```bash
 cd compare
@@ -38,7 +41,10 @@ and never publish numbers measured while anything else was running.
 - Same input bytes, one thread, release build, for every library.
 - Before timing, each case checks that both libraries produce the same output
   (pixels, samples or values) and records the difference in the row's note.
-- A case slower than 1 s per run gets no warmup and 3 timed runs (`SLOW` in `src/lib.rs`).
+- Within a pass a case runs for 0.6 s and at least 3 times; a case slower than
+  1 s per run gets 1 timed run (`SLOW` in `src/lib.rs`). Passes, not one long
+  window per library, because a burst of background load on a 2-core machine
+  then moves one pass for every library instead of one library's result.
 - Lib names: `midas`; a popular Rust crate by its crate name; a C library
   reached through Python prefixed `c:` (`c:pillow`, `c:libsndfile`).
 - The row format is `Row` in `src/lib.rs`; the Python scripts write the same

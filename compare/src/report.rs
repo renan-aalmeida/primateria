@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{results_dir, Row, CSV_HEADER};
+use crate::{read_csv, results_dir, Row};
 
 /// Every speed table, then `reliability::markdown()`.
 pub fn markdown() -> String {
@@ -35,18 +35,7 @@ fn load_rows() -> Vec<Row> {
             .into_owned();
         (!name.starts_with("speed-"), name)
     });
-    let mut rows = Vec::new();
-    for path in paths {
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let mut lines = text.lines();
-        if lines.next().map(str::trim_end) != Some(CSV_HEADER) {
-            continue;
-        }
-        rows.extend(lines.filter_map(Row::from_csv));
-    }
-    rows
+    paths.iter().filter_map(|p| read_csv(p)).flatten().collect()
 }
 
 fn throughput(row: &Row) -> f64 {
