@@ -18,6 +18,7 @@
 
 - [✨ Why Midas](#why)
 - [✅ What works today](#works)
+- [⚖️ How it compares](#compare)
 - [📦 Install and use](#install)
 - [🏗️ Architecture](#architecture)
 - [🛡️ Guarantees](#guarantees)
@@ -55,6 +56,22 @@ One IR, N decoders and M encoders. No pairwise converters, so no **N×M matrix**
 1. 🛡️ A converter is a parser farm running on untrusted input, so memory safety *is* the product.
 2. ⚡ The hot path should not pay for a garbage collector.
 3. 🌐 One codebase covers native **and** WASM.
+
+### When to use it, and when not
+
+Use Midas when:
+
+- you embed conversion in an app, a service or a WASM front-end and want one small API for images, audio and data;
+- the input is untrusted: no `unsafe` code anywhere in its dependency tree, 3 runtime dependencies, allocation bounded by `Limits`;
+- you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml`.
+
+Use something else when:
+
+- speed is the point: `image` and Pillow decode images about 3× faster, JPEG 6–8×;
+- you need small PNG or WebP files: Midas writes them 1.4–4× bigger today;
+- you need full YAML, animation, 16-bit images, HEIC, AVIF or JPEG XL.
+
+The numbers behind this: [how it compares](#compare).
 
 > "Universal" is the destination, not the current state. See [what works today](#works).
 
@@ -137,6 +154,43 @@ Every data format decodes to one `Value` tree, and maps keep their key order, so
 - No conversion across classes: an image never becomes audio or data.
 - No MP3 or Vorbis encoding, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8.
+
+<a id="compare"></a>
+
+## ⚖️ How it compares
+
+Measured against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Midas's speed ÷ the crate's: above 1 Midas is faster. Method, C libraries through Python, output sizes, memory and every table: [docs/benchmarks.md](docs/benchmarks.md).
+
+**Speed: Midas is not the fast choice.**
+
+| Class | Decode | Encode | Midas faster at | Midas slower at |
+|---|---:|---:|---|---|
+| Images (`image`) | 0.35× | 0.50× | writing BMP, TGA, TIFF | JPEG decode (6–8×); PNG and WebP writing (12–25×, files 1.4–4× bigger) |
+| Audio (`symphonia`, `hound`, `flacenc`) | 0.76× | 1.37× | WAV and AIFF | FLAC, MP3 and Vorbis decode (about 3×) |
+| Data (`serde_json`, `serde_yaml`, `toml`, `csv`, `roxmltree`, `quick-xml`) | 0.84× | 0.83×¹ | YAML (2–4×), TOML | CSV and XML reading, JSON writing (2–4.5×) |
+
+¹ Without one outlier: the `toml` crate takes 15 s to write a 7.8 MB file, 286× Midas's time. With it the average is 1.49×.
+
+**Reliability: as safe; stricter on TOML, behind on YAML.**
+
+| | Midas | Popular crate |
+|---|---:|---:|
+| PngSuite | 176 / 176 | 176 / 176 |
+| JSONTestSuite | 316 / 318² | 318 / 318 |
+| toml-test 1.0 | 717 / 717 | 708 / 717 |
+| yaml-test-suite | 279 / 402³ | 317 / 402 |
+| Panics, hangs or crashes on 6948 hostile inputs | 0 | 0 |
+
+² Duplicate keys are refused on purpose. ³ 89 cases use YAML features Midas leaves out: tags, directives, complex keys, multiple documents.
+
+**Footprint: much smaller.**
+
+| | Midas | The 10 crates above |
+|---|---:|---:|
+| Runtime dependencies | 3 | 82 |
+| Crates with `unsafe` code | 0 | 43 |
+| CLI binary, all 20 formats | 1.1 MB | – |
+| WASM module | 0.95 MB | – |
 
 <a id="install"></a>
 
@@ -357,7 +411,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-**1380 tests** run with `cargo test --workspace`: unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, hostile-input tests for every format, and a corpus of synthetic real-world files (62 of 67 convert; the other 5 must stay `UnsupportedFeature`). Every format also has a `cargo-fuzz` target in `fuzz/`. How the tests, fixtures and corpus are organised: [docs/crates.md](docs/crates.md#tests).
+**1383 tests** run with `cargo test --workspace`: unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, hostile-input tests for every format, and a corpus of synthetic real-world files (62 of 67 convert; the other 5 must stay `UnsupportedFeature`). Every format also has a `cargo-fuzz` target in `fuzz/`. `compare/` measures Midas against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](docs/benchmarks.md). How the tests, fixtures and corpus are organised: [docs/crates.md](docs/crates.md#tests).
 
 <a id="roadmap"></a>
 
@@ -367,7 +421,7 @@ cargo fmt --check
 |---|---|---|
 | **0** | First slice | ✅ Workspace, core IR/registry/pipeline, WebP (VP8L) → PNG, CLI, tests |
 | **1** | **Breadth** | ✅ PNG decode at every bit depth, `tRNS` and Adam7; ✅ BMP, PPM (PNM), TGA, ICO; ✅ JPEG baseline + progressive decode and JPEG encode; ✅ TIFF beyond baseline; ✅ WebP VP8 lossy decode; ⏳ 16-bit and interlaced PNG encode |
-| **2** | **Fidelity** | ✅ EXIF orientation; ICC passthrough, metadata preservation, streaming/tiled decode, criterion benchmarks against libvips |
+| **2** | **Fidelity** | ✅ EXIF orientation; ICC passthrough, metadata preservation, streaming/tiled decode; ✅ [comparison with popular libraries](docs/benchmarks.md) |
 | **3** | **Modern** | AVIF/JXL decision (skip vs FFI), animation |
 | **1.0** | **Solid** ✅ shipped | Six formats — **PNG, JPEG, BMP, GIF, WebP, TIFF** — with library, CLI and WASM, fuzzed and benchmarked |
 | **Unreleased** | **Depth** ✅ done | Ten formats — adds **ICO/CUR, PNM, QOI, TGA** — deeper PNG/JPEG/TIFF/WebP decoding, EXIF orientation, encode quality and background; see [CHANGELOG](CHANGELOG.md) |
