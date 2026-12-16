@@ -1,4 +1,6 @@
-use midas_compare::{reliability, report, speed, write_csv};
+use std::path::PathBuf;
+
+use midas_compare::{merge, read_csv, reliability, report, speed, write_csv};
 
 type Run = fn(bool) -> Vec<midas_compare::Row>;
 
@@ -6,6 +8,7 @@ const USAGE: &str = "\
 usage:
   midas-compare speed <images|audio|data|all> [--quick]
   midas-compare reliability <suites|hostile|all> [--quick]
+  midas-compare merge <pass-dir>...          (each cell's median across passes, into results/)
   midas-compare report
   midas-compare one <lib> <format> <file>   (child process for `reliability hostile`)
 
@@ -48,6 +51,33 @@ fn main() {
             }
             _ => exit_usage(),
         },
+        ["merge", dirs @ ..] if !dirs.is_empty() => {
+            let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
+            let mut names: Vec<String> = std::fs::read_dir(&dirs[0])
+                .expect("read the first pass folder")
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".csv"))
+                .collect();
+            names.sort();
+            for name in names {
+                let passes: Vec<_> = dirs
+                    .iter()
+                    .filter_map(|d| read_csv(&d.join(&name)))
+                    .collect();
+                if passes.is_empty() {
+                    continue;
+                }
+                let rows = merge(&passes);
+                let path = write_csv(&name, &rows).expect("write csv");
+                eprintln!(
+                    "{name}: {} passes, {} rows → {}",
+                    passes.len(),
+                    rows.len(),
+                    path.display()
+                );
+            }
+        }
         ["report"] => print!("{}", report::markdown()),
         ["one", lib, format, file] => {
             if let Err(e) = reliability::one(lib, format, file) {
