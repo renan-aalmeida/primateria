@@ -8,6 +8,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Added
 
+- `compare/`: measures Midas against popular libraries (speed, conformance suites, hostile inputs, footprint), by hand and outside the workspace. Results and method: `docs/benchmarks.md`.
 - `midas-format-ico`: ICO and CUR. Decoding picks the best entry (largest area, then bit depth); PNG entries go through the PNG decoder, DIB entries are read at 1/4/8/24/32 bpp with the AND mask, which a 32-bpp entry may leave out when its alpha channel carries alpha. Encoding writes one 32-bpp DIB entry up to 256x256, else `UnsupportedFeature`. The format name is `ico`: `.cur` files decode, but `cur` is not a target.
 - `midas-format-pnm`: PBM, PGM, PPM and PAM. Decodes P1–P7 with maxval up to 65535, scaled to 8 bits with rounding. Encodes P5/P6 when the image is opaque and P7 (PAM) when alpha isn't all 255. Names: `pnm`, `pbm`, `pgm`, `ppm`, `pam`.
 - `midas-format-qoi`: spec-exact QOI decode and encode. The encoder's output is byte-identical to ffmpeg's on the test fixtures.

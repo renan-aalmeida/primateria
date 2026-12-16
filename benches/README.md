@@ -6,6 +6,10 @@ WebP, JPEG, BMP, GIF and TIFF), measured through each crate's public
 crate is not published and its bench targets are never run by `cargo test`;
 ordinary CI only compiles them.
 
+These benches track Midas against itself. To compare it with other libraries,
+use [`compare/`](../compare/README.md); results are in
+[docs/benchmarks.md](../docs/benchmarks.md).
+
 ## Run
 
 ```bash
