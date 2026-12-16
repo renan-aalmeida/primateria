@@ -86,6 +86,7 @@ fn scalar(out: &mut String, value: &Value) -> Result<()> {
         Value::String(s) | Value::DateTime(s) => string(out, s),
         Value::Map(_) => out.push_str("{}"),
         Value::Array(_) => out.push_str("[]"),
+        Value::Bytes(_) => return Err(Error::WouldLoseData("yaml: binary data")),
         _ => return Err(Error::UnsupportedFeature("yaml: unknown value kind")),
     }
     out.push('\n');

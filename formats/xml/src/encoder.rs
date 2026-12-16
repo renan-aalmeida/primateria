@@ -136,6 +136,7 @@ fn scalar_text(value: &Value) -> Result<Cow<'_, str>> {
         Value::Bool(true) => Cow::Borrowed("true"),
         Value::Bool(false) => Cow::Borrowed("false"),
         Value::Null => return Err(Error::WouldLoseData("xml: null")),
+        Value::Bytes(_) => return Err(Error::WouldLoseData("xml: binary data")),
         _ => {
             return Err(Error::WouldLoseData(
                 "xml: attributes and #text must be scalars",
