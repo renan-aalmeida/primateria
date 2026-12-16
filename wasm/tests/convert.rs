@@ -105,7 +105,9 @@ fn convert_target_is_case_insensitive() {
     feature = "xml",
     feature = "jsonl",
     feature = "msgpack",
-    feature = "cbor"
+    feature = "cbor",
+    feature = "markdown",
+    feature = "html"
 ))]
 #[test]
 fn formats_contains_all_default_formats() {
@@ -114,9 +116,9 @@ fn formats_contains_all_default_formats() {
     assert_eq!(
         names,
         [
-            "aiff", "bmp", "cbor", "csv", "flac", "gif", "ico", "jpeg", "json", "jsonl", "mp3",
-            "msgpack", "png", "pnm", "qoi", "tga", "tiff", "toml", "vorbis", "wav", "webp", "xml",
-            "yaml"
+            "aiff", "bmp", "cbor", "csv", "flac", "gif", "html", "ico", "jpeg", "json", "jsonl",
+            "markdown", "mp3", "msgpack", "png", "pnm", "qoi", "tga", "tiff", "toml", "vorbis",
+            "wav", "webp", "xml", "yaml"
         ]
     );
 }
