@@ -10,6 +10,11 @@ use crate::chars::{is_name_char, is_name_start, is_space, is_xml_char};
 
 const BAD_DECL: &str = "xml: bad XML declaration";
 
+/// Attribute and child names are looked up linearly among an element's first
+/// `LINEAR`; past them a hash set or map keeps wide elements from going
+/// quadratic.
+const LINEAR: usize = 16;
+
 /// Decodes well-formed XML 1.0 in UTF-8 into `Object::Data`, by the Midas XML
 /// convention.
 ///
@@ -61,15 +66,54 @@ fn normalize_newlines(input: &[u8]) -> Cow<'_, [u8]> {
 /// An open element.
 struct Frame<'a> {
     name: &'a str,
-    /// `("@name", String)` in document order.
-    attrs: Vec<(String, Value)>,
-    children: Vec<(&'a str, Value)>,
+    /// The element's map so far: `("@name", String)` per attribute in
+    /// document order, then one entry per child name in order of first
+    /// appearance.
+    map: Vec<(String, Value)>,
+    /// How many of `map`'s entries are attributes.
+    attrs: usize,
+    /// Child entries that became arrays: nodes, counted when the element
+    /// closes.
+    arrays: usize,
+    /// Child name → position among the child entries, for those past the
+    /// first `LINEAR`.
+    index: Option<HashMap<&'a str, usize>>,
     text: String,
     /// Where the text since the last child element's start tag begins.
     segment: usize,
 }
 
-impl Frame<'_> {
+impl<'a> Frame<'a> {
+    /// Adds a closed child's content: a new entry for a new name, else into
+    /// that name's array.
+    fn push_child(&mut self, name: &'a str, value: Value) {
+        let children = &mut self.map[self.attrs..];
+        let count = children.len();
+        let found = children[..count.min(LINEAR)]
+            .iter()
+            .position(|(key, _)| key == name)
+            .or_else(|| self.index.as_ref()?.get(name).copied());
+        match found {
+            Some(at) => match &mut children[at].1 {
+                // Element content is a String or a Map, so an Array here is
+                // this name's group.
+                Value::Array(values) => values.push(value),
+                first => {
+                    *first = Value::Array(vec![std::mem::replace(first, Value::Null), value]);
+                    self.arrays += 1;
+                }
+            },
+            None => {
+                if count >= LINEAR {
+                    self.index
+                        .get_or_insert_with(HashMap::new)
+                        .insert(name, count);
+                }
+                self.map.push((name.to_owned(), value));
+            }
+        }
+    }
+
     /// Drops the current text segment when it is whitespace only, and starts
     /// a new one.
     fn end_segment(&mut self) {
@@ -326,7 +370,7 @@ impl<'a> Parser<'a> {
                     let name = frame.name;
                     let value = self.finish(frame)?;
                     match stack.last_mut() {
-                        Some(parent) => parent.children.push((name, value)),
+                        Some(parent) => parent.push_child(name, value),
                         None => return Ok((name.to_owned(), value)),
                     }
                 }
@@ -386,12 +430,15 @@ impl<'a> Parser<'a> {
         self.count_node()?;
         let mut frame = Frame {
             name,
-            attrs: Vec::new(),
-            children: Vec::new(),
+            map: Vec::new(),
+            attrs: 0,
+            arrays: 0,
+            index: None,
             text: String::new(),
             segment: 0,
         };
-        let mut seen = HashSet::new();
+        // Attribute names past the first `LINEAR`.
+        let mut seen = None;
         loop {
             let spaced = self.skip_space();
             if self.eat("/>") {
@@ -410,11 +457,20 @@ impl<'a> Parser<'a> {
             }
             self.skip_space();
             let value = self.attr_value()?;
-            if !seen.insert(attr) {
+            let count = frame.map.len();
+            if frame.map[..count.min(LINEAR)]
+                .iter()
+                .any(|(key, _)| key[1..] == *attr)
+                || (count >= LINEAR && !seen.get_or_insert_with(HashSet::new).insert(attr))
+            {
                 return Err(Error::Corrupt("xml: duplicate attribute"));
             }
             self.count_node()?;
-            frame.attrs.push((format!("@{attr}"), Value::String(value)));
+            let mut key = String::with_capacity(1 + attr.len());
+            key.push('@');
+            key.push_str(attr);
+            frame.map.push((key, Value::String(value)));
+            frame.attrs += 1;
         }
     }
 
@@ -487,36 +543,19 @@ impl<'a> Parser<'a> {
 
     /// A closed element's content, by the Midas XML convention.
     fn finish(&mut self, mut frame: Frame<'a>) -> Result<Value> {
-        if frame.attrs.is_empty() && frame.children.is_empty() {
+        if frame.map.is_empty() {
             return Ok(Value::String(frame.text));
         }
-        let text = if frame.children.is_empty() {
+        let text = if frame.map.len() == frame.attrs {
             std::mem::take(&mut frame.text)
         } else {
             frame.end_segment();
             frame.text.trim_matches(is_space).to_owned()
         };
-        let mut map = frame.attrs;
-        let mut index: HashMap<&str, usize> = HashMap::new();
-        let mut groups: Vec<(&str, Vec<Value>)> = Vec::new();
-        for (name, value) in frame.children {
-            match index.get(name) {
-                Some(&at) => groups[at].1.push(value),
-                None => {
-                    index.insert(name, groups.len());
-                    groups.push((name, vec![value]));
-                }
-            }
+        for _ in 0..frame.arrays {
+            self.count_node()?;
         }
-        for (name, mut values) in groups {
-            let value = if values.len() == 1 {
-                values.remove(0)
-            } else {
-                self.count_node()?;
-                Value::Array(values)
-            };
-            map.push((name.to_owned(), value));
-        }
+        let mut map = frame.map;
         if !text.is_empty() {
             self.count_node()?;
             map.push(("#text".to_owned(), Value::String(text)));
