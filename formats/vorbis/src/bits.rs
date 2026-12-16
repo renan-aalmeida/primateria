@@ -35,6 +35,20 @@ impl<'a> BitReader<'a> {
         Some(value as u32)
     }
 
+    /// The next `n` bits, `1 <= n <= 25`, without advancing; bits past the
+    /// end read as zeros.
+    pub(crate) fn peek(&self, n: u32) -> u32 {
+        let i = self.bit / 8;
+        let byte = |k: usize| u32::from(self.data.get(i + k).copied().unwrap_or(0));
+        let word = byte(0) | byte(1) << 8 | byte(2) << 16 | byte(3) << 24;
+        (word >> (self.bit % 8)) & ((1 << n) - 1)
+    }
+
+    /// Advances `n` bits; `n` must not exceed `remaining()`.
+    pub(crate) fn skip(&mut self, n: usize) {
+        self.bit += n;
+    }
+
     pub(crate) fn bit(&mut self) -> Option<bool> {
         let byte = *self.data.get(self.bit / 8)?;
         let bit = byte >> (self.bit % 8) & 1 == 1;

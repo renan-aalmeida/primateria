@@ -8,11 +8,17 @@ use crate::bits::{ilog, BitReader};
 /// A tree slot holding an entry number rather than a child node.
 const LEAF: u32 = 1 << 31;
 
+/// Bits looked up at once before walking the tree bit by bit.
+const FAST: u32 = 8;
+
 pub(crate) struct Codebook {
     pub dimensions: usize,
     /// Node 0 is the root; a slot is 0 (no codeword), `LEAF | entry` or the
     /// index of a child node.
     tree: Vec<[u32; 2]>,
+    /// For every value of the next `FAST` bits (first read in the low bit):
+    /// the slot the walk reaches and the bits it took.
+    fast: Vec<(u32, u8)>,
     lookup: Option<Lookup>,
 }
 
@@ -24,6 +30,10 @@ struct Lookup {
     /// multiplicand per entry and dimension.
     lattice: Option<u32>,
     multiplicands: Vec<u16>,
+    entries: u32,
+    /// Every entry's vector, `dimensions` values each, once `expand` ran;
+    /// empty when it did not fit the budget.
+    vectors: Vec<f32>,
 }
 
 pub(crate) fn truncated() -> Error {
@@ -112,13 +122,17 @@ impl Codebook {
                     sequence,
                     lattice,
                     multiplicands,
+                    entries,
+                    vectors: Vec::new(),
                 })
             }
             _ => return Err(Error::Corrupt("vorbis: bad codebook lookup type")),
         };
+        let fast = fast_table(&tree);
         Ok(Codebook {
             dimensions: dimensions as usize,
             tree,
+            fast,
             lookup,
         })
     }
@@ -131,10 +145,14 @@ impl Codebook {
     /// the packet, and for a bit pattern that is no codeword, which is
     /// treated as the end of the packet too, as libvorbis does.
     pub(crate) fn decode(&self, r: &mut BitReader<'_>) -> Option<u32> {
-        let mut node = 0;
+        let (mut slot, taken) = self.fast[r.peek(FAST) as usize];
+        if usize::from(taken) > r.remaining() {
+            // The walk would run out of bits first.
+            r.exhaust();
+            return None;
+        }
+        r.skip(usize::from(taken));
         loop {
-            let bit = usize::from(r.bit()?);
-            let slot = self.tree.get(node)?[bit];
             if slot & LEAF != 0 {
                 return Some(slot & !LEAF);
             }
@@ -142,13 +160,48 @@ impl Codebook {
                 r.exhaust();
                 return None;
             }
-            node = slot as usize;
+            let bit = usize::from(r.bit()?);
+            slot = self.tree.get(slot as usize)?[bit];
+        }
+    }
+
+    /// Computes every entry's VQ vector ahead, if they fit in `floats` more
+    /// values; `vector` then copies instead of computing.
+    pub(crate) fn expand(&mut self, floats: &mut u64) {
+        let dimensions = self.dimensions;
+        let Some(lookup) = &self.lookup else {
+            return;
+        };
+        let count = u64::from(lookup.entries) * dimensions as u64;
+        let Some(left) = floats.checked_sub(count) else {
+            return;
+        };
+        *floats = left;
+        let mut vectors = vec![0.0; count as usize];
+        for (entry, out) in vectors.chunks_exact_mut(dimensions).enumerate() {
+            self.compute(entry as u32, out);
+        }
+        if let Some(lookup) = &mut self.lookup {
+            lookup.vectors = vectors;
         }
     }
 
     /// Writes the `dimensions` values of `entry`'s VQ vector (spec 3.2.1)
     /// to `out`; zeros for a book without a lookup table.
     pub(crate) fn vector(&self, entry: u32, out: &mut [f32]) {
+        if let Some(lookup) = &self.lookup {
+            let start = entry as usize * self.dimensions;
+            if let Some(values) = lookup.vectors.get(start..start + self.dimensions) {
+                for (slot, &value) in out.iter_mut().zip(values) {
+                    *slot = value;
+                }
+                return;
+            }
+        }
+        self.compute(entry, out);
+    }
+
+    fn compute(&self, entry: u32, out: &mut [f32]) {
         let Some(lookup) = &self.lookup else {
             out.fill(0.0);
             return;
@@ -242,6 +295,24 @@ fn build_tree(lengths: &[u8]) -> Result<Vec<[u32; 2]>> {
         return Err(BAD);
     }
     Ok(tree)
+}
+
+/// Walks `tree` for each value of the next `FAST` bits, low bit first, until
+/// a leaf, a missing branch or `FAST` bits.
+fn fast_table(tree: &[[u32; 2]]) -> Vec<(u32, u8)> {
+    (0..1u32 << FAST)
+        .map(|bits| {
+            let mut node = 0;
+            for depth in 0..FAST {
+                let slot = tree[node][((bits >> depth) & 1) as usize];
+                if slot & LEAF != 0 || slot == 0 || depth + 1 == FAST {
+                    return (slot, depth as u8 + 1);
+                }
+                node = slot as usize;
+            }
+            unreachable!()
+        })
+        .collect()
 }
 
 /// The spec's `float32_unpack`: a 21-bit mantissa, a sign and a 10-bit
@@ -385,28 +456,44 @@ mod tests {
         assert!(build_tree(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 16]).is_ok());
     }
 
+    fn book_of(lengths: &[u8]) -> Codebook {
+        let tree = build_tree(lengths).unwrap();
+        Codebook {
+            dimensions: 1,
+            fast: fast_table(&tree),
+            tree,
+            lookup: None,
+        }
+    }
+
     #[test]
     fn decodes_codewords_msb_first() {
-        let book = Codebook {
-            dimensions: 1,
-            tree: build_tree(&[2, 4, 4, 4, 4, 2, 3, 3]).unwrap(),
-            lookup: None,
-        };
+        let book = book_of(&[2, 4, 4, 4, 4, 2, 3, 3]);
         // "110" then "0101" then "10", packed LSB first: 1,1,0, 0,1,0,1, 1,0.
         let mut r = BitReader::new(&[0b1101_0011, 0b0000_0000]);
         assert_eq!(book.decode(&mut r), Some(6));
         assert_eq!(book.decode(&mut r), Some(2));
         assert_eq!(book.decode(&mut r), Some(5));
         // A one-entry book reads its zero codeword; a one there is no code.
-        let single = Codebook {
-            dimensions: 1,
-            tree: build_tree(&[0, 2]).unwrap(),
-            lookup: None,
-        };
+        let single = book_of(&[0, 2]);
         let mut r = BitReader::new(&[0b0000_1000]);
         assert_eq!(single.decode(&mut r), Some(1));
         assert_eq!(single.decode(&mut r), None);
         assert_eq!(r.read(1), None, "an invalid codeword ends the packet");
+        // "110", "00", "00", then one bit: too few for any codeword.
+        let mut r = BitReader::new(&[0b0000_0011]);
+        let book = book_of(&[2, 4, 4, 4, 4, 2, 3, 3]);
+        assert_eq!(book.decode(&mut r), Some(6));
+        assert_eq!(book.decode(&mut r), Some(0));
+        assert_eq!(book.decode(&mut r), Some(0));
+        assert_eq!(book.decode(&mut r), None);
+        assert_eq!(r.remaining(), 0, "running out ends the packet");
+        // A codeword longer than the lookup finishes bit by bit.
+        let mut lengths: Vec<u8> = (1..=15).collect();
+        lengths.push(15);
+        let mut r = BitReader::new(&[0xFF, 0x3F]);
+        assert_eq!(book_of(&lengths).decode(&mut r), Some(14));
+        assert_eq!(r.remaining(), 1);
     }
 
     #[test]
@@ -427,12 +514,15 @@ mod tests {
         let lattice = Codebook {
             dimensions: 2,
             tree: Vec::new(),
+            fast: Vec::new(),
             lookup: Some(Lookup {
                 minimum: -1.0,
                 delta: 0.5,
                 sequence: false,
                 lattice: Some(3),
                 multiplicands: vec![0, 2, 4],
+                entries: 9,
+                vectors: Vec::new(),
             }),
         };
         let mut got = [0.0; 2];
@@ -443,16 +533,36 @@ mod tests {
         let listed = Codebook {
             dimensions: 2,
             tree: Vec::new(),
+            fast: Vec::new(),
             lookup: Some(Lookup {
                 minimum: 0.0,
                 delta: 1.0,
                 sequence: true,
                 lattice: None,
                 multiplicands: vec![1, 2, 3, 4],
+                entries: 2,
+                vectors: Vec::new(),
             }),
         };
         let mut got = [0.0; 2];
         listed.vector(1, &mut got);
         assert_eq!(got, [3.0, 7.0], "sequence_p adds the previous value");
+
+        // Expanded ahead, both give the same vectors; past the budget,
+        // nothing is expanded and nothing is spent.
+        let mut lattice = lattice;
+        let mut floats = 17;
+        lattice.expand(&mut floats);
+        assert_eq!(floats, 17, "9 entries x 2 do not fit in 17");
+        assert!(lattice.lookup.as_ref().unwrap().vectors.is_empty());
+        let mut floats = 18;
+        lattice.expand(&mut floats);
+        assert_eq!(floats, 0);
+        lattice.vector(5, &mut got);
+        assert_eq!(got, [1.0, 0.0]);
+        let mut listed = listed;
+        listed.expand(&mut { 4 });
+        listed.vector(1, &mut got);
+        assert_eq!(got, [3.0, 7.0]);
     }
 }
