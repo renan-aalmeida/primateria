@@ -30,20 +30,28 @@ pub(crate) fn unfilter(raw: &[u8], row_len: usize, height: usize, bpp: usize) ->
         } else {
             &above[(y - 1) * row_len..]
         };
-        apply_filter(filter, row, src, prev, bpp)?;
+        filter_line(filter, row, src, prev, bpp)?;
     }
     Ok(out)
 }
 
 /// `src` is one filtered row; `row` receives the unfiltered bytes; `prev` is the
-/// unfiltered row above.
+/// unfiltered row above, `None` for the first row. Kept for the encoder's tests.
+#[cfg(test)]
 pub(crate) fn apply_filter(
     filter: u8,
     row: &mut [u8],
     src: &[u8],
-    prev: &[u8],
+    prev: Option<&[u8]>,
     bpp: usize,
 ) -> Result<()> {
+    let zeros = vec![0u8; row.len()];
+    filter_line(filter, row, src, prev.unwrap_or(&zeros), bpp)
+}
+
+/// `src` is one filtered row; `row` receives the unfiltered bytes; `prev` is the
+/// unfiltered row above (zeros for the first row).
+fn filter_line(filter: u8, row: &mut [u8], src: &[u8], prev: &[u8], bpp: usize) -> Result<()> {
     // A constant stride keeps the left pixel in registers.
     match bpp {
         1 => filter_row::<1>(filter, row, src, prev),
@@ -127,8 +135,7 @@ mod tests {
 
     fn unfilter_one(filter: u8, src: &[u8], prev: Option<&[u8]>, bpp: usize) -> Vec<u8> {
         let mut out = vec![0u8; src.len()];
-        let zeros = vec![0u8; src.len()];
-        apply_filter(filter, &mut out, src, prev.unwrap_or(&zeros), bpp).unwrap();
+        apply_filter(filter, &mut out, src, prev, bpp).unwrap();
         out
     }
 
@@ -215,7 +222,7 @@ mod tests {
     #[test]
     fn unknown_filter_is_corrupt() {
         let mut out = vec![0u8; 1];
-        let err = apply_filter(5, &mut out, &[7], &[0], 1).unwrap_err();
+        let err = apply_filter(5, &mut out, &[7], None, 1).unwrap_err();
         assert!(matches!(err, Error::Corrupt("png: invalid filter type")));
     }
 }
