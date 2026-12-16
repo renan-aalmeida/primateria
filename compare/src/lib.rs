@@ -2,8 +2,8 @@
 //!
 //! Not a Midas crate: it needs `unsafe` for the counting allocator below.
 
-pub mod report;
 pub mod reliability;
+pub mod report;
 pub mod speed;
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -303,12 +303,20 @@ mod tests {
             runs: 12,
             peak_bytes: 4096,
         };
-        let row = Row::new("image", "png", "decode", "kodim23", 600_000, 393_216, "px", "midas", &m)
-            .note("max diff 0, exact");
+        let row = Row::new(
+            "image", "png", "decode", "kodim23", 600_000, 393_216, "px", "midas", &m,
+        )
+        .note("max diff 0, exact");
         let back = Row::from_csv(&row.to_csv()).unwrap();
         assert_eq!(back.note, "max diff 0; exact");
         assert_eq!(back.median_ns, 1_500_000);
-        assert_eq!(Row { note: row.note.replace(',', ";"), ..row }, back);
+        assert_eq!(
+            Row {
+                note: row.note.replace(',', ";"),
+                ..row
+            },
+            back
+        );
     }
 
     #[test]

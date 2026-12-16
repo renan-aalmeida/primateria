@@ -26,7 +26,15 @@ fn load_rows() -> Vec<Row> {
         return Vec::new();
     };
     let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
+    // Speed files first, so table rows follow the Rust modules' order.
+    paths.sort_by_key(|p| {
+        let name = p
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        (!name.starts_with("speed-"), name)
+    });
     let mut rows = Vec::new();
     for path in paths {
         let Ok(text) = std::fs::read_to_string(&path) else {
@@ -108,28 +116,34 @@ fn speed_table(class: &str, rows: &[&Row]) -> String {
     let mut vs_c: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     for key in order {
         let group = &groups[&key];
-        let Some(midas) = group.iter().copied().find(|r| r.lib == "midas") else {
-            continue;
-        };
+        // No midas row: Midas failed on this input; the others' notes say how.
+        let midas = group.iter().copied().find(|r| r.lib == "midas");
         let rust: Vec<&Row> = group
             .iter()
             .copied()
             .filter(|r| r.lib != "midas" && !r.lib.starts_with("c:"))
             .collect();
-        let c: Vec<&Row> = group.iter().copied().filter(|r| r.lib.starts_with("c:")).collect();
+        let c: Vec<&Row> = group
+            .iter()
+            .copied()
+            .filter(|r| r.lib.starts_with("c:"))
+            .collect();
         let rust = fastest(&rust);
         let c = fastest(&c);
         let cell = |other: Option<&Row>| match other {
-            Some(o) => (format!("{} ({})", fmt_speed(o), o.lib), fmt_ratio(ratio(midas, o))),
+            Some(o) => (
+                format!("{} ({})", fmt_speed(o), o.lib),
+                midas.map_or("–".into(), |m| fmt_ratio(ratio(m, o))),
+            ),
             None => ("–".into(), "–".into()),
         };
         let (rust_cell, rust_ratio) = cell(rust);
         let (c_cell, c_ratio) = cell(c);
-        if let Some(o) = rust {
-            vs_rust.entry(key.1.clone()).or_default().push(ratio(midas, o));
+        if let (Some(m), Some(o)) = (midas, rust) {
+            vs_rust.entry(key.1.clone()).or_default().push(ratio(m, o));
         }
-        if let Some(o) = c {
-            vs_c.entry(key.1.clone()).or_default().push(ratio(midas, o));
+        if let (Some(m), Some(o)) = (midas, c) {
+            vs_c.entry(key.1.clone()).or_default().push(ratio(m, o));
         }
         let notes: Vec<&str> = group
             .iter()
@@ -141,12 +155,12 @@ fn speed_table(class: &str, rows: &[&Row]) -> String {
             key.0,
             key.1,
             key.2,
-            fmt_speed(midas),
+            midas.map_or("**fails**".into(), fmt_speed),
             rust_cell,
             rust_ratio,
             c_cell,
             c_ratio,
-            fmt_peak(Some(midas)),
+            fmt_peak(midas),
             fmt_peak(rust),
             notes.join("; ")
         ));
@@ -196,9 +210,31 @@ mod tests {
         ];
         let refs: Vec<&Row> = rows.iter().collect();
         let table = speed_table("image", &refs);
-        assert!(table.contains("| 50.0 MP/s | 200.0 MP/s (zune) | 0.25× |"), "{table}");
-        assert!(table.contains("| 25.0 MP/s (c:pillow) | **2.00×** |"), "{table}");
+        assert!(
+            table.contains("| 50.0 MP/s | 200.0 MP/s (zune) | 0.25× |"),
+            "{table}"
+        );
+        assert!(
+            table.contains("| 25.0 MP/s (c:pillow) | **2.00×** |"),
+            "{table}"
+        );
         assert!(table.contains("Midas ÷ Rust crates: **0.25×**"), "{table}");
+    }
+
+    #[test]
+    fn a_group_without_midas_shows_that_midas_fails() {
+        let rows = [Row {
+            note: "midas error: corrupt".into(),
+            ..row("image", 10_000_000)
+        }];
+        let refs: Vec<&Row> = rows.iter().collect();
+        let table = speed_table("image", &refs);
+        assert!(
+            table.contains("| **fails** | 100.0 MP/s (image) | – |"),
+            "{table}"
+        );
+        assert!(table.contains("midas error: corrupt"), "{table}");
+        assert!(!table.contains("geometric mean"), "{table}");
     }
 
     #[test]
