@@ -16,6 +16,10 @@ Both write only to gitignored folders: `inputs/`, `suites/`, `.venv/`.
 
 ## Run
 
+`compare/run.sh` runs everything below in order on an idle machine (about
+40 minutes on a 2-core i3) and writes `results/report.md` with the machine,
+tool and crate versions on top. Step by step:
+
 ```bash
 cd compare
 cargo run --release -- speed all            # results/speed-*.csv
