@@ -59,7 +59,7 @@ Object::Data(Value)
 | `AudioBuffer` | `{ sample_rate, channels, samples }`, interleaved in WAV channel order (L R C LFE Ls Rs…); `AudioBuffer::new` rejects a zero rate or channel count, a partial frame and 24-bit values out of range; `frames()` is samples per channel |
 | `Samples` | `U8`, `I16`, `I24` (in an `i32`), `I32`, `F32` |
 | `AudioMeta` | empty for now |
-| `Value` | `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `String`, `DateTime` (RFC 3339 text), `Array`, `Map` (a `Vec` of pairs, in source order) |
+| `Value<'a>` | `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `String`, `DateTime` (RFC 3339 text), `Array`, `Map` (a `Vec` of pairs, in source order), `Bytes`; text and keys are `Cow<'a, str>`, borrowed from the input where the decoder can (CSV, XML), and `into_owned()` makes a `Value<'static>` |
 | `Class` | `Image`, `Audio`, `Data`; `FormatId::class()` and `Object::class()` |
 | `FormatId` | `Png`, `Webp`, `Jpeg`, `Bmp`, `Gif`, `Tiff`, `Ico`, `Pnm`, `Qoi`, `Tga`, `Wav`, `Aiff`, `Flac`, `Mp3`, `Vorbis`, `Json`, `Yaml`, `Toml`, `Csv`, `Xml` |
 
@@ -69,8 +69,8 @@ The traits:
 
 ```rust
 pub trait Probe   { fn probe(&self, input: &[u8]) -> Confidence; } // No < Weak < Certain
-pub trait Decoder { fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object>; }
-pub trait Encoder { fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>>; }
+pub trait Decoder { fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>>; }
+pub trait Encoder { fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> Result<Vec<u8>>; }
 ```
 
 - A probe sees the whole input. `Registry::probe` picks the highest `Confidence`; on a tie the first registered probe wins. `Registry::detect(input, hint)` does the same, except that a `hint` whose probe answers at least `Weak` wins when no probe is `Certain`.
