@@ -5,6 +5,7 @@
 mod audio;
 mod context;
 mod data;
+mod document;
 mod error;
 pub mod exif;
 mod format;
@@ -19,6 +20,7 @@ mod transform;
 pub use audio::{Audio, AudioBuffer, AudioMeta, Samples};
 pub use context::DecodeContext;
 pub use data::Value;
+pub use document::{Block, Document, Inline};
 pub use error::{Error, Result};
 pub use format::{Class, FormatId};
 pub use ir::{ColorSpace, Image, ImageBuffer, Metadata, Object, PixelFormat};
