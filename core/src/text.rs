@@ -1,0 +1,131 @@
+//! Text input for the text formats: UTF-8, or UTF-16 when a byte order mark
+//! says so. Excel's "Unicode text" and many Windows tools write UTF-16LE with
+//! a BOM; without a BOM the input is read as UTF-8.
+
+use std::borrow::Cow;
+
+/// Which encoding the input claimed and broke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvalidText {
+    Utf8,
+    Utf16,
+}
+
+/// The input as text, without its byte order mark.
+///
+/// `FF FE` starts UTF-16LE and `FE FF` UTF-16BE: those are converted to UTF-8.
+/// Anything else is UTF-8, with an `EF BB BF` mark skipped and the bytes
+/// borrowed. `Err` names the encoding whose rules the bytes break: an odd
+/// UTF-16 length or a lone surrogate, or invalid UTF-8.
+pub fn decode_text(input: &[u8]) -> Result<Cow<'_, str>, InvalidText> {
+    decode(input, false)
+}
+
+/// Like [`decode_text`] on the first `max` bytes, for probes: a character
+/// that the cut at `max` splits is dropped instead of being invalid. `None`
+/// when the bytes before the cut are invalid.
+pub fn decode_text_head(input: &[u8], max: usize) -> Option<Cow<'_, str>> {
+    decode(&input[..input.len().min(max)], input.len() > max).ok()
+}
+
+fn decode(bytes: &[u8], cut: bool) -> Result<Cow<'_, str>, InvalidText> {
+    if let Some(body) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        return utf16(body, u16::from_le_bytes, cut).map(Cow::Owned);
+    }
+    if let Some(body) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        return utf16(body, u16::from_be_bytes, cut).map(Cow::Owned);
+    }
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Ok(Cow::Borrowed(text)),
+        Err(err) if cut && err.error_len().is_none() => {
+            std::str::from_utf8(&bytes[..err.valid_up_to()])
+                .map(Cow::Borrowed)
+                .map_err(|_| InvalidText::Utf8)
+        }
+        Err(_) => Err(InvalidText::Utf8),
+    }
+}
+
+fn utf16(body: &[u8], unit: fn([u8; 2]) -> u16, cut: bool) -> Result<String, InvalidText> {
+    let even = body.len() & !1;
+    if even != body.len() && !cut {
+        return Err(InvalidText::Utf16);
+    }
+    let mut units: Vec<u16> = body[..even]
+        .chunks_exact(2)
+        .map(|pair| unit([pair[0], pair[1]]))
+        .collect();
+    // A high surrogate whose partner the cut dropped.
+    if cut && units.last().is_some_and(|u| (0xD800..0xDC00).contains(u)) {
+        units.pop();
+    }
+    char::decode_utf16(units)
+        .collect::<Result<String, _>>()
+        .map_err(|_| InvalidText::Utf16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn le(text: &str) -> Vec<u8> {
+        let mut out = vec![0xFF, 0xFE];
+        out.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+        out
+    }
+
+    fn be(text: &str) -> Vec<u8> {
+        let mut out = vec![0xFE, 0xFF];
+        out.extend(text.encode_utf16().flat_map(u16::to_be_bytes));
+        out
+    }
+
+    #[test]
+    fn utf8_is_borrowed_without_its_bom() {
+        assert!(matches!(decode_text(b"a,b"), Ok(Cow::Borrowed("a,b"))));
+        assert!(matches!(
+            decode_text("\u{feff}é".as_bytes()),
+            Ok(Cow::Borrowed("é"))
+        ));
+        assert_eq!(decode_text(b""), Ok(Cow::Borrowed("")));
+    }
+
+    #[test]
+    fn utf16_with_a_bom_becomes_utf8() {
+        let text = "nome\tvalor\r\nJoão\t😀\r\n";
+        assert_eq!(decode_text(&le(text)).unwrap(), text);
+        assert_eq!(decode_text(&be(text)).unwrap(), text);
+        assert_eq!(decode_text(&[0xFF, 0xFE]).unwrap(), "");
+    }
+
+    #[test]
+    fn broken_input_names_its_encoding() {
+        assert_eq!(decode_text(b"\xFF\xFEa"), Err(InvalidText::Utf16));
+        // A lone high surrogate, then a lone low one.
+        assert_eq!(
+            decode_text(&[0xFF, 0xFE, 0x3D, 0xD8]),
+            Err(InvalidText::Utf16)
+        );
+        assert_eq!(
+            decode_text(&[0xFE, 0xFF, 0xDE, 0x00]),
+            Err(InvalidText::Utf16)
+        );
+        assert_eq!(decode_text(b"a\xFFb"), Err(InvalidText::Utf8));
+        assert_eq!(decode_text(b"a\xC3"), Err(InvalidText::Utf8));
+    }
+
+    #[test]
+    fn the_head_drops_a_character_the_cut_splits() {
+        assert_eq!(decode_text_head("aé".as_bytes(), 2).unwrap(), "a");
+        // Not at the cut: still invalid.
+        assert_eq!(decode_text_head(b"a\xFFbc", 3), None);
+        // The input ends there, so nothing was cut.
+        assert_eq!(decode_text_head(b"a\xC3", 2), None);
+        let emoji = le("a😀b");
+        assert_eq!(decode_text_head(&emoji, 6).unwrap(), "a");
+        assert_eq!(decode_text_head(&emoji, 5).unwrap(), "a");
+        assert_eq!(decode_text_head(&emoji, 8).unwrap(), "a😀");
+        assert_eq!(decode_text_head(&emoji, 100).unwrap(), "a😀b");
+    }
+}

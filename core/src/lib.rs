@@ -12,6 +12,7 @@ mod ir;
 mod limits;
 mod options;
 mod registry;
+pub mod text;
 mod traits;
 mod transform;
 
