@@ -86,6 +86,58 @@ impl<'a> BitReader<'a> {
             }
         }
     }
+
+    /// Calls `push` with `count` zigzag-decoded Rice codes of parameter
+    /// `param <= 30`: a unary quotient of at most `u32::MAX >> param` (else
+    /// `Corrupt(too_long)`), so every value fits an `i32`, then `param` bits.
+    pub(crate) fn read_rice(
+        &mut self,
+        param: u32,
+        count: usize,
+        too_long: &'static str,
+        mut push: impl FnMut(i32),
+    ) -> Result<()> {
+        let max = u32::MAX >> param;
+        let (mut word, mut valid) = self.peek();
+        for _ in 0..count {
+            if valid < 32 {
+                (word, valid) = self.peek();
+            }
+            let high = word.leading_zeros();
+            let len = high + 1 + param;
+            let folded = if high <= max && len < valid {
+                // The whole code is in `word`.
+                let rest = word << high << 1;
+                word = rest << param;
+                valid -= len;
+                self.bit += len as usize;
+                (high << param) | (rest >> 1 >> (63 - param)) as u32
+            } else {
+                // Long quotients and the last bytes go bit by bit.
+                let high = self.read_unary(max, too_long)?;
+                let low = self.read(param)? as u32;
+                (word, valid) = self.peek();
+                (high << param) | low
+            };
+            push((folded >> 1) as i32 ^ -((folded & 1) as i32));
+        }
+        Ok(())
+    }
+
+    /// The bits from the current position, zero-padded past the end, and how
+    /// many of them are input: at least 57 until the last 8 bytes.
+    fn peek(&self) -> (u64, u32) {
+        let at = self.bit / 8;
+        let used = (self.bit % 8) as u32;
+        let tail = self.data.get(at..).unwrap_or_default();
+        if let Some(&bytes) = tail.first_chunk::<8>() {
+            return (u64::from_be_bytes(bytes) << used, 64 - used);
+        }
+        let mut bytes = [0u8; 8];
+        bytes[..tail.len()].copy_from_slice(tail);
+        let valid = (tail.len() as u32 * 8).saturating_sub(used);
+        (u64::from_be_bytes(bytes) << used, valid)
+    }
 }
 
 /// Writes big-endian bit fields into a byte vector.
@@ -217,6 +269,45 @@ mod tests {
             r.read(1),
             Err(Error::Corrupt("flac: truncated data"))
         ));
+    }
+
+    #[test]
+    fn rice_matches_bit_by_bit_reading() {
+        // Random codes, then a zero run: over-long for large parameters,
+        // truncated for small ones.
+        let mut seed = 1u32;
+        let mut data: Vec<u8> = (0..300)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                (seed >> 16) as u8
+            })
+            .collect();
+        data.extend([0; 20]);
+        // Counts that end early or at an error, from every bit alignment.
+        let cases = [0, 1, 7, 14, 30].into_iter().flat_map(|param| {
+            (0..8).flat_map(move |skip| [(param, skip, 40), (param, skip, 9999)])
+        });
+        for (param, skip, count) in cases {
+            let mut fast = BitReader::new(&data);
+            let mut slow = BitReader::new(&data);
+            fast.read(skip).unwrap();
+            slow.read(skip).unwrap();
+            let mut got = Vec::new();
+            let fast_end = fast.read_rice(param, count, "long", |v| got.push(v));
+            let mut want = Vec::new();
+            let mut slow_end = || -> Result<()> {
+                for _ in 0..count {
+                    let high = slow.read_unary(u32::MAX >> param, "long")?;
+                    let folded = (high << param) | slow.read(param)? as u32;
+                    want.push((folded >> 1) as i32 ^ -((folded & 1) as i32));
+                }
+                Ok(())
+            };
+            let slow_end = slow_end();
+            assert_eq!(got, want, "param {param}, skip {skip}, count {count}");
+            assert_eq!(format!("{fast_end:?}"), format!("{slow_end:?}"));
+            assert_eq!(fast.bit, slow.bit);
+        }
     }
 
     #[test]
