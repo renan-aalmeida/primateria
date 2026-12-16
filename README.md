@@ -86,7 +86,7 @@ Formats come in three classes: image, audio and data. A file converts to any for
 ### How classes work
 
 - **Same class only.** Every format has one class (`FormatId::class()`), and `midas formats` prints it. A target of another class is `Error::ClassMismatch`, raised before anything is decoded: PNG → WAV fails with `cannot convert image to audio`.
-- **No silent loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, binary data (MessagePack `bin`, CBOR byte strings) into any text format, anything but a one-key map into XML, and the other cases in the tables below. Decoding lossy MP3 or Vorbis to PCM is the one exception. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
+- **No silent loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, binary data (MessagePack `bin`, CBOR byte strings) into any text format, anything but a one-key map into XML, and the other cases in the tables below. Lossy audio is the one exception: decoding MP3 or Vorbis to PCM, and encoding to MP3, which you ask for by choosing it. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
 - **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, JSON Lines, XML, TOML, CSV, YAML, then MessagePack and CBOR. JSON Lines answers as JSON does, so JSON wins without a hint: the `.jsonl` or `.ndjson` extension, or `--from jsonl`, picks it. MessagePack and CBOR have no magic number: their probes answer `Weak` only when the whole input is exactly one well-formed value, and CBOR answers `Certain` after its self-describe tag `d9 d9 f7`.
 
 ### Images
@@ -119,7 +119,7 @@ Sample rate and channel count are kept as they are: there is no resampling or re
 | WAV | PCM 8/16/24/32-bit and 32-bit float, plain or `WAVE_FORMAT_EXTENSIBLE`; 64-bit float, RF64/BW64, A-law, mu-law and ADPCM are `UnsupportedFeature` | every sample format as it is, byte-identical to `ffmpeg -bitexact`; a size its header fields can't hold, such as a file over 4 GiB, is `WouldLoseData` |
 | AIFF / AIFF-C | integer PCM of 1–32 bits; AIFF-C `NONE`, `sowt` and `fl32`; whole-number sample rates only | integers as AIFF, 32-bit float as AIFF-C `fl32`; byte-identical to `ffmpeg -bitexact` for one or two channels |
 | FLAC | native FLAC at 4–32 bits, every subframe type, both CRCs checked (the MD5 is not) | 8/16/24/32-bit, fixed predictors (no LPC), up to 8 channels; float samples are `WouldLoseData` |
-| MP3 | MPEG-1, 2 and 2.5 Layer III, CBR and VBR, with the LAME/Xing gapless trim as ffmpeg applies it; a damaged frame becomes silence of the same length; Layer I/II, free-format bitrate and a sample rate or channel count change mid-stream are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's default | none: decode only |
+| MP3 | MPEG-1, 2 and 2.5 Layer III, CBR and VBR, with the LAME/Xing gapless trim as ffmpeg applies it; a damaged frame becomes silence of the same length; Layer I/II, free-format bitrate and a sample rate or channel count change mid-stream are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's default | MPEG-1 Layer III at 32, 44.1 or 48 kHz, mono or stereo, constant bitrate (`--bitrate`, 32–320 kbit/s, default 192), with an `Info` frame and LAME tag so gapless decoders give back the exact sample count. No psychoacoustic model: long blocks only, no scalefactors, no M/S stereo and no bit reservoir, so the noise is white; other rates and more than 2 channels are `WouldLoseData` |
 | Ogg Vorbis | Vorbis I in Ogg with floor 1, channels in WAV order, the end trim from the last granule as ffmpeg applies it; floor 0 and chained streams are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's default | none: decode only |
 
 ### Data
@@ -155,7 +155,7 @@ Every data format decodes to one `Value` tree, and maps keep their key order, so
 - No HEIC, AVIF or JPEG XL.
 - No BMP output other than 32-bpp V4; no `info` command.
 - No conversion across classes: an image never becomes audio or data.
-- No MP3 or Vorbis encoding, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
+- No Vorbis encoding, no psychoacoustic model in the MP3 encoder, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8 and UTF-16 with a BOM.
 
 <a id="compare"></a>
@@ -273,7 +273,7 @@ cargo run -p midas-cli -- formats   # png image, …, wav audio, …, json data,
 ### CLI shape
 
 ```text
-midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--background <RRGGBB>]
+midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--background <RRGGBB>] [--bitrate <kbps>]
 midas probe <input>
 midas formats
 midas help
@@ -358,7 +358,7 @@ flowchart TB
             WAV["midas-format-wav<br/>PCM &amp; float decode · encode"]
             AIFF["midas-format-aiff<br/>AIFF/AIFF-C decode · encode"]
             FLAC["midas-format-flac<br/>decode · integer encode"]
-            MP3["midas-format-mp3<br/>decode only"]
+            MP3["midas-format-mp3<br/>decode · CBR encode"]
             VORBIS["midas-format-vorbis<br/>decode only"]
         end
         subgraph datafmt["Data"]
@@ -428,7 +428,7 @@ cargo fmt --check
 | **3** | **Modern** | AVIF/JXL decision (skip vs FFI), animation |
 | **1.0** | **Solid** ✅ shipped | Six formats — **PNG, JPEG, BMP, GIF, WebP, TIFF** — with library, CLI and WASM, fuzzed and benchmarked |
 | **Unreleased** | **Depth** ✅ done | Ten formats — adds **ICO/CUR, PNM, QOI, TGA** — deeper PNG/JPEG/TIFF/WebP decoding, EXIF orientation, encode quality and background; see [CHANGELOG](CHANGELOG.md) |
-| **Unreleased** | **Classes** | Audio — **WAV, AIFF, FLAC**, plus **MP3** and **Ogg Vorbis** decoding — and data — **JSON, YAML, TOML, CSV, XML** — next to images, each converting within its class; see [what works today](#works) |
+| **Unreleased** | **Classes** | Audio — **WAV, AIFF, FLAC**, plus **MP3** decoding and encoding and **Ogg Vorbis** decoding — and data — **JSON, YAML, TOML, CSV, XML** — next to images, each converting within its class; see [what works today](#works) |
 
 > ⚠️ Phases may move: this is a roadmap, not a promise.
 

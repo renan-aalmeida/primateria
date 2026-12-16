@@ -27,7 +27,7 @@ pub(crate) enum ParseOutcome {
 pub(crate) const USAGE: &str = "\
 usage:
   midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>]
-                [--background <RRGGBB>]
+                [--background <RRGGBB>] [--bitrate <kbps>]
   midas probe <input>
   midas formats
   midas help
@@ -41,6 +41,8 @@ convert options:
   --quality <1-100>      JPEG quality; default 90
   --background <RRGGBB>  hex colour behind transparent pixels in formats
                          without alpha (JPEG); default ffffff
+  --bitrate <kbps>       MP3 bitrate: 32, 40, 48, 56, 64, 80, 96, 112, 128, 160,
+                         192, 224, 256 or 320; default 192
 
 run 'midas formats' to list the formats compiled into this build, with their class
 (a file converts only to formats of its own class)
@@ -76,7 +78,10 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
 
     while index < args.len() {
         let arg = args[index].as_str();
-        if !matches!(arg, "--from" | "--to" | "--quality" | "--background") {
+        if !matches!(
+            arg,
+            "--from" | "--to" | "--quality" | "--background" | "--bitrate"
+        ) {
             operands.push(PathBuf::from(arg));
             index += 1;
             continue;
@@ -102,6 +107,15 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
                 _ => {
                     return ParseOutcome::UsageError(format!(
                         "invalid --quality {value:?}: expected a whole number from 1 to 100"
+                    ))
+                }
+            },
+            "--bitrate" => match value.parse::<u16>() {
+                // The encoder checks the value against its own list.
+                Ok(kbps) => options = options.with_bitrate(kbps),
+                Err(_) => {
+                    return ParseOutcome::UsageError(format!(
+                        "invalid --bitrate {value:?}: expected a whole number of kbit/s"
                     ))
                 }
             },
@@ -216,6 +230,17 @@ mod tests {
                     .with_background([0x00, 0xFF, 0x80]),
             })
         );
+    }
+
+    #[test]
+    fn parses_bitrate_and_rejects_non_numbers() {
+        let outcome = parse(&argv(&["convert", "a.wav", "b.mp3", "--bitrate", "128"]));
+        assert!(matches!(
+            outcome,
+            ParseOutcome::Run(Command::Convert { options, .. }) if options.bitrate() == Some(128)
+        ));
+        let message = usage_error(&["convert", "a.wav", "b.mp3", "--bitrate", "fast"]);
+        assert!(message.contains("invalid --bitrate"), "{message}");
     }
 
     #[test]
