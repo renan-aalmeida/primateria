@@ -54,6 +54,18 @@ impl DecodeTables {
         tables
     }
 
+    /// What `(cb, cr)` adds to luma for red, green and blue, so pixels that
+    /// share a chroma sample look the tables up once.
+    pub(crate) fn chroma(&self, cb: u8, cr: u8) -> [i32; 3] {
+        let cb = cb as usize;
+        let cr = cr as usize;
+        [
+            self.cr_r[cr],
+            (self.cb_g[cb] + self.cr_g[cr]) >> SCALEBITS,
+            self.cb_b[cb],
+        ]
+    }
+
     pub(crate) fn ycbcr_to_rgb(&self, y: u8, cb: u8, cr: u8) -> [u8; 3] {
         let y = i32::from(y);
         let cb = cb as usize;
@@ -63,6 +75,12 @@ impl DecodeTables {
         let b = clamp8(y + self.cb_b[cb]);
         [r, g, b]
     }
+}
+
+/// Luma plus the offsets from [`DecodeTables::chroma`], clamped.
+pub(crate) fn add_chroma(y: u8, [r, g, b]: [i32; 3]) -> [u8; 3] {
+    let y = i32::from(y);
+    [clamp8(y + r), clamp8(y + g), clamp8(y + b)]
 }
 
 /// RGB -> YCbCr with the same fixed-point constants as `image`'s encoder.
@@ -92,6 +110,19 @@ mod tests {
                         let diff = i32::from(got) - i32::from(want);
                         assert!(diff.abs() <= 1, "{got} vs {want} from ({r},{g},{b})");
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shared_chroma_offsets_match_the_per_pixel_conversion() {
+        let tables = DecodeTables::new();
+        for cb in 0..=255u8 {
+            for cr in 0..=255u8 {
+                let offsets = tables.chroma(cb, cr);
+                for y in 0..=255u8 {
+                    assert_eq!(add_chroma(y, offsets), tables.ycbcr_to_rgb(y, cb, cr));
                 }
             }
         }
