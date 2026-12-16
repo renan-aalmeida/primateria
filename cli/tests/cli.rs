@@ -332,7 +332,8 @@ fn formats_lists_compiled_formats() {
         "png\timage\nwebp\timage\njpeg\timage\nbmp\timage\ngif\timage\n\
          tiff\timage\nico\timage\npnm\timage\nqoi\timage\ntga\timage\n\
          wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\n\
-         json\tdata\nyaml\tdata\ntoml\tdata\ncsv\tdata\nxml\tdata\n"
+         json\tdata\nyaml\tdata\ntoml\tdata\ncsv\tdata\nxml\tdata\n\
+         jsonl\tdata\nmsgpack\tdata\ncbor\tdata\n"
     );
 }
 

@@ -8,6 +8,12 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Added
 
+- `midas-format-msgpack`: MessagePack, one value of any type but extensions; map keys must be strings. Encodes integers and lengths in their smallest form and every float as `float 64`.
+- `midas-format-cbor`: CBOR (RFC 8949), one data item, definite or indefinite length, half, single and double floats; tag 0 is a datetime and the self-describe tag 55799 is skipped. Encodes shortest-form heads and definite lengths, and a full RFC 3339 datetime as tag 0. Decoding passes the RFC's appendix A examples that `Value` can hold.
+- JSON Lines (`jsonl`, alias `ndjson`) in `midas-format-json`: `JsonlDecoder` reads one JSON value per line into a list, `JsonlEncoder` writes one list item per line.
+- `Value::Bytes` for binary data from MessagePack and CBOR. The text encoders refuse it with `WouldLoseData`.
+- `FormatId::Jsonl`, `Msgpack` and `Cbor`, registered by default in `midas`, `midas-cli` and `midas-wasm` (features `jsonl`, `msgpack`, `cbor`) after the other data formats, each with a `cargo-fuzz` target. The corpus gains a UTF-16 Excel export, a JSON Lines log, a MessagePack and a CBOR file.
+- `midas_core::text::decode_text` and `decode_text_head`: UTF-8, or UTF-16 with a BOM, as `str`.
 - `compare/`: measures Midas against popular libraries (speed, conformance suites, hostile inputs, footprint), by hand and outside the workspace. Results and method: `docs/benchmarks.md`.
 - `midas-format-ico`: ICO and CUR. Decoding picks the best entry (largest area, then bit depth); PNG entries go through the PNG decoder, DIB entries are read at 1/4/8/24/32 bpp with the AND mask, which a 32-bpp entry may leave out when its alpha channel carries alpha. Encoding writes one 32-bpp DIB entry up to 256x256, else `UnsupportedFeature`. The format name is `ico`: `.cur` files decode, but `cur` is not a target.
 - `midas-format-pnm`: PBM, PGM, PPM and PAM. Decodes P1–P7 with maxval up to 65535, scaled to 8 bits with rounding. Encodes P5/P6 when the image is opaque and P7 (PAM) when alpha isn't all 255. Names: `pnm`, `pbm`, `pgm`, `ppm`, `pam`.
@@ -56,6 +62,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Changed
 
+- CSV, JSON, YAML and XML read UTF-16 with a BOM, which was `UnsupportedFeature`. TOML stays UTF-8 only, as its spec says.
 - Faster decoding of PNM, TGA, BMP and QOI, now about as fast as `image` (0.8–1.6×, from 0.07–0.75×). PNM copies maxval-255 samples instead of dividing each one; TGA reserves its RLE buffer and swaps blue and red in place, and peaks at the output size instead of 2.8×; 24-bit BMP converts a row at a time; QOI matches each op as a slice pattern with a constant channel count.
 - Faster decoding of JPEG (−39–60%), PNG (−27–37%), FLAC (−47%), MP3 (−33%), Vorbis (−37%) and XML (−32–40%), with identical output. JPEG converts colour a row at a time and reads the chroma once per subsampled pixel pair; PNG converts pixels a row at a time and unfilters with a constant bytes-per-pixel stride; FLAC reads Rice codes from a 64-bit word, keeps channels in `i32` below 32 bits and interleaves stereo with `zip`; MP3 and Vorbis convert samples to `i16` without calling `roundf`; XML groups each closed child straight into its parent and looks up attribute and child names linearly among the first 16.
 - **Breaking:** `Probe::probe(&self, input: &[u8]) -> Confidence` sees the whole input; it used to get the first 16 bytes and return `Option<FormatId>`. `Registry::probe` picks the highest confidence, and the first registered probe wins a tie.

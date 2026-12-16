@@ -97,6 +97,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "midas-format-cbor"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
 name = "midas-format-csv"
 version = "1.0.0"
 dependencies = [
@@ -140,6 +147,13 @@ dependencies = [
 
 [[package]]
 name = "midas-format-mp3"
+version = "1.0.0"
+dependencies = [
+ "midas-core",
+]
+
+[[package]]
+name = "midas-format-msgpack"
 version = "1.0.0"
 dependencies = [
  "midas-core",
@@ -232,6 +246,7 @@ dependencies = [
  "midas-core",
  "midas-format-aiff",
  "midas-format-bmp",
+ "midas-format-cbor",
  "midas-format-csv",
  "midas-format-flac",
  "midas-format-gif",
@@ -239,6 +254,7 @@ dependencies = [
  "midas-format-jpeg",
  "midas-format-json",
  "midas-format-mp3",
+ "midas-format-msgpack",
  "midas-format-png",
  "midas-format-pnm",
  "midas-format-qoi",

@@ -152,6 +152,20 @@ cat > "$stage/xml-doctype.xml" <<'DATA'
 <note>hello &who;</note>
 DATA
 
+# Excel's "Unicode text" export: UTF-16LE with a BOM, tabs, CRLF.
+{ printf '\xff\xfe'; printf 'nome\tvalor\tcidade\r\nJoão\t1,50\tSão Paulo\r\nMaria\t2,75\tRecife\r\n' | iconv -f UTF-8 -t UTF-16LE; } > "$stage/csv-excel-utf16.csv"
+cat > "$stage/jsonl-log.jsonl" <<'DATA'
+{"ts": "2026-12-16T10:00:00Z", "level": "info", "msg": "started", "port": 8080}
+{"ts": "2026-12-16T10:00:01Z", "level": "warn", "msg": "slow query", "ms": 812.5}
+
+{"ts": "2026-12-16T10:00:02Z", "level": "error", "msg": "Conexão perdida", "retry": null, "tags": ["db", "net"]}
+DATA
+# Binary data, byte by byte: every integer and float width, str8, bin, array16.
+printf '\x89\xa2\x75\x38\xcc\xc8\xa3\x75\x36\x34\xcf\x00\x00\x01\x00\x00\x00\x00\x00\xa3\x6e\x65\x67\xd1\xff\x38\xa3\x66\x33\x32\xca\x3f\xc0\x00\x00\xa3\x66\x36\x34\xcb\xbf\xd0\x00\x00\x00\x00\x00\x00\xa4\x73\x74\x72\x38\xd9\x28\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\x78\xa3\x62\x69\x6e\xc4\x04\x00\x01\x02\xff\xa4\x6c\x69\x73\x74\xdc\x00\x03\xc0\xc3\xc2\xa6\x6e\x65\x73\x74\x65\x64\x81\xa2\xc3\xa9\x90' > "$stage/msgpack-types.msgpack"
+# Self-describe tag, indefinite map, text, bytes and array, a half float, uint64.
+# No tag 0: a CBOR datetime becomes text in the other formats of its model.
+printf '\xd9\xd9\xf7\xbf\x65\x74\x69\x74\x6c\x65\x7f\x62\x4d\x69\x63\x64\x61\x73\xff\x64\x68\x61\x6c\x66\xf9\x3e\x00\x65\x62\x79\x74\x65\x73\x5f\x42\x01\x02\x41\x03\xff\x64\x6c\x69\x73\x74\x9f\x01\x20\xf6\xf5\xff\x63\x62\x69\x67\x1b\x00\x00\x00\x01\x00\x00\x00\x00\xff' > "$stage/cbor-indefinite.cbor"
+
 # Classify by running the converter: ok/ if it converts to PNG (to WAV for
 # audio, to YAML for data), unsupported/ if the error is UnsupportedFeature.
 # Anything else is a bug: stop and report it.
@@ -162,7 +176,10 @@ mkdir ok unsupported
 for f in "$stage"/*; do
   case $f in
     *.wav | *.aiff | *.aifc | *.flac | *.mp3 | *.ogg) out=out.wav ;;
-    *.json | *.yaml | *.toml | *.csv | *.xml) out=out.yaml ;;
+    *.json | *.jsonl | *.yaml | *.toml | *.csv | *.xml) out=out.yaml ;;
+    # Byte strings have no text form: check the binary formats on each other.
+    *.msgpack) out=out.cbor ;;
+    *.cbor) out=out.msgpack ;;
     *) out=out.png ;;
   esac
   if err=$("$bin" convert "$f" "$stage/$out" 2>&1); then

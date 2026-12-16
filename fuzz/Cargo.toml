@@ -34,6 +34,8 @@ midas-format-xml = { path = "../formats/xml" }
 midas-format-yaml = { path = "../formats/yaml" }
 midas-format-flac = { path = "../formats/flac" }
 midas-format-json = { path = "../formats/json" }
+midas-format-msgpack = { path = "../formats/msgpack" }
+midas-format-cbor = { path = "../formats/cbor" }
 midas-format-vorbis = { path = "../formats/vorbis" }
 midas-format-mp3 = { path = "../formats/mp3" }
 
@@ -176,6 +178,27 @@ bench = false
 [[bin]]
 name = "mp3"
 path = "fuzz_targets/mp3.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "jsonl"
+path = "fuzz_targets/jsonl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "msgpack"
+path = "fuzz_targets/msgpack.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cbor"
+path = "fuzz_targets/cbor.rs"
 test = false
 doc = false
 bench = false

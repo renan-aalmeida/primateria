@@ -11,7 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor"]
 png = ["midas/png"]
 webp = ["midas/webp"]
 jpeg = ["midas/jpeg"]
@@ -32,6 +32,9 @@ yaml = ["midas/yaml"]
 toml = ["midas/toml"]
 csv = ["midas/csv"]
 xml = ["midas/xml"]
+jsonl = ["midas/jsonl"]
+msgpack = ["midas/msgpack"]
+cbor = ["midas/cbor"]
 
 [dependencies]
 midas = { workspace = true }

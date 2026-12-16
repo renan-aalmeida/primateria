@@ -12,7 +12,7 @@ pub use midas_core::{
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
 /// - audio: WAV, AIFF, FLAC, and MP3 and Ogg Vorbis (decode only);
-/// - data: JSON, XML, TOML, CSV and YAML.
+/// - data: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack and CBOR.
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -152,6 +152,15 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Json, Box::new(midas_format_json::JsonEncoder));
     }
 
+    // JSON Lines answers as JSON does, so JSON wins without a hint.
+    #[cfg(feature = "jsonl")]
+    {
+        registry
+            .register_probe(FormatId::Jsonl, Box::new(midas_format_json::JsonlProbe))
+            .register_decoder(FormatId::Jsonl, Box::new(midas_format_json::JsonlDecoder))
+            .register_encoder(FormatId::Jsonl, Box::new(midas_format_json::JsonlEncoder));
+    }
+
     #[cfg(feature = "xml")]
     {
         registry
@@ -182,6 +191,32 @@ pub fn registry() -> Registry {
             .register_probe(FormatId::Yaml, Box::new(midas_format_yaml::YamlProbe))
             .register_decoder(FormatId::Yaml, Box::new(midas_format_yaml::YamlDecoder))
             .register_encoder(FormatId::Yaml, Box::new(midas_format_yaml::YamlEncoder));
+    }
+
+    // Binary formats with no magic: any text format claims short text first.
+    #[cfg(feature = "msgpack")]
+    {
+        registry
+            .register_probe(
+                FormatId::Msgpack,
+                Box::new(midas_format_msgpack::MsgpackProbe),
+            )
+            .register_decoder(
+                FormatId::Msgpack,
+                Box::new(midas_format_msgpack::MsgpackDecoder),
+            )
+            .register_encoder(
+                FormatId::Msgpack,
+                Box::new(midas_format_msgpack::MsgpackEncoder),
+            );
+    }
+
+    #[cfg(feature = "cbor")]
+    {
+        registry
+            .register_probe(FormatId::Cbor, Box::new(midas_format_cbor::CborProbe))
+            .register_decoder(FormatId::Cbor, Box::new(midas_format_cbor::CborDecoder))
+            .register_encoder(FormatId::Cbor, Box::new(midas_format_cbor::CborEncoder));
     }
 
     registry
