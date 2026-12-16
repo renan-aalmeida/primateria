@@ -1,7 +1,8 @@
 #![deny(unsafe_code)]
 //! Midas PNG format crate. Decoder: every colour type and bit depth, plain or
 //! Adam7 interlaced.
-//! Encoder: any pixel format written as `Rgba8`, non-interlaced, filter 0.
+//! Encoder: any pixel format, written as 8-bit gray, gray + alpha, RGB or RGBA
+//! (the smallest that holds the pixels), non-interlaced, a filter chosen per row.
 
 mod chunk;
 mod crc;

@@ -52,7 +52,7 @@ Fixture byte sizes (`tests/fixtures/`), for copy-pasting that conversion:
 Every committed fixture is at most 64×64 px (most TIFFs are 8×6), so the fixture
 benches measure fixed per-call overhead as much as throughput; the 1 MP synthetic
 bench is the throughput number. That synthetic stream is produced by *our*
-encoder (PNG filter 0, uncompressed TIFF, 4:4:4 JPEG, VP8L), so decoding our own
+encoder (PNG with our filter choice, uncompressed TIFF, 4:4:4 JPEG, VP8L), so decoding our own
 output is not identical to decoding a libwebp/libjpeg stream — use the libvips
 recipe below as a cross-check.
 

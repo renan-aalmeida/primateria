@@ -1,6 +1,6 @@
 [package]
 name = "midas-format-png"
-description = "decoder: all colour types, bit depths and Adam7; encoder: Rgba8, non-interlaced, filter 0"
+description = "decoder: all colour types, bit depths and Adam7; encoder: 8-bit, smallest colour type, non-interlaced, adaptive filters"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
