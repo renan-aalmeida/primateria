@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use midas_core::text::{decode_text, InvalidText};
 use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
 use crate::schema::resolve_plain;
@@ -20,11 +21,13 @@ impl Decoder for YamlDecoder {
     fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
-        if input.starts_with(&[0xFE, 0xFF]) || input.starts_with(&[0xFF, 0xFE]) {
-            return Err(Error::UnsupportedFeature("yaml: UTF-16"));
-        }
-        let text = std::str::from_utf8(input).map_err(|_| Error::Corrupt("yaml: invalid UTF-8"))?;
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        let text = decode_text(input).map_err(|bad| {
+            Error::Corrupt(match bad {
+                InvalidText::Utf8 => "yaml: invalid UTF-8",
+                InvalidText::Utf16 => "yaml: invalid UTF-16",
+            })
+        })?;
+        let text = &*text;
         if text
             .bytes()
             .any(|b| (b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r')) || b == 0x7F)

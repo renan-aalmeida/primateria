@@ -2,10 +2,10 @@
 //! encoder's exact output and its `WouldLoseData` cases.
 
 use midas_core::{
-    Class, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits,
-    Object, Result, Value,
+    Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer,
+    Limits, Object, Probe, Result, Value,
 };
-use midas_format_xml::{XmlDecoder, XmlEncoder};
+use midas_format_xml::{XmlDecoder, XmlEncoder, XmlProbe};
 
 fn decode_with(input: &[u8], limits: &Limits) -> Result<Value> {
     let object = XmlDecoder.decode(input, &DecodeContext::new(limits))?;
@@ -218,8 +218,6 @@ fn other_encodings_and_versions_are_unsupported() {
             b"<?xml version='1.0' encoding='UTF-16'?><a/>",
             "xml: non-UTF-8 encoding",
         ),
-        (b"\xFF\xFE<\0a\0/\0>\0", "xml: non-UTF-8 encoding"),
-        (b"\xFE\xFF\0<\0a\0/\0>", "xml: non-UTF-8 encoding"),
         (
             b"<?xml version=\"1.1\"?><a/>",
             "xml: version other than 1.0",
@@ -485,5 +483,49 @@ fn non_data_is_class_mismatch() {
             from: Class::Image,
             to: Class::Data
         })
+    ));
+}
+
+#[test]
+fn utf16_with_a_bom_reads_like_utf8() {
+    let utf8 = "<?xml version=\"1.0\"?>\r\n<nome lang=\"pt\">João 😀</nome>";
+    let expected = decode(utf8.as_bytes()).unwrap();
+    for (bom, unit, declared) in [
+        (
+            [0xFF, 0xFE],
+            u16::to_le_bytes as fn(u16) -> [u8; 2],
+            "UTF-16",
+        ),
+        ([0xFE, 0xFF], u16::to_be_bytes, "utf-16"),
+    ] {
+        let text = utf8.replace("?>", &format!(" encoding=\"{declared}\"?>"));
+        let input: Vec<u8> = bom
+            .into_iter()
+            .chain(text.encode_utf16().flat_map(unit))
+            .collect();
+        assert_eq!(decode(&input).unwrap(), expected);
+        assert_eq!(XmlProbe.probe(&input), Confidence::Certain);
+        // Without a declaration too; UTF-8 declared in UTF-16 is not believed.
+        let bare: Vec<u8> = bom
+            .into_iter()
+            .chain("<a/>".encode_utf16().flat_map(unit))
+            .collect();
+        assert!(decode(&bare).is_ok());
+        let wrong: Vec<u8> = bom
+            .into_iter()
+            .chain(
+                "<?xml version='1.0' encoding='UTF-8'?><a/>"
+                    .encode_utf16()
+                    .flat_map(unit),
+            )
+            .collect();
+        assert!(matches!(
+            decode(&wrong),
+            Err(Error::UnsupportedFeature("xml: non-UTF-8 encoding"))
+        ));
+    }
+    assert!(matches!(
+        decode(b"\xFF\xFE<\0a"),
+        Err(Error::Corrupt("xml: invalid UTF-16"))
     ));
 }

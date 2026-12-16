@@ -5,8 +5,8 @@
 //! # Decoding
 //!
 //! A non-validating XML 1.0 parser that never reads anything external:
-//! - UTF-8 only. A UTF-8 BOM is skipped. A UTF-16 BOM, or an XML declaration
-//!   naming an encoding other than UTF-8, is
+//! - UTF-8, or UTF-16 with a BOM. A UTF-8 BOM is skipped. An XML declaration
+//!   naming another encoding (UTF-16 is allowed only after a UTF-16 BOM) is
 //!   `UnsupportedFeature("xml: non-UTF-8 encoding")`; a version other than
 //!   1.0 is `UnsupportedFeature("xml: version other than 1.0")`.
 //! - Any `<!DOCTYPE` is `UnsupportedFeature("xml: DOCTYPE")`. Without a DTD

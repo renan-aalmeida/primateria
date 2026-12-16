@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use midas_core::text::{decode_text, InvalidText};
 use midas_core::{DecodeContext, Decoder, Error, Object, Result, Value};
 
 use crate::reader::{detect, Reader};
@@ -8,8 +9,9 @@ use crate::reader::{detect, Reader};
 /// into a `Value::Array` of `Value::Map`s: keys in header order, every value
 /// a `Value::String`, with no type guessing.
 ///
-/// A UTF-8 BOM is skipped, fully empty lines are skipped, and the final line
-/// break is optional. An empty input, or a header with no data rows, is an
+/// Input is UTF-8, or UTF-16 with a byte order mark (Excel's "Unicode
+/// text"); a UTF-8 BOM is skipped, fully empty lines are skipped, and the final
+/// line break is optional. An empty input, or a header with no data rows, is an
 /// empty `Array`.
 ///
 /// Limits: `check_input_len`; `check_data_nodes` counts the array, each header
@@ -19,8 +21,8 @@ use crate::reader::{detect, Reader};
 /// `LimitExceeded("csv: repeated column names")`: a long header over many
 /// short rows would otherwise need far more memory than the node count shows.
 ///
-/// Errors, besides the limits: `UnsupportedFeature("csv: UTF-16")` for a
-/// UTF-16 BOM; `Corrupt("csv: invalid UTF-8")`;
+/// Errors, besides the limits: `Corrupt("csv: invalid UTF-8")` or
+/// `Corrupt("csv: invalid UTF-16")`;
 /// `Corrupt("csv: duplicate column name")`;
 /// `Corrupt("csv: row has the wrong number of fields")`; and the reader's
 /// `Corrupt("csv: quote inside an unquoted field")`,
@@ -33,11 +35,13 @@ impl Decoder for CsvDecoder {
     fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
-        if input.starts_with(&[0xFF, 0xFE]) || input.starts_with(&[0xFE, 0xFF]) {
-            return Err(Error::UnsupportedFeature("csv: UTF-16"));
-        }
-        let text = std::str::from_utf8(input).map_err(|_| Error::Corrupt("csv: invalid UTF-8"))?;
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        let text = decode_text(input).map_err(|bad| {
+            Error::Corrupt(match bad {
+                InvalidText::Utf8 => "csv: invalid UTF-8",
+                InvalidText::Utf16 => "csv: invalid UTF-16",
+            })
+        })?;
+        let text = &*text;
         let mut reader = Reader::new(text, detect(text).0);
 
         let mut nodes = 0u64;
