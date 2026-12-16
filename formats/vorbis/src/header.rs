@@ -81,9 +81,15 @@ pub(crate) fn parse_setup(packet: &[u8], ident: &Ident, mut budget: u64) -> Resu
         .ok_or(Error::Corrupt("vorbis: missing setup header"))?;
     const BAD: Error = Error::Corrupt("vorbis: bad setup header");
     let r = &mut BitReader::new(body);
-    let codebooks = (0..get(r, 8)? + 1)
+    let mut codebooks = (0..get(r, 8)? + 1)
         .map(|_| Codebook::parse(r, &mut budget))
         .collect::<Result<Vec<_>>>()?;
+    // Real setups expand to tens of thousands of values; past 4 MB the
+    // vectors are computed per lookup instead.
+    let mut floats = 1 << 20;
+    for book in &mut codebooks {
+        book.expand(&mut floats);
+    }
     for _ in 0..get(r, 6)? + 1 {
         if get(r, 16)? != 0 {
             return Err(BAD);
