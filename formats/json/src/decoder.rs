@@ -1,9 +1,12 @@
 //! JSON decoder: a strict RFC 8259 parser. Nesting lives on an explicit
 //! stack, so input depth never becomes call depth.
 
+use std::borrow::Cow;
+
+use midas_core::text::{decode_text, InvalidText};
 use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
-use crate::{is_whitespace, BOM};
+use crate::is_whitespace;
 
 const END: Error = Error::Corrupt("json: unexpected end of input");
 const UNEXPECTED: Error = Error::Corrupt("json: unexpected character");
@@ -19,12 +22,13 @@ const LONE_SURROGATE: Error = Error::Corrupt("json: lone surrogate");
 ///
 /// Errors: core's `check_input_len`, `check_data_depth` (each array or object
 /// opened) and `check_data_nodes` (each value, before it is built) ones;
-/// `UnsupportedFeature("json: UTF-16/32 input")` when a NUL is in the first
-/// two bytes or the input starts with a UTF-16 BOM;
+/// `UnsupportedFeature("json: UTF-16/32 input")` for UTF-16 without a BOM or
+/// for UTF-32 (a NUL in the first two bytes, or a UTF-32LE BOM); UTF-16 with a
+/// BOM is read;
 /// `WouldLoseData("json: integer outside 64-bit range")`;
 /// `WouldLoseData("json: number out of float range")` for a number that
 /// overflows `f64`; `Corrupt("json: ...")` for everything malformed: invalid
-/// UTF-8, an unexpected character or end of input, an invalid number or
+/// UTF-8 or UTF-16, an unexpected character or end of input, an invalid number or
 /// escape, a lone surrogate, a control character in a string, a duplicate
 /// key, or trailing characters after the value.
 #[derive(Debug, Default, Clone, Copy)]
@@ -33,22 +37,14 @@ pub struct JsonDecoder;
 impl Decoder for JsonDecoder {
     fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
         let limits = ctx.limits();
-        limits.check_input_len(input.len())?;
-        // JSON text starts with an ASCII character, so a NUL in either of the
-        // first two bytes is a UTF-16 or UTF-32 code unit (RFC 4627 section 3).
-        if matches!(
-            input,
-            [0xFE, 0xFF, ..] | [0xFF, 0xFE, ..] | [0, _, ..] | [_, 0, ..]
-        ) {
-            return Err(Error::UnsupportedFeature("json: UTF-16/32 input"));
-        }
-        let input = input.strip_prefix(BOM).unwrap_or(input);
-        let text = std::str::from_utf8(input).map_err(|_| Error::Corrupt("json: invalid UTF-8"))?;
+        let text = text(input, limits)?;
+        let text = &*text;
         let mut parser = Parser {
             text,
             pos: 0,
             limits,
             nodes: 0,
+            depth: 0,
         };
         let value = parser.value()?;
         parser.skip_whitespace();
@@ -59,6 +55,26 @@ impl Decoder for JsonDecoder {
     }
 }
 
+/// The input as text, for JSON and JSON Lines: UTF-8, or UTF-16 with a BOM.
+pub(crate) fn text<'a>(input: &'a [u8], limits: &Limits) -> Result<Cow<'a, str>> {
+    limits.check_input_len(input.len())?;
+    // JSON text starts with an ASCII character, so without a BOM a NUL in
+    // either of the first two bytes is a UTF-16 or UTF-32 code unit (RFC 4627
+    // section 3). `FF FE 00 00` is the UTF-32LE BOM.
+    let utf16_bom = matches!(input, [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..]);
+    if input.starts_with(&[0xFF, 0xFE, 0, 0])
+        || (!utf16_bom && matches!(input, [0, _, ..] | [_, 0, ..]))
+    {
+        return Err(Error::UnsupportedFeature("json: UTF-16/32 input"));
+    }
+    decode_text(input).map_err(|bad| {
+        Error::Corrupt(match bad {
+            InvalidText::Utf8 => "json: invalid UTF-8",
+            InvalidText::Utf16 => "json: invalid UTF-16",
+        })
+    })
+}
+
 /// An array or object still open, with what it holds so far.
 enum Frame {
     Array(Vec<Value>),
@@ -66,11 +82,13 @@ enum Frame {
     Map(Vec<(String, Value)>, String),
 }
 
-struct Parser<'a> {
-    text: &'a str,
-    pos: usize,
-    limits: &'a Limits,
-    nodes: u64,
+pub(crate) struct Parser<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) pos: usize,
+    pub(crate) limits: &'a Limits,
+    pub(crate) nodes: u64,
+    /// Containers around the value being parsed: 1 for a JSON Lines line.
+    pub(crate) depth: usize,
 }
 
 impl Parser<'_> {
@@ -90,7 +108,7 @@ impl Parser<'_> {
         found
     }
 
-    fn skip_whitespace(&mut self) {
+    pub(crate) fn skip_whitespace(&mut self) {
         while self.peek().is_some_and(is_whitespace) {
             self.pos += 1;
         }
@@ -105,7 +123,7 @@ impl Parser<'_> {
     }
 
     /// One complete value, nested ones included.
-    fn value(&mut self) -> Result<Value> {
+    pub(crate) fn value(&mut self) -> Result<Value> {
         let mut stack: Vec<Frame> = Vec::new();
         'value: loop {
             self.skip_whitespace();
@@ -113,7 +131,7 @@ impl Parser<'_> {
             self.limits.check_data_nodes(self.nodes)?;
             let mut value = match self.bump() {
                 Some(open @ (b'[' | b'{')) => {
-                    let depth = u32::try_from(stack.len() + 1).unwrap_or(u32::MAX);
+                    let depth = u32::try_from(self.depth + stack.len() + 1).unwrap_or(u32::MAX);
                     self.limits.check_data_depth(depth)?;
                     self.skip_whitespace();
                     if open == b'[' {
@@ -536,8 +554,7 @@ mod tests {
             b"1\0",                 // UTF-16LE, one character
             b"{\0\0\0}\0\0\0",      // UTF-32LE
             b"\0\0\0{\0\0\0}",      // UTF-32BE
-            b"\xFF\xFE{\0}\0",      // UTF-16LE with BOM
-            b"\xFE\xFF\0{\0}",      // UTF-16BE with BOM
+            b"\xFF\xFE\0\0{\0\0\0", // UTF-32LE with BOM
             b"\0\0\xFE\xFF\0\0\0{", // UTF-32BE with BOM
         ] {
             assert!(
@@ -558,6 +575,23 @@ mod tests {
             assert_eq!(corrupt(input), "json: invalid UTF-8");
         }
         assert_eq!(corrupt(b"\0"), "json: unexpected character");
+        assert_eq!(corrupt(b"\xFF\xFE{\0}"), "json: invalid UTF-16");
+    }
+
+    #[test]
+    fn utf16_with_a_bom_reads_like_utf8() {
+        let json = r#"{"nome": "João", "itens": ["😀", 1.5]}"#;
+        let expected = decode(json.as_bytes()).unwrap();
+        let le: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain(json.encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        let be: Vec<u8> = [0xFE, 0xFF]
+            .into_iter()
+            .chain(json.encode_utf16().flat_map(u16::to_be_bytes))
+            .collect();
+        assert_eq!(decode(&le).unwrap(), expected);
+        assert_eq!(decode(&be).unwrap(), expected);
     }
 
     #[test]

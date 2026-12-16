@@ -1,6 +1,8 @@
 use midas_core::{Confidence, Probe};
 
-use crate::{is_whitespace, BOM};
+use midas_core::text::decode_text_head;
+
+use crate::is_whitespace;
 
 /// How much of the input the probe looks at.
 const HEAD: usize = 1024;
@@ -11,21 +13,18 @@ pub struct JsonProbe;
 impl Probe for JsonProbe {
     /// `Weak` when the first byte after a BOM and whitespace is `{`, or `[`
     /// followed by `]` or the start of a value (`[[` looks one level deeper),
-    /// so TOML's `[table]` and `[[array]]` are `No`. `No` for NUL bytes or
-    /// invalid UTF-8 in the first 1024 bytes, and for everything else: JSON
+    /// so TOML's `[table]` and `[[array]]` are `No`. The first 1024 bytes are
+    /// read as UTF-8, or UTF-16 after its BOM; `No` for NULs or invalid text, and for everything else: JSON
     /// has no magic, so a top-level scalar is not claimed.
     fn probe(&self, input: &[u8]) -> Confidence {
-        let head = &input[..input.len().min(HEAD)];
-        if head.contains(&0) {
+        // A character cut by the end of the head is fine; a bad byte is not.
+        let Some(text) = decode_text_head(input, HEAD) else {
+            return Confidence::No;
+        };
+        if text.contains('\0') {
             return Confidence::No;
         }
-        if let Err(err) = std::str::from_utf8(head) {
-            // A character cut by the end of the head is fine; a bad byte is not.
-            if err.error_len().is_some() || head.len() == input.len() {
-                return Confidence::No;
-            }
-        }
-        let rest = skip_whitespace(head.strip_prefix(BOM).unwrap_or(head));
+        let rest = skip_whitespace(text.as_bytes());
         let mut rest = match rest {
             [b'{', ..] => return Confidence::Weak,
             [b'[', rest @ ..] => skip_whitespace(rest),

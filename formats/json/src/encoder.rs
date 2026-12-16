@@ -17,19 +17,27 @@ impl Encoder for JsonEncoder {
     ///
     /// `ClassMismatch` for a non-data `Object`;
     /// `WouldLoseData("json: NaN or infinity")` for a non-finite float;
+    /// `WouldLoseData("json: binary data")` for `Bytes`;
     /// `UnsupportedFeature("json: unknown value kind")` for a `Value` variant
     /// added to core after this crate.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let mut out = String::new();
         // Recursion depth is the value's own depth, which decoders bound by
         // `max_data_depth`.
-        write_value(&mut out, obj.data()?, 0)?;
+        write_value(&mut out, obj.data()?, 0, true)?;
         out.push('\n');
         Ok(out.into_bytes())
     }
 }
 
-fn write_value(out: &mut String, value: &Value, level: usize) -> Result<()> {
+/// `pretty` is `indent=2`; otherwise one line, as `json.dumps` with no indent
+/// writes it: `", "` between items and `": "` after keys.
+pub(crate) fn write_value(
+    out: &mut String,
+    value: &Value,
+    level: usize,
+    pretty: bool,
+) -> Result<()> {
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(true) => out.push_str("true"),
@@ -42,34 +50,43 @@ fn write_value(out: &mut String, value: &Value, level: usize) -> Result<()> {
         Value::Array(items) => {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
-                item_start(out, index, level + 1);
-                write_value(out, item, level + 1)?;
+                item_start(out, index, level + 1, pretty);
+                write_value(out, item, level + 1, pretty)?;
             }
-            newline(out, level);
+            if pretty {
+                newline(out, level);
+            }
             out.push(']');
         }
         Value::Map(entries) => {
             out.push('{');
             for (index, (key, item)) in entries.iter().enumerate() {
-                item_start(out, index, level + 1);
+                item_start(out, index, level + 1, pretty);
                 write_string(out, key);
                 out.push_str(": ");
-                write_value(out, item, level + 1)?;
+                write_value(out, item, level + 1, pretty)?;
             }
-            newline(out, level);
+            if pretty {
+                newline(out, level);
+            }
             out.push('}');
         }
+        Value::Bytes(_) => return Err(Error::WouldLoseData("json: binary data")),
         _ => return Err(Error::UnsupportedFeature("json: unknown value kind")),
     }
     Ok(())
 }
 
-/// The `,` after the previous item, then the line of this one.
-fn item_start(out: &mut String, index: usize, level: usize) {
+/// The `,` after the previous item, then the line of this one, or a space.
+fn item_start(out: &mut String, index: usize, level: usize, pretty: bool) {
     if index > 0 {
         out.push(',');
     }
-    newline(out, level);
+    if pretty {
+        newline(out, level);
+    } else if index > 0 {
+        out.push(' ');
+    }
 }
 
 fn newline(out: &mut String, level: usize) {
