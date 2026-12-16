@@ -4,9 +4,12 @@
 use std::borrow::Cow;
 
 use midas_core::text::{decode_text, InvalidText};
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
+use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
 
 use crate::is_whitespace;
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 const END: Error = Error::Corrupt("json: unexpected end of input");
 const UNEXPECTED: Error = Error::Corrupt("json: unexpected character");
@@ -35,7 +38,7 @@ const LONE_SURROGATE: Error = Error::Corrupt("json: lone surrogate");
 pub struct JsonDecoder;
 
 impl Decoder for JsonDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         let text = text(input, limits)?;
         let text = &*text;
@@ -79,7 +82,7 @@ pub(crate) fn text<'a>(input: &'a [u8], limits: &Limits) -> Result<Cow<'a, str>>
 enum Frame {
     Array(Vec<Value>),
     /// The entries so far and the key of the value being parsed.
-    Map(Vec<(String, Value)>, String),
+    Map(Vec<(Cow<'static, str>, Value)>, String),
 }
 
 pub(crate) struct Parser<'a> {
@@ -149,7 +152,7 @@ impl Parser<'_> {
                         continue 'value;
                     }
                 }
-                Some(b'"') => Value::String(self.string()?),
+                Some(b'"') => Value::String(self.string()?.into()),
                 Some(b't') => self.literal("rue", Value::Bool(true))?,
                 Some(b'f') => self.literal("alse", Value::Bool(false))?,
                 Some(b'n') => self.literal("ull", Value::Null)?,
@@ -181,7 +184,7 @@ impl Parser<'_> {
                         }
                     }
                     Frame::Map(mut entries, key) => {
-                        entries.push((key, value));
+                        entries.push((key.into(), value));
                         match next {
                             Some(b',') => {
                                 let key = self.key()?;
@@ -341,11 +344,11 @@ impl Parser<'_> {
 
 /// Sorting is `O(n log n)`, where checking each new key against the earlier
 /// ones would be quadratic on a hostile object with many keys.
-fn has_duplicate(entries: &[(String, Value)]) -> bool {
+fn has_duplicate(entries: &[(Cow<'static, str>, Value)]) -> bool {
     if entries.len() < 2 {
         return false;
     }
-    let mut keys: Vec<&str> = entries.iter().map(|(key, _)| key.as_str()).collect();
+    let mut keys: Vec<&str> = entries.iter().map(|(key, _)| &**key).collect();
     keys.sort_unstable();
     keys.windows(2).any(|pair| pair[0] == pair[1])
 }
@@ -356,7 +359,7 @@ mod tests {
 
     fn decode_with(input: &[u8], limits: &Limits) -> Result<Value> {
         let object = JsonDecoder.decode(input, &DecodeContext::new(limits))?;
-        Ok(object.as_data().expect("data object").clone())
+        Ok(object.as_data().expect("data object").clone().into_owned())
     }
 
     fn decode(input: &[u8]) -> Result<Value> {
@@ -376,7 +379,7 @@ mod tests {
     }
 
     fn string(text: &str) -> Value {
-        Value::String(text.to_owned())
+        Value::String(text.to_owned().into())
     }
 
     #[test]

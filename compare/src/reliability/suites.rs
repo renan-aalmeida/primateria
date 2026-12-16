@@ -436,7 +436,7 @@ fn midas_eq(v: &Value, j: &Json) -> bool {
         (Value::Map(a), Json::Object(b)) => {
             a.len() == b.len()
                 && a.iter()
-                    .all(|(k, x)| b.get(k).is_some_and(|y| midas_eq(x, y)))
+                    .all(|(k, x)| b.get(&**k).is_some_and(|y| midas_eq(x, y)))
         }
         _ => false,
     }

@@ -29,7 +29,7 @@ const MAX_PROGRESSIVE_SCANS: usize = 500;
 pub struct JpegDecoder;
 
 impl Decoder for JpegDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         decode_frame(input, limits)
@@ -161,7 +161,7 @@ struct ScanState {
     eob_run: u32,
 }
 
-fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
+fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object<'static>> {
     let mut parser = Parser::new(input)?;
     let mut scan = parser
         .next_scan()?

@@ -2,6 +2,8 @@
 //! `HtmlEncoder`, compared with the spec's HTML. Raw HTML is escaped by design,
 //! so its examples fail; the floor below keeps the rest from regressing.
 
+use std::borrow::Cow;
+
 use midas_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object, Value};
 use midas_format_html::HtmlEncoder;
 use midas_format_json::JsonDecoder;
@@ -10,11 +12,11 @@ use midas_format_markdown::MarkdownDecoder;
 /// Examples that pass today; raise it when the parser improves.
 const FLOOR: usize = 580;
 
-fn field<'a>(example: &'a [(String, Value)], name: &str) -> &'a Value {
+fn field<'a, 'v>(example: &'a [(Cow<'v, str>, Value<'v>)], name: &str) -> &'a Value<'v> {
     &example.iter().find(|(key, _)| key == name).expect(name).1
 }
 
-fn text(value: &Value) -> &str {
+fn text<'a>(value: &'a Value<'_>) -> &'a str {
     match value {
         Value::String(s) => s,
         other => panic!("{other:?}"),

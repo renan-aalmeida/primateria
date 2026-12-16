@@ -296,7 +296,7 @@ mod tests {
     use crate::Mp3Decoder;
     use midas_core::{Audio, AudioBuffer, DecodeContext, Decoder, Limits};
 
-    fn tone(sample_rate: u32, channels: u16, frames: usize) -> Object {
+    fn tone(sample_rate: u32, channels: u16, frames: usize) -> Object<'static> {
         let samples = (0..frames * usize::from(channels))
             .map(|i| {
                 let n = usize::from(channels);

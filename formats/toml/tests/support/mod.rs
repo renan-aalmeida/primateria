@@ -3,7 +3,8 @@
 //! json crate; it reads only what `fixtures.py` writes and panics on
 //! anything else.
 
-use midas_core::Value;
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 
 /// JSON text as a `Value`. An integer literal (no `.`, `e` or `E`) is an
 /// `Int`, any other number a `Float`; `{"$float": "inf" | "-inf" | "nan"}`
@@ -51,7 +52,7 @@ impl Reader<'_> {
         match self.bytes[self.at] {
             b'{' => self.object(),
             b'[' => self.array(),
-            b'"' => Value::String(self.string()),
+            b'"' => Value::String(self.string().into()),
             b't' => self.word("true", Value::Bool(true)),
             b'f' => self.word("false", Value::Bool(false)),
             b'n' => self.word("null", Value::Null),
@@ -72,7 +73,7 @@ impl Reader<'_> {
             let key = self.string();
             self.ws();
             self.expect(b':');
-            entries.push((key, self.value()));
+            entries.push((key.into(), self.value()));
             self.ws();
             self.at += 1;
             match self.bytes[self.at - 1] {
@@ -82,7 +83,7 @@ impl Reader<'_> {
             }
         }
         match entries.as_slice() {
-            [(key, Value::String(name))] if key == "$float" => Value::Float(match name.as_str() {
+            [(key, Value::String(name))] if key == "$float" => Value::Float(match &**name {
                 "inf" => f64::INFINITY,
                 "-inf" => f64::NEG_INFINITY,
                 "nan" => f64::NAN,

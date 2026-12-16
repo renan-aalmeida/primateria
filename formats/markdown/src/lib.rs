@@ -23,7 +23,7 @@ const HEAD: usize = 1024;
 pub struct MarkdownDecoder;
 
 impl Decoder for MarkdownDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let input = input.strip_prefix(BOM).unwrap_or(input);

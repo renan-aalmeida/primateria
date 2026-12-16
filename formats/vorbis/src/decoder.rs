@@ -43,7 +43,7 @@ pub(crate) const REORDER: [&[usize]; 6] = [
 pub struct VorbisDecoder;
 
 impl Decoder for VorbisDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let stream = demux(input)?;

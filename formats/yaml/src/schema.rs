@@ -1,6 +1,9 @@
 //! The YAML 1.2 core schema for untagged plain scalars.
 
-use midas_core::{Error, Result, Value};
+use midas_core::{Error, Result};
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 /// The value of an untagged plain scalar: null, bool, int (decimal with an
 /// optional sign, `0o` octal, `0x` hex), float (`.inf`, `.nan`, decimals with
@@ -15,7 +18,7 @@ pub(crate) fn resolve_plain(text: &str) -> Result<Value> {
         ".inf" | ".Inf" | ".INF" | "+.inf" | "+.Inf" | "+.INF" => Value::Float(f64::INFINITY),
         "-.inf" | "-.Inf" | "-.INF" => Value::Float(f64::NEG_INFINITY),
         ".nan" | ".NaN" | ".NAN" => Value::Float(f64::NAN),
-        _ => return number(text).unwrap_or_else(|| Ok(Value::String(text.to_owned()))),
+        _ => return number(text).unwrap_or_else(|| Ok(Value::String(text.to_owned().into()))),
     })
 }
 
@@ -169,7 +172,11 @@ mod tests {
             "2001-12-14",
             "hello world",
         ] {
-            assert_eq!(resolve(text), Value::String(text.to_owned()), "{text}");
+            assert_eq!(
+                resolve(text),
+                Value::String(text.to_owned().into()),
+                "{text}"
+            );
         }
     }
 }

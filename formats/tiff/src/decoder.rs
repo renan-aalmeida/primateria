@@ -10,7 +10,7 @@ use crate::tags::{self, Ifd};
 pub struct TiffDecoder;
 
 impl Decoder for TiffDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let parsed = header::parse_header(input)?;
@@ -573,8 +573,10 @@ mod tests {
         build_tiff(ByteOrder::Little, tags, strips)
     }
 
-    fn decode(bytes: &[u8]) -> Result<Object> {
-        TiffDecoder.decode(bytes, &DecodeContext::new(&Limits::default()))
+    fn decode(bytes: &[u8]) -> Result<Object<'static>> {
+        TiffDecoder
+            .decode(bytes, &DecodeContext::new(&Limits::default()))
+            .map(Object::into_owned)
     }
 
     fn decode_error(bytes: &[u8]) -> Error {

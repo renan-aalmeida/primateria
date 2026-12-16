@@ -1,7 +1,8 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use midas_core::text::{decode_text, InvalidText};
-use midas_core::{DecodeContext, Decoder, Error, Object, Result, Value};
+use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
 use crate::reader::{detect, Reader};
 
@@ -32,7 +33,7 @@ use crate::reader::{detect, Reader};
 pub struct CsvDecoder;
 
 impl Decoder for CsvDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let text = decode_text(input).map_err(|bad| {
@@ -41,52 +42,118 @@ impl Decoder for CsvDecoder {
                 InvalidText::Utf16 => "csv: invalid UTF-16",
             })
         })?;
-        let text = &*text;
-        let mut reader = Reader::new(text, detect(text).0);
-
-        let mut nodes = 0u64;
-        let mut add_node = || {
-            nodes += 1;
-            limits.check_data_nodes(nodes)
+        // Fields borrow from the input; UTF-16 text was converted, so copy it out.
+        let value = match text {
+            Cow::Borrowed(text) => rows(text, limits)?,
+            Cow::Owned(text) => rows(&text, limits)?.into_owned(),
         };
-        add_node()?;
-        let mut header = Vec::new();
-        if !reader.next_record(&mut header, &mut add_node)? {
-            return Ok(Object::Data(Value::Array(Vec::new())));
-        }
-        let mut seen = HashSet::with_capacity(header.len());
-        if !header.iter().all(|name| seen.insert(name.as_ref())) {
-            return Err(Error::Corrupt("csv: duplicate column name"));
-        }
-        let keys: Vec<String> = header.into_iter().map(|name| name.into_owned()).collect();
-        let key_bytes: usize = keys.iter().map(String::len).sum();
+        Ok(Object::Data(value))
+    }
+}
 
-        let mut rows = Vec::new();
-        let mut copied = 0usize;
-        let mut fields = Vec::with_capacity(keys.len());
-        while reader.next_record(&mut fields, &mut add_node)? {
-            if fields.len() != keys.len() {
-                return Err(Error::Corrupt("csv: row has the wrong number of fields"));
-            }
-            if rows.is_empty() {
-                limits.check_data_depth(2)?;
-            }
-            add_node()?;
-            copied = copied.saturating_add(key_bytes);
-            if copied > limits.max_input_bytes {
-                return Err(Error::LimitExceeded("csv: repeated column names"));
-            }
-            let row = keys
-                .iter()
-                .cloned()
-                .zip(
-                    fields
-                        .drain(..)
-                        .map(|field| Value::String(field.into_owned())),
-                )
-                .collect();
-            rows.push(Value::Map(row));
+/// The records of `text` as a `Value::Array` of maps whose keys and fields
+/// borrow from `text`.
+fn rows<'t>(text: &'t str, limits: &Limits) -> Result<Value<'t>> {
+    let mut reader = Reader::new(text, detect(text).0);
+    let mut nodes = 0u64;
+    let mut add_node = || {
+        nodes += 1;
+        limits.check_data_nodes(nodes)
+    };
+    add_node()?;
+    let mut header = Vec::new();
+    if !reader.next_record(&mut header, &mut add_node)? {
+        return Ok(Value::Array(Vec::new()));
+    }
+    let mut seen = HashSet::with_capacity(header.len());
+    if !header.iter().all(|name| seen.insert(name.as_ref())) {
+        return Err(Error::Corrupt("csv: duplicate column name"));
+    }
+    let keys = header;
+    let key_bytes: usize = keys.iter().map(|key| key.len()).sum();
+
+    let mut rows = Vec::new();
+    let mut copied = 0usize;
+    let mut fields = Vec::with_capacity(keys.len());
+    while reader.next_record(&mut fields, &mut add_node)? {
+        if fields.len() != keys.len() {
+            return Err(Error::Corrupt("csv: row has the wrong number of fields"));
         }
-        Ok(Object::Data(Value::Array(rows)))
+        if rows.is_empty() {
+            limits.check_data_depth(2)?;
+        }
+        add_node()?;
+        copied = copied.saturating_add(key_bytes);
+        if copied > limits.max_input_bytes {
+            return Err(Error::LimitExceeded("csv: repeated column names"));
+        }
+        let row = keys
+            .iter()
+            .cloned()
+            .zip(fields.drain(..).map(Value::String))
+            .collect();
+        rows.push(Value::Map(row));
+    }
+    Ok(Value::Array(rows))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode(input: &[u8]) -> Value<'_> {
+        match CsvDecoder.decode(input, &DecodeContext::new(&Limits::default())) {
+            Ok(Object::Data(value)) => value,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// (key, field, borrowed key, borrowed field) of the first row's entries.
+    fn first_row(value: &Value<'_>) -> Vec<(String, String, bool, bool)> {
+        let Value::Array(rows) = value else {
+            panic!("{value:?}")
+        };
+        let Value::Map(row) = &rows[0] else {
+            panic!("{value:?}")
+        };
+        row.iter()
+            .map(|(key, field)| {
+                let Value::String(field) = field else {
+                    panic!("{field:?}")
+                };
+                let borrowed = |text: &Cow<'_, str>| matches!(text, Cow::Borrowed(_));
+                (
+                    key.to_string(),
+                    field.to_string(),
+                    borrowed(key),
+                    borrowed(field),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fields_borrow_from_the_input_unless_unescaped() {
+        let value = decode(b"a,\"b\"\"c\"\n1,\"x\"\"y\"\n");
+        assert_eq!(
+            first_row(&value),
+            [
+                ("a".into(), "1".into(), true, true),
+                ("b\"c".into(), "x\"y".into(), false, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn utf16_input_gives_the_same_values_owned() {
+        let mut input = vec![0xFF, 0xFE];
+        input.extend("a,b\n1,2\n".encode_utf16().flat_map(u16::to_le_bytes));
+        assert_eq!(
+            first_row(&decode(&input)),
+            [
+                ("a".into(), "1".into(), false, false),
+                ("b".into(), "2".into(), false, false),
+            ]
+        );
     }
 }

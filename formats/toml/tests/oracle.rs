@@ -9,10 +9,13 @@ mod support;
 
 use midas_core::{
     Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer,
-    Limits, Object, Probe, Result, Value,
+    Limits, Object, Probe, Result,
 };
 use midas_format_toml::{TomlDecoder, TomlEncoder, TomlProbe};
 use support::{parse_json, same_value};
+
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 
 const FIXTURES: [&str; 10] = [
     "toml-spec-example.toml",
@@ -37,7 +40,7 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn decode_with(bytes: &[u8], limits: &Limits) -> Result<Value> {
     let object = TomlDecoder.decode(bytes, &DecodeContext::new(limits))?;
-    Ok(object.as_data().expect("data object").clone())
+    Ok(object.as_data().expect("data object").clone().into_owned())
 }
 
 fn decode(bytes: &[u8]) -> Result<Value> {
@@ -52,7 +55,7 @@ fn map(entries: Vec<(&str, Value)>) -> Value {
     Value::Map(
         entries
             .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
+            .map(|(k, v)| (k.to_owned().into(), v))
             .collect(),
     )
 }

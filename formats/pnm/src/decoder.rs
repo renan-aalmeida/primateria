@@ -17,7 +17,7 @@ use crate::header::{parse_header, Cursor, TRUNCATED};
 pub struct PnmDecoder;
 
 impl Decoder for PnmDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let header = parse_header(input)?;

@@ -1,5 +1,6 @@
 //! TOML 1.0 encoder that keeps key order, so decode(encode(v)) == v.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use midas_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Value};
@@ -45,7 +46,7 @@ impl Encoder for TomlEncoder {
 fn table<'v>(
     out: &mut String,
     path: &mut Vec<&'v str>,
-    entries: &'v [(String, Value)],
+    entries: &'v [(Cow<'v, str>, Value<'v>)],
     depth: u32,
 ) -> Result<()> {
     Limits::default().check_data_depth(depth)?;
@@ -219,13 +220,8 @@ mod tests {
     use super::*;
     use midas_core::{Image, ImageBuffer};
 
-    fn map(entries: Vec<(&str, Value)>) -> Value {
-        Value::Map(
-            entries
-                .into_iter()
-                .map(|(k, v)| (k.to_owned(), v))
-                .collect(),
-        )
+    fn map(entries: Vec<(&'static str, Value<'static>)>) -> Value<'static> {
+        Value::Map(entries.into_iter().map(|(k, v)| (k.into(), v)).collect())
     }
 
     fn encode(value: Value) -> Result<String> {

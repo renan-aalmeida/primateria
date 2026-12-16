@@ -10,8 +10,11 @@
 
 use midas_core::{
     Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Limits, Object, Probe,
-    Result, Value,
+    Result,
 };
+
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 use midas_format_json::{JsonDecoder, JsonEncoder, JsonProbe};
 
 const FIXTURES: [&str; 7] = [
@@ -38,7 +41,7 @@ fn expected(name: &str) -> Vec<u8> {
 
 fn decode_with(bytes: &[u8], limits: &Limits) -> Result<Value> {
     match JsonDecoder.decode(bytes, &DecodeContext::new(limits))? {
-        Object::Data(value) => Ok(value),
+        Object::Data(value) => Ok(value.into_owned()),
         other => panic!("not a data object: {other:?}"),
     }
 }

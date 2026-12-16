@@ -2,11 +2,14 @@
 
 use std::borrow::Cow;
 
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
+use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
 
 use crate::strings::{self, is_control};
 use crate::table::{Tree, ROOT};
 use crate::{datetime, numbers};
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 /// Decodes TOML 1.0 into `Value::Map`, keys in source order: a table first
 /// named by a later header, such as `a` in `[a.b]`, takes its place when
@@ -31,7 +34,7 @@ use crate::{datetime, numbers};
 pub struct TomlDecoder;
 
 impl Decoder for TomlDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         if input.starts_with(&[0xFF, 0xFE]) || input.starts_with(&[0xFE, 0xFF]) {
@@ -165,7 +168,7 @@ impl<'a> Parser<'a> {
             Some(b'"' | b'\'') => {
                 let (text, end) = strings::string(self.src, self.at)?;
                 self.at = end;
-                Ok(Value::String(text))
+                Ok(Value::String(text.into()))
             }
             Some(b't') if rest.starts_with(b"true") => {
                 self.at += 4;
@@ -179,7 +182,7 @@ impl<'a> Parser<'a> {
                 let (text, len) =
                     datetime::parse(rest).ok_or(Error::Corrupt("toml: invalid datetime"))?;
                 self.at += len;
-                Ok(Value::DateTime(text))
+                Ok(Value::DateTime(text.into()))
             }
             Some(b) if b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'i' | b'n') => {
                 let len = rest
@@ -323,7 +326,7 @@ mod tests {
 
     fn decode_with(src: &str, limits: &Limits) -> Result<Value> {
         let object = TomlDecoder.decode(src.as_bytes(), &DecodeContext::new(limits))?;
-        Ok(object.as_data().expect("data object").clone())
+        Ok(object.as_data().expect("data object").clone().into_owned())
     }
 
     fn decode(src: &str) -> Result<Value> {
@@ -334,13 +337,13 @@ mod tests {
         Value::Map(
             entries
                 .into_iter()
-                .map(|(k, v)| (k.to_owned(), v))
+                .map(|(k, v)| (k.to_owned().into(), v))
                 .collect(),
         )
     }
 
     fn string(s: &str) -> Value {
-        Value::String(s.to_owned())
+        Value::String(s.to_owned().into())
     }
 
     fn corrupt(src: &str) -> &'static str {

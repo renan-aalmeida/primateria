@@ -39,7 +39,7 @@ impl<'a> DecodeContext<'a> {
     ///
     /// `LimitExceeded("nesting")` past depth 2; `UnsupportedFeature("nested
     /// image")` without a registry or without a decoder for `id`.
-    pub fn decode_nested(&self, id: FormatId, input: &[u8]) -> Result<Object> {
+    pub fn decode_nested<'i>(&self, id: FormatId, input: &'i [u8]) -> Result<Object<'i>> {
         let depth = self.depth + 1;
         if depth > MAX_NESTING_DEPTH {
             return Err(Error::LimitExceeded("nesting"));

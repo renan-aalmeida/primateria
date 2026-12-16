@@ -13,7 +13,7 @@ use crate::unfilter::unfilter;
 pub struct PngDecoder;
 
 impl Decoder for PngDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let rest = input
@@ -266,7 +266,7 @@ impl State {
         Ok(())
     }
 
-    fn finish(self) -> Result<Object> {
+    fn finish(self) -> Result<Object<'static>> {
         if !self.saw_idat {
             return Err(Error::Corrupt("png: missing IDAT"));
         }
@@ -865,7 +865,8 @@ mod tests {
                 &assemble(1, 1, 8, 6, 0, &chunks),
                 &DecodeContext::new(&Limits::default()),
             )
-            .unwrap();
+            .unwrap()
+            .into_owned();
         let image = object.as_image().unwrap();
         assert_eq!(image.meta.exif.as_deref(), Some(&exif[..]));
         assert_eq!(image.meta.orientation, Some(6));

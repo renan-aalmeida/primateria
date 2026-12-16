@@ -15,7 +15,7 @@ use crate::reader::Reader;
 pub struct GifDecoder;
 
 impl Decoder for GifDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let (width, height, rgba) = decode_rgba(input, ctx.limits())?;
         let buffer = ImageBuffer::rgba8(width, height, rgba)?;
         Ok(Object::Image(Image::new(buffer)))

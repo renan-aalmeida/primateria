@@ -4,14 +4,14 @@ use crate::{Audio, Class, Document, Error, Result, Value};
 
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
-pub enum Object {
+pub enum Object<'a> {
     Image(Image),
     Audio(Audio),
-    Data(Value),
+    Data(Value<'a>),
     Document(Document),
 }
 
-impl Object {
+impl<'a> Object<'a> {
     pub fn class(&self) -> Class {
         match self {
             Object::Image(_) => Class::Image,
@@ -35,7 +35,7 @@ impl Object {
         }
     }
 
-    pub fn as_data(&self) -> Option<&Value> {
+    pub fn as_data(&self) -> Option<&Value<'a>> {
         match self {
             Object::Data(value) => Some(value),
             _ => None,
@@ -60,13 +60,23 @@ impl Object {
     }
 
     /// For encoders: `ClassMismatch { from: self.class(), to: Data }` unless data.
-    pub fn data(&self) -> Result<&Value> {
+    pub fn data(&self) -> Result<&Value<'a>> {
         self.as_data().ok_or(self.mismatch(Class::Data))
     }
 
     /// For encoders: `ClassMismatch { from: self.class(), to: Document }` unless a document.
     pub fn document(&self) -> Result<&Document> {
         self.as_document().ok_or(self.mismatch(Class::Document))
+    }
+
+    /// The same object with no borrow from the input (see `Value::into_owned`).
+    pub fn into_owned(self) -> Object<'static> {
+        match self {
+            Object::Image(image) => Object::Image(image),
+            Object::Audio(audio) => Object::Audio(audio),
+            Object::Data(value) => Object::Data(value.into_owned()),
+            Object::Document(document) => Object::Document(document),
+        }
     }
 
     fn mismatch(&self, to: Class) -> Error {

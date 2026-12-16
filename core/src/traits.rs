@@ -15,9 +15,10 @@ pub trait Probe {
 }
 
 pub trait Decoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object>;
+    /// Text in a data value may borrow from `input`.
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>>;
 }
 
 pub trait Encoder {
-    fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>>;
+    fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> Result<Vec<u8>>;
 }

@@ -216,9 +216,9 @@ fn to_json(v: &Value) -> Json {
         Value::Bool(b) => Json::Bool(*b),
         Value::Int(i) => Json::from(*i),
         Value::Float(f) => Json::from(*f),
-        Value::String(s) | Value::DateTime(s) => Json::String(s.clone()),
+        Value::String(s) | Value::DateTime(s) => Json::String(s.to_string()),
         Value::Array(a) => Json::Array(a.iter().map(to_json).collect()),
-        Value::Map(m) => Json::Object(m.iter().map(|(k, v)| (k.clone(), to_json(v))).collect()),
+        Value::Map(m) => Json::Object(m.iter().map(|(k, v)| (k.to_string(), to_json(v))).collect()),
         other => panic!("unknown Midas value {other:?}"),
     }
 }

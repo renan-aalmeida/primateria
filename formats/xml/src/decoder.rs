@@ -31,28 +31,38 @@ const LINEAR: usize = 16;
 pub struct XmlDecoder;
 
 impl Decoder for XmlDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let utf16 = input.starts_with(&[0xFF, 0xFE]) || input.starts_with(&[0xFE, 0xFF]);
-        let converted;
-        let input = if utf16 {
-            converted = decode_text(input).map_err(|_| Error::Corrupt("xml: invalid UTF-16"))?;
-            converted.as_bytes()
-        } else {
-            input.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(input)
-        };
-        let input = normalize_newlines(input);
-        match std::str::from_utf8(&input) {
-            Ok(text) => Parser::new(text, limits, utf16)
-                .document()
-                .map(Object::Data),
-            Err(err) => {
-                // A declared non-UTF-8 encoding explains the bad bytes better.
-                let valid = std::str::from_utf8(&input[..err.valid_up_to()]).unwrap_or_default();
-                Parser::new(valid, limits, utf16).xml_decl()?;
-                Err(Error::Corrupt("xml: invalid UTF-8"))
-            }
+        if utf16 {
+            let converted =
+                decode_text(input).map_err(|_| Error::Corrupt("xml: invalid UTF-16"))?;
+            let value = parse(converted.as_bytes(), limits, true)?;
+            return Ok(Object::Data(value.into_owned()));
+        }
+        let input = input.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(input);
+        parse(input, limits, false).map(Object::Data)
+    }
+}
+
+/// The document's value; text and names borrow from `input` unless newlines
+/// had to be normalized.
+fn parse<'a>(input: &'a [u8], limits: &Limits, utf16: bool) -> Result<Value<'a>> {
+    match normalize_newlines(input) {
+        Cow::Borrowed(input) => parse_normalized(input, limits, utf16),
+        Cow::Owned(input) => parse_normalized(&input, limits, utf16).map(Value::into_owned),
+    }
+}
+
+fn parse_normalized<'a>(input: &'a [u8], limits: &Limits, utf16: bool) -> Result<Value<'a>> {
+    match std::str::from_utf8(input) {
+        Ok(text) => Parser::new(text, *limits, utf16).document(),
+        Err(err) => {
+            // A declared non-UTF-8 encoding explains the bad bytes better.
+            let valid = std::str::from_utf8(&input[..err.valid_up_to()]).unwrap_or_default();
+            Parser::new(valid, *limits, utf16).xml_decl()?;
+            Err(Error::Corrupt("xml: invalid UTF-8"))
         }
     }
 }
@@ -77,7 +87,7 @@ struct Frame<'a> {
     /// The element's map so far: `("@name", String)` per attribute in
     /// document order, then one entry per child name in order of first
     /// appearance.
-    map: Vec<(String, Value)>,
+    map: Vec<(Cow<'a, str>, Value<'a>)>,
     /// How many of `map`'s entries are attributes.
     attrs: usize,
     /// Child entries that became arrays: nodes, counted when the element
@@ -86,7 +96,8 @@ struct Frame<'a> {
     /// Child name → position among the child entries, for those past the
     /// first `LINEAR`.
     index: Option<HashMap<&'a str, usize>>,
-    text: String,
+    /// Borrowed from the input while it is one slice of it.
+    text: Cow<'a, str>,
     /// Where the text since the last child element's start tag begins.
     segment: usize,
 }
@@ -94,7 +105,7 @@ struct Frame<'a> {
 impl<'a> Frame<'a> {
     /// Adds a closed child's content: a new entry for a new name, else into
     /// that name's array.
-    fn push_child(&mut self, name: &'a str, value: Value) {
+    fn push_child(&mut self, name: &'a str, value: Value<'a>) {
         let children = &mut self.map[self.attrs..];
         let count = children.len();
         let found = children[..count.min(LINEAR)]
@@ -117,7 +128,7 @@ impl<'a> Frame<'a> {
                         .get_or_insert_with(HashMap::new)
                         .insert(name, count);
                 }
-                self.map.push((name.to_owned(), value));
+                self.map.push((Cow::Borrowed(name), value));
             }
         }
     }
@@ -126,23 +137,36 @@ impl<'a> Frame<'a> {
     /// a new one.
     fn end_segment(&mut self) {
         if self.text[self.segment..].chars().all(is_space) {
-            self.text.truncate(self.segment);
+            match &mut self.text {
+                Cow::Borrowed(text) => *text = &text[..self.segment],
+                Cow::Owned(text) => text.truncate(self.segment),
+            }
         }
         self.segment = self.text.len();
+    }
+}
+
+/// Appends `chunk` of the input to `text`, which stays a borrow of the input
+/// while it is empty or a single chunk.
+fn append<'a>(text: &mut Cow<'a, str>, chunk: &'a str) {
+    if text.is_empty() {
+        *text = Cow::Borrowed(chunk);
+    } else {
+        text.to_mut().push_str(chunk);
     }
 }
 
 struct Parser<'a> {
     text: &'a str,
     pos: usize,
-    limits: &'a Limits,
+    limits: Limits,
     nodes: u64,
     /// The input had a UTF-16 BOM, so the declaration may say UTF-16.
     utf16: bool,
 }
 
 impl<'a> Parser<'a> {
-    fn new(text: &'a str, limits: &'a Limits, utf16: bool) -> Self {
+    fn new(text: &'a str, limits: Limits, utf16: bool) -> Self {
         Parser {
             text,
             pos: 0,
@@ -212,7 +236,7 @@ impl<'a> Parser<'a> {
         self.limits.check_data_nodes(self.nodes)
     }
 
-    fn document(&mut self) -> Result<Value> {
+    fn document(&mut self) -> Result<Value<'a>> {
         if !self.text.chars().all(is_xml_char) {
             return Err(Error::Corrupt("xml: invalid character"));
         }
@@ -364,7 +388,7 @@ impl<'a> Parser<'a> {
 
     /// The root element, from its `<`, as `(name, content)`. Iterative: the
     /// open elements live in `stack`.
-    fn element(&mut self) -> Result<(String, Value)> {
+    fn element(&mut self) -> Result<(Cow<'a, str>, Value<'a>)> {
         let mut stack: Vec<Frame<'a>> = Vec::new();
         loop {
             // The cursor is at the `<` of a start tag.
@@ -383,7 +407,7 @@ impl<'a> Parser<'a> {
                     let value = self.finish(frame)?;
                     match stack.last_mut() {
                         Some(parent) => parent.push_child(name, value),
-                        None => return Ok((name.to_owned(), value)),
+                        None => return Ok((Cow::Borrowed(name), value)),
                     }
                 }
                 let Some(top) = stack.last_mut() else {
@@ -404,7 +428,7 @@ impl<'a> Parser<'a> {
                     let end = rest
                         .find("]]>")
                         .ok_or(Error::Corrupt("xml: unterminated CDATA section"))?;
-                    top.text.push_str(&rest[..end]);
+                    append(&mut top.text, &rest[..end]);
                     self.pos += end + 3;
                 } else if self.rest().starts_with("<!DOCTYPE") {
                     return Err(Error::UnsupportedFeature("xml: DOCTYPE"));
@@ -416,7 +440,7 @@ impl<'a> Parser<'a> {
                     top.end_segment();
                     break;
                 } else if self.eat("&") {
-                    self.reference(&mut top.text)?;
+                    self.reference(top.text.to_mut())?;
                 } else if self.peek().is_none() {
                     return Err(Error::Corrupt("xml: unclosed element"));
                 } else {
@@ -426,7 +450,7 @@ impl<'a> Parser<'a> {
                     if chunk.contains("]]>") {
                         return Err(Error::Corrupt("xml: ']]>' in text"));
                     }
-                    top.text.push_str(chunk);
+                    append(&mut top.text, chunk);
                     self.pos += len;
                 }
             }
@@ -446,7 +470,7 @@ impl<'a> Parser<'a> {
             attrs: 0,
             arrays: 0,
             index: None,
-            text: String::new(),
+            text: Cow::Borrowed(""),
             segment: 0,
         };
         // Attribute names past the first `LINEAR`.
@@ -481,7 +505,7 @@ impl<'a> Parser<'a> {
             let mut key = String::with_capacity(1 + attr.len());
             key.push('@');
             key.push_str(attr);
-            frame.map.push((key, Value::String(value)));
+            frame.map.push((Cow::Owned(key), Value::String(value)));
             frame.attrs += 1;
         }
     }
@@ -489,26 +513,26 @@ impl<'a> Parser<'a> {
     /// A quoted attribute value, normalized per XML 1.0 §3.3.3 for CDATA
     /// attributes: references are replaced, and literal whitespace becomes a
     /// space.
-    fn attr_value(&mut self) -> Result<String> {
+    fn attr_value(&mut self) -> Result<Cow<'a, str>> {
         let quote = match self.peek() {
             Some(quote @ (b'"' | b'\'')) => quote,
             _ => return Err(Error::Corrupt("xml: unquoted attribute value")),
         };
         self.pos += 1;
-        let mut value = String::new();
+        let mut value = Cow::Borrowed("");
         loop {
             let rest = self.rest();
             let len = rest
                 .bytes()
                 .position(|b| b == quote || matches!(b, b'<' | b'&' | b'\t' | b'\n' | b'\r'))
                 .ok_or(Error::Corrupt("xml: unterminated attribute value"))?;
-            value.push_str(&rest[..len]);
+            append(&mut value, &rest[..len]);
             self.pos += len + 1;
             match rest.as_bytes()[len] {
                 b'<' => return Err(Error::Corrupt("xml: '<' in attribute value")),
-                b'&' => self.reference(&mut value)?,
+                b'&' => self.reference(value.to_mut())?,
                 b if b == quote => return Ok(value),
-                _ => value.push(' '),
+                _ => value.to_mut().push(' '),
             }
         }
     }
@@ -554,7 +578,7 @@ impl<'a> Parser<'a> {
     }
 
     /// A closed element's content, by the Midas XML convention.
-    fn finish(&mut self, mut frame: Frame<'a>) -> Result<Value> {
+    fn finish(&mut self, mut frame: Frame<'a>) -> Result<Value<'a>> {
         if frame.map.is_empty() {
             return Ok(Value::String(frame.text));
         }
@@ -562,7 +586,10 @@ impl<'a> Parser<'a> {
             std::mem::take(&mut frame.text)
         } else {
             frame.end_segment();
-            frame.text.trim_matches(is_space).to_owned()
+            match frame.text {
+                Cow::Borrowed(text) => Cow::Borrowed(text.trim_matches(is_space)),
+                Cow::Owned(text) => Cow::Owned(text.trim_matches(is_space).to_owned()),
+            }
         };
         for _ in 0..frame.arrays {
             self.count_node()?;
@@ -570,8 +597,70 @@ impl<'a> Parser<'a> {
         let mut map = frame.map;
         if !text.is_empty() {
             self.count_node()?;
-            map.push(("#text".to_owned(), Value::String(text)));
+            map.push((Cow::Borrowed("#text"), Value::String(text)));
         }
         Ok(Value::Map(map))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode(input: &[u8]) -> Value<'_> {
+        match XmlDecoder.decode(input, &DecodeContext::new(&Limits::default())) {
+            Ok(Object::Data(value)) => value,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Every key and string of `value`, with whether it borrows the input.
+    fn strings<'v>(value: &'v Value<'_>, out: &mut Vec<(&'v str, bool)>) {
+        let borrowed = |text: &Cow<'_, str>| matches!(text, Cow::Borrowed(_));
+        match value {
+            Value::String(text) => out.push((text, borrowed(text))),
+            Value::Array(items) => items.iter().for_each(|item| strings(item, out)),
+            Value::Map(entries) => {
+                for (key, item) in entries {
+                    out.push((key, borrowed(key)));
+                    strings(item, out);
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn names_and_text_borrow_from_the_input_unless_rewritten() {
+        let input = b"<r a=\"1\" b=\"x&amp;y\"><n>text</n><n><![CDATA[cd]]></n>\
+            <m>a&lt;b</m> tail </r>";
+        let value = decode(input);
+        let mut found = Vec::new();
+        strings(&value, &mut found);
+        assert_eq!(
+            found,
+            [
+                ("r", true),
+                ("@a", false),
+                ("1", true),
+                ("@b", false),
+                ("x&y", false),
+                ("n", true),
+                ("text", true),
+                ("cd", true),
+                ("m", true),
+                ("a<b", false),
+                ("#text", true),
+                ("tail", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn crlf_input_gives_the_same_values_owned() {
+        let value = decode(b"<r>\r\n<n>a\r\nb</n>\r\n</r>");
+        let mut found = Vec::new();
+        strings(&value, &mut found);
+        assert_eq!(found, [("r", false), ("n", false), ("a\nb", false)]);
     }
 }

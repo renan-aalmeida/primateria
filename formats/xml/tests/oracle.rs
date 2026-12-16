@@ -14,8 +14,11 @@ mod support;
 
 use midas_core::{
     Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Limits, Object, Probe,
-    Result, Value,
+    Result,
 };
+
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 use midas_format_xml::{XmlDecoder, XmlEncoder, XmlProbe};
 
 const FIXTURES: [&str; 10] = [
@@ -41,7 +44,7 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn decode(bytes: &[u8]) -> Result<Value> {
     let object = XmlDecoder.decode(bytes, &DecodeContext::new(&Limits::default()))?;
-    Ok(object.as_data().expect("data object").clone())
+    Ok(object.as_data().expect("data object").clone().into_owned())
 }
 
 fn encode(value: &Value) -> Result<Vec<u8>> {

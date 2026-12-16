@@ -2,8 +2,11 @@
 //! per line, read as a `Value::Array` of the lines' values.
 
 use midas_core::{
-    Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Object, Probe, Result, Value,
+    Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Object, Probe, Result,
 };
+
+/// Every value this module builds owns its strings.
+type Value = midas_core::Value<'static>;
 
 use crate::decoder::{text, Parser};
 use crate::encoder::write_value;
@@ -21,7 +24,7 @@ use crate::JsonProbe;
 pub struct JsonlDecoder;
 
 impl Decoder for JsonlDecoder {
-    fn decode(&self, input: &[u8], ctx: &DecodeContext<'_>) -> Result<Object> {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         let text = text(input, limits)?;
         limits.check_data_nodes(1)?;
@@ -63,7 +66,7 @@ pub struct JsonlEncoder;
 
 impl Encoder for JsonlEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let Value::Array(items) = obj.data()? else {
+        let midas_core::Value::Array(items) = obj.data()? else {
             return Err(Error::WouldLoseData("jsonl: the top level must be a list"));
         };
         let mut out = String::new();
@@ -94,7 +97,7 @@ mod tests {
 
     fn decode_with(input: &[u8], limits: &Limits) -> Result<Value> {
         match JsonlDecoder.decode(input, &DecodeContext::new(limits))? {
-            Object::Data(value) => Ok(value),
+            Object::Data(value) => Ok(value.into_owned()),
             other => panic!("{other:?}"),
         }
     }
@@ -112,7 +115,7 @@ mod tests {
         Value::Map(
             entries
                 .iter()
-                .map(|(key, value)| (key.to_string(), value.clone()))
+                .map(|(key, value)| (key.to_string().into(), value.clone()))
                 .collect(),
         )
     }

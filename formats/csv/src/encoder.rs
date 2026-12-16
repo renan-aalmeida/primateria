@@ -47,18 +47,13 @@ impl Encoder for CsvEncoder {
         }
         let mut columns = HashMap::with_capacity(first.len());
         for (at, (key, _)) in first.iter().enumerate() {
-            if columns.insert(key.as_str(), at).is_some() {
+            if columns.insert(&**key, at).is_some() {
                 return Err(Error::WouldLoseData("csv: duplicate column name"));
             }
         }
         let single = first.len() == 1;
         let mut out = Vec::new();
-        write_record(
-            &mut out,
-            first.iter().map(|(key, _)| key.as_str()),
-            single,
-            true,
-        );
+        write_record(&mut out, first.iter().map(|(key, _)| &**key), single, true);
         let mut cells: Vec<Option<&Value>> = Vec::with_capacity(first.len());
         for row in rows {
             let Value::Map(row) = row else {
@@ -71,7 +66,7 @@ impl Encoder for CsvEncoder {
             cells.resize(first.len(), None);
             for (key, value) in row {
                 let cell = columns
-                    .get(key.as_str())
+                    .get(&**key)
                     .and_then(|&at| cells.get_mut(at))
                     .ok_or(DIFFERENT_COLUMNS)?;
                 if cell.replace(value).is_some() {
@@ -95,7 +90,7 @@ impl Encoder for CsvEncoder {
     }
 }
 
-fn text(value: &Value) -> Result<Cow<'_, str>> {
+fn text<'v>(value: &'v Value<'_>) -> Result<Cow<'v, str>> {
     Ok(match value {
         Value::String(text) | Value::DateTime(text) => Cow::Borrowed(text),
         Value::Int(int) => Cow::Owned(int.to_string()),

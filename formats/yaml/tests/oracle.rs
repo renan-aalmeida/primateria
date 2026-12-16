@@ -7,8 +7,11 @@ mod support;
 
 use midas_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
-    Probe, Result, Value,
+    Probe, Result,
 };
+
+/// Test values own their strings.
+type Value = midas_core::Value<'static>;
 use midas_format_yaml::{YamlDecoder, YamlEncoder, YamlProbe};
 use support::parse_json;
 
@@ -35,7 +38,7 @@ fn fixtures() -> Vec<(String, Vec<u8>, String)> {
 
 fn decode_with(bytes: &[u8], limits: &Limits) -> Result<Value> {
     let object = YamlDecoder.decode(bytes, &DecodeContext::new(limits))?;
-    Ok(object.as_data().expect("data object").clone())
+    Ok(object.as_data().expect("data object").clone().into_owned())
 }
 
 fn decode(bytes: &[u8]) -> Result<Value> {
@@ -54,14 +57,14 @@ fn assert_same(got: &Value, expected: &Value, what: &str) {
 }
 
 fn s(text: &str) -> Value {
-    Value::String(text.to_owned())
+    Value::String(text.to_owned().into())
 }
 
 fn map(entries: &[(&str, Value)]) -> Value {
     Value::Map(
         entries
             .iter()
-            .map(|(key, value)| (key.to_string(), value.clone()))
+            .map(|(key, value)| (key.to_string().into(), value.clone()))
             .collect(),
     )
 }
@@ -175,7 +178,7 @@ fn tricky_strings_stay_strings() {
         "a\"b'c",
     ];
     for text in tricky {
-        let value = Value::String(text.to_owned());
+        let value = Value::String(text.to_owned().into());
         let yaml = encode(&value);
         assert_same(
             &decode(&yaml).unwrap(),
@@ -227,7 +230,10 @@ fn encoder_writes_block_style() {
                 Value::Float(f64::NEG_INFINITY),
             ]),
         ),
-        ("when", Value::DateTime("1979-05-27T07:32:00Z".to_owned())),
+        (
+            "when",
+            Value::DateTime("1979-05-27T07:32:00Z".to_owned().into()),
+        ),
         ("quoted", s("1.0")),
         ("text", s("two\nlines")),
     ]);
