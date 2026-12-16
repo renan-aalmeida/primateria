@@ -107,3 +107,17 @@ fn our_encoder_round_trips_the_fixtures() {
         assert_eq!(image.buffer.data, oracle.as_raw().as_slice(), "{name}");
     }
 }
+
+/// Crops of the Kodak photo kodim23 written by libwebp, which bounds a prefix
+/// code's length list with `max_symbol` (Midas's own encoder never does):
+/// `ffmpeg -i kodim23.png -vf crop=N:N:300:200 -c:v libwebp -lossless 1 -frames:v 1 -fflags +bitexact`
+/// with ffmpeg 6.0, N = 32 and 64.
+#[test]
+fn libwebp_files_that_bound_code_lengths_match_oracle() {
+    for name in [
+        "webp-libwebp-lossless-32x32.webp",
+        "webp-libwebp-lossless-64x64.webp",
+    ] {
+        assert_matches_oracle(&fixture(name));
+    }
+}
