@@ -4,11 +4,15 @@
 //!
 //! Decoding is strict: no comments, trailing commas, `NaN`/`Infinity`,
 //! leading zeros or single quotes, and exactly one top-level value. Input is
-//! UTF-8; a BOM is skipped and UTF-16/32 is `UnsupportedFeature`. An integer
+//! UTF-8, or UTF-16 with a BOM; a UTF-8 BOM is skipped, and UTF-16 without
+//! a BOM or UTF-32 is `UnsupportedFeature`. An integer
 //! literal gives `Value::Int`, and `WouldLoseData` outside `i64`; a number
 //! with a fraction or exponent gives `Value::Float`, and `WouldLoseData` past
 //! the `f64` range. Duplicate keys are `Corrupt`. Nesting uses an explicit
 //! stack, so deep input never recurses.
+//!
+//! JSON Lines (`jsonl`) lives here too: one JSON value per line, read as an
+//! array of the lines' values and written one compact value per line.
 //!
 //! Encoding is byte-identical to Python's
 //! `json.dumps(value, indent=2, ensure_ascii=False)` plus a final `\n`, with
@@ -16,13 +20,13 @@
 
 mod decoder;
 mod encoder;
+mod lines;
 mod probe;
 
 pub use decoder::JsonDecoder;
 pub use encoder::JsonEncoder;
+pub use lines::{JsonlDecoder, JsonlEncoder, JsonlProbe};
 pub use probe::JsonProbe;
-
-const BOM: &[u8] = b"\xEF\xBB\xBF";
 
 /// JSON's four whitespace bytes (RFC 8259 section 2).
 fn is_whitespace(byte: u8) -> bool {
