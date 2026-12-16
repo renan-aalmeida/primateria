@@ -21,6 +21,9 @@ pub enum FormatId {
     Toml,
     Csv,
     Xml,
+    Jsonl,
+    Msgpack,
+    Cbor,
 }
 
 /// What kind of object a format holds. Conversion stays within one class.
@@ -71,6 +74,9 @@ impl FormatId {
         FormatId::Toml,
         FormatId::Csv,
         FormatId::Xml,
+        FormatId::Jsonl,
+        FormatId::Msgpack,
+        FormatId::Cbor,
     ];
 
     /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
@@ -96,12 +102,16 @@ impl FormatId {
             FormatId::Toml => "toml",
             FormatId::Csv => "csv",
             FormatId::Xml => "xml",
+            FormatId::Jsonl => "jsonl",
+            FormatId::Msgpack => "msgpack",
+            FormatId::Cbor => "cbor",
         }
     }
 
     /// Case-insensitive; also accepts `"jpg"` (= Jpeg), `"tif"` (= Tiff),
     /// the Netpbm extensions `"pbm"`, `"pgm"`, `"ppm"`, `"pam"` (= Pnm),
-    /// `"aif"`, `"aifc"` (= Aiff), `"ogg"`, `"oga"` (= Vorbis) and `"yml"` (= Yaml).
+    /// `"aif"`, `"aifc"` (= Aiff), `"ogg"`, `"oga"` (= Vorbis), `"yml"` (= Yaml)
+    /// and `"ndjson"` (= Jsonl).
     pub fn from_name(name: &str) -> Option<FormatId> {
         let lower = name.to_ascii_lowercase();
         match lower.as_str() {
@@ -125,6 +135,9 @@ impl FormatId {
             "toml" => Some(FormatId::Toml),
             "csv" => Some(FormatId::Csv),
             "xml" => Some(FormatId::Xml),
+            "jsonl" | "ndjson" => Some(FormatId::Jsonl),
+            "msgpack" => Some(FormatId::Msgpack),
+            "cbor" => Some(FormatId::Cbor),
             _ => None,
         }
     }
@@ -146,9 +159,14 @@ impl FormatId {
             FormatId::Wav | FormatId::Aiff | FormatId::Flac | FormatId::Mp3 | FormatId::Vorbis => {
                 Class::Audio
             }
-            FormatId::Json | FormatId::Yaml | FormatId::Toml | FormatId::Csv | FormatId::Xml => {
-                Class::Data
-            }
+            FormatId::Json
+            | FormatId::Yaml
+            | FormatId::Toml
+            | FormatId::Csv
+            | FormatId::Xml
+            | FormatId::Jsonl
+            | FormatId::Msgpack
+            | FormatId::Cbor => Class::Data,
         }
     }
 }
@@ -190,6 +208,7 @@ mod tests {
             ("ogg", FormatId::Vorbis),
             ("oga", FormatId::Vorbis),
             ("yml", FormatId::Yaml),
+            ("ndjson", FormatId::Jsonl),
         ] {
             assert_eq!(FormatId::from_name(alias), Some(id));
         }
@@ -206,10 +225,12 @@ mod tests {
         for name in ["wav", "aiff", "flac", "mp3", "vorbis"] {
             assert_eq!(class_of(name), Class::Audio, "{name}");
         }
-        for name in ["json", "yaml", "toml", "csv", "xml"] {
+        for name in [
+            "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor",
+        ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 20);
+        assert_eq!(FormatId::ALL.len(), 23);
     }
 
     #[test]

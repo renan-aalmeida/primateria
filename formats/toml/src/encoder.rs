@@ -151,6 +151,7 @@ fn inline_value(out: &mut String, value: &Value, depth: u32) -> Result<()> {
             }
             out.push_str(" }");
         }
+        Value::Bytes(_) => return Err(Error::WouldLoseData("toml: binary data")),
         _ => return Err(Error::WouldLoseData("toml: unknown value kind")),
     }
     Ok(())

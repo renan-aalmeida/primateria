@@ -104,6 +104,7 @@ fn text(value: &Value) -> Result<Cow<'_, str>> {
         Value::Bool(false) => Cow::Borrowed("false"),
         Value::Null => return Err(Error::WouldLoseData("csv: null")),
         Value::Array(_) | Value::Map(_) => return Err(Error::WouldLoseData("csv: nested values")),
+        Value::Bytes(_) => return Err(Error::WouldLoseData("csv: binary data")),
         _ => return Err(Error::UnsupportedFeature("csv: unknown value kind")),
     })
 }
