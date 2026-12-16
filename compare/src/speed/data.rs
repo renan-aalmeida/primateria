@@ -26,13 +26,9 @@ pub fn run(quick: bool) -> Vec<Row> {
             input,
             &bytes,
             quick,
-            (
-                "serde_json",
-                "",
-                "serde_json writes compact and midas indent 2",
-            ),
+            ("serde_json", "", "both indent 2"),
             |b| serde_json::from_slice::<Json>(b).unwrap(),
-            |t| serde_json::to_string(t).unwrap().into_bytes(),
+            |t| serde_json::to_string_pretty(t).unwrap().into_bytes(),
             |b| serde_json::from_slice(b).ok(),
         ));
 

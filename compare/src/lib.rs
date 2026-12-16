@@ -101,6 +101,9 @@ pub fn cap_memory(cap: usize) {
 
 // ---------------------------------------------------------------- timing
 
+/// Above this per run, `measure` and the Python scripts settle for 3 runs.
+pub const SLOW: Duration = Duration::from_secs(1);
+
 /// Median wall time of `f` over repeated runs, plus its peak heap bytes.
 pub struct Measurement {
     pub median: Duration,
@@ -109,15 +112,20 @@ pub struct Measurement {
 }
 
 /// One peak-memory run, warmup, then timed runs until both the time budget
-/// and the minimum run count are met. `quick` is for checking that the code
-/// runs, never for numbers.
+/// and the minimum run count are met. A case slower than `SLOW` per run gets
+/// no warmup and 3 timed runs. `quick` is for checking that the code runs,
+/// never for numbers.
 pub fn measure<R>(quick: bool, mut f: impl FnMut() -> R) -> Measurement {
-    let (warmup, budget, min_runs) = if quick {
+    let (mut warmup, budget, mut min_runs) = if quick {
         (1, Duration::from_millis(200), 3)
     } else {
         (3, Duration::from_secs(3), 10)
     };
+    let first = Instant::now();
     let peak = peak_bytes(&mut f);
+    if first.elapsed() > SLOW {
+        (warmup, min_runs) = (0, 3);
+    }
     for _ in 0..warmup {
         black_box(f());
     }

@@ -54,7 +54,11 @@ ENCODES = [
 def measure(f):
     """(median ns, runs): warmup, then runs until the budget and the minimum count are met."""
     warmup, budget, min_runs = (1, 200_000_000, 3) if QUICK else (3, 3_000_000_000, 10)
-    for _ in range(warmup):
+    t0 = time.perf_counter_ns()
+    f()
+    if time.perf_counter_ns() - t0 > 1e9:  # slow case: no more warmup, 3 runs (SLOW in src/lib.rs)
+        warmup, min_runs = 0, 3
+    for _ in range(warmup - 1):
         f()
     times = []
     start = time.perf_counter_ns()
