@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use crate::{Audio, Class, Error, Result, Value};
+use crate::{Audio, Class, Document, Error, Result, Value};
 
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -8,6 +8,7 @@ pub enum Object {
     Image(Image),
     Audio(Audio),
     Data(Value),
+    Document(Document),
 }
 
 impl Object {
@@ -16,6 +17,7 @@ impl Object {
             Object::Image(_) => Class::Image,
             Object::Audio(_) => Class::Audio,
             Object::Data(_) => Class::Data,
+            Object::Document(_) => Class::Document,
         }
     }
 
@@ -40,6 +42,13 @@ impl Object {
         }
     }
 
+    pub fn as_document(&self) -> Option<&Document> {
+        match self {
+            Object::Document(document) => Some(document),
+            _ => None,
+        }
+    }
+
     /// For encoders: `ClassMismatch { from: self.class(), to: Image }` unless an image.
     pub fn image(&self) -> Result<&Image> {
         self.as_image().ok_or(self.mismatch(Class::Image))
@@ -53,6 +62,11 @@ impl Object {
     /// For encoders: `ClassMismatch { from: self.class(), to: Data }` unless data.
     pub fn data(&self) -> Result<&Value> {
         self.as_data().ok_or(self.mismatch(Class::Data))
+    }
+
+    /// For encoders: `ClassMismatch { from: self.class(), to: Document }` unless a document.
+    pub fn document(&self) -> Result<&Document> {
+        self.as_document().ok_or(self.mismatch(Class::Document))
     }
 
     fn mismatch(&self, to: Class) -> Error {

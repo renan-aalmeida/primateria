@@ -24,6 +24,8 @@ pub enum FormatId {
     Jsonl,
     Msgpack,
     Cbor,
+    Markdown,
+    Html,
 }
 
 /// What kind of object a format holds. Conversion stays within one class.
@@ -33,15 +35,18 @@ pub enum Class {
     Image,
     Audio,
     Data,
+    /// Text with structure: headings, lists, links. Markdown and HTML.
+    Document,
 }
 
 impl Class {
-    /// `"image" | "audio" | "data"`.
+    /// `"image" | "audio" | "data" | "document"`.
     pub const fn as_str(self) -> &'static str {
         match self {
             Class::Image => "image",
             Class::Audio => "audio",
             Class::Data => "data",
+            Class::Document => "document",
         }
     }
 }
@@ -77,6 +82,8 @@ impl FormatId {
         FormatId::Jsonl,
         FormatId::Msgpack,
         FormatId::Cbor,
+        FormatId::Markdown,
+        FormatId::Html,
     ];
 
     /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
@@ -105,13 +112,15 @@ impl FormatId {
             FormatId::Jsonl => "jsonl",
             FormatId::Msgpack => "msgpack",
             FormatId::Cbor => "cbor",
+            FormatId::Markdown => "markdown",
+            FormatId::Html => "html",
         }
     }
 
     /// Case-insensitive; also accepts `"jpg"` (= Jpeg), `"tif"` (= Tiff),
     /// the Netpbm extensions `"pbm"`, `"pgm"`, `"ppm"`, `"pam"` (= Pnm),
-    /// `"aif"`, `"aifc"` (= Aiff), `"ogg"`, `"oga"` (= Vorbis), `"yml"` (= Yaml)
-    /// and `"ndjson"` (= Jsonl).
+    /// `"aif"`, `"aifc"` (= Aiff), `"ogg"`, `"oga"` (= Vorbis), `"yml"` (= Yaml),
+    /// `"ndjson"` (= Jsonl), `"md"` (= Markdown) and `"htm"` (= Html).
     pub fn from_name(name: &str) -> Option<FormatId> {
         let lower = name.to_ascii_lowercase();
         match lower.as_str() {
@@ -138,6 +147,8 @@ impl FormatId {
             "jsonl" | "ndjson" => Some(FormatId::Jsonl),
             "msgpack" => Some(FormatId::Msgpack),
             "cbor" => Some(FormatId::Cbor),
+            "markdown" | "md" => Some(FormatId::Markdown),
+            "html" | "htm" => Some(FormatId::Html),
             _ => None,
         }
     }
@@ -167,6 +178,7 @@ impl FormatId {
             | FormatId::Jsonl
             | FormatId::Msgpack
             | FormatId::Cbor => Class::Data,
+            FormatId::Markdown | FormatId::Html => Class::Document,
         }
     }
 }
@@ -209,6 +221,8 @@ mod tests {
             ("oga", FormatId::Vorbis),
             ("yml", FormatId::Yaml),
             ("ndjson", FormatId::Jsonl),
+            ("md", FormatId::Markdown),
+            ("htm", FormatId::Html),
         ] {
             assert_eq!(FormatId::from_name(alias), Some(id));
         }
@@ -230,7 +244,10 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 23);
+        for name in ["markdown", "html"] {
+            assert_eq!(class_of(name), Class::Document, "{name}");
+        }
+        assert_eq!(FormatId::ALL.len(), 25);
     }
 
     #[test]
