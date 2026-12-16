@@ -95,7 +95,7 @@ Ten image formats decode into the IR and encode from it. Every encoder accepts e
 
 | Format | Decode | Encode |
 |---|---|---|
-| PNG | every colour type at bit depth 1/2/4/8/16, `tRNS`, Adam7; 16-bit reduced to 8 | 8-bit RGBA, non-interlaced |
+| PNG | every colour type at bit depth 1/2/4/8/16, `tRNS`, Adam7; 16-bit reduced to 8 | 8-bit gray, gray+alpha, RGB or RGBA, non-interlaced, per-row filters |
 | JPEG | baseline and extended (`SOF1`) sequential, interleaved or not; progressive (`SOF2`); restart markers | baseline 4:4:4, quality 1–100 (default 90), alpha composited onto a background (default white) |
 | WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; still images | lossless `VP8L` |
 | BMP | 1/4/8/16/24/32 bpp, RLE4/RLE8, bitfields; `BI_JPEG`/`BI_PNG` payloads | 32-bpp `BITMAPV4HEADER` |
@@ -339,7 +339,7 @@ flowchart TB
         direction TB
         subgraph imagefmt["Image"]
             direction LR
-            PNG["midas-format-png<br/>1–16-bit, Adam7 decode · RGBA8 encode"]
+            PNG["midas-format-png<br/>1–16-bit, Adam7 decode · 8-bit encode"]
             WEBP["midas-format-webp<br/>VP8L, VP8, VP8X decode · VP8L encode"]
             JPEG["midas-format-jpeg<br/>baseline &amp; progressive decode · baseline encode"]
             BMP["midas-format-bmp<br/>BMP decode · 32-bpp encode"]

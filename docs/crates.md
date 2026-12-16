@@ -133,7 +133,7 @@ Decode **and** encode.
 
 - `PngProbe` is `Certain` for the 8-byte PNG signature.
 - `PngDecoder` handles every colour type — 0 gray, 2 RGB, 3 palette, 4 gray+alpha, 6 RGBA — at every bit depth the spec allows (1/2/4/8/16), plain or Adam7 interlaced, and always emits `Rgba8`: gray and palette expanded, `tRNS` applied (16-bit keys compared before scaling), 16-bit samples rounded to 8 bits as `(v + 128) / 257`. The first `eXIf` chunk fills `meta.exif` and `meta.orientation`. An APNG decodes as its default image.
-- `PngEncoder` accepts every pixel format and writes 8-bit RGBA, non-interlaced, filter 0 rows, a single `IDAT` (zlib via `miniz_oxide`) and `IEND`, with a `const` CRC-32 table.
+- `PngEncoder` accepts every pixel format and writes 8 bits per sample in the smallest colour type that holds the pixels exactly: 0 gray when R = G = B everywhere, 2 RGB when every alpha is 255, else 4 or 6. Rows are non-interlaced, each with the filter (None, Sub, Up, Average, Paeth) whose output has the smallest sum of absolute signed bytes, as libpng picks; then a single `IDAT` (zlib level 6 via `miniz_oxide`) and `IEND`, with a `const` CRC-32 table.
 
 <details>
 <summary><strong>Validation is strict</strong></summary>

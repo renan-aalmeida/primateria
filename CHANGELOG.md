@@ -69,6 +69,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 - TIFF honours the `Orientation` tag instead of rejecting values other than 1.
 - Every encoder accepts every `PixelFormat`: PNG, JPEG and BMP no longer return `UnsupportedFeature` for input other than `Rgba8`, and TIFF writes gray as RGB(A).
 - `midas-cli` uses the `midas` facade registry; its format features forward to the facade's.
+- PNG encoding writes the smallest colour type that holds the pixels exactly (gray, gray + alpha, RGB or RGBA) instead of always RGBA, and gives each row the filter libpng's heuristic picks (smallest sum of absolute signed bytes) instead of filter 0. Re-encoding a decoded photo, still at zlib level 6: 768x512 `kodim23` goes from 813,762 to 578,392 bytes and a 3072x2048 photo from 11,259,629 to 4,716,239, within 1.5% of Pillow. Encoding takes about 2.5x as long, mostly in DEFLATE.
 
 ### Fixed
 

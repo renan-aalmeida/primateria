@@ -1,7 +1,9 @@
 //! Differential tests: the `image` crate decodes what our encoder writes.
 
-use midas_core::{EncodeOptions, Encoder, Image, ImageBuffer, Object};
-use midas_format_png::PngEncoder;
+use midas_core::{
+    DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object,
+};
+use midas_format_png::{PngDecoder, PngEncoder};
 
 #[test]
 fn image_decodes_our_png_to_the_same_rgba() {
@@ -36,4 +38,52 @@ fn alpha_is_preserved() {
         .expect("oracle decode")
         .to_rgba8();
     assert_eq!(decoded.as_raw().as_slice(), data.as_slice());
+}
+
+/// 37×23 RGBA: gradients plus a small hash, so rows are neither flat nor repeated.
+fn pattern(grey: bool, opaque: bool) -> Vec<u8> {
+    let mut data = Vec::new();
+    for y in 0..23u32 {
+        for x in 0..37u32 {
+            let red = (x * 6 + (x * 7919 + y * 104_729) % 13) as u8;
+            let (green, blue) = if grey {
+                (red, red)
+            } else {
+                ((y * 11) as u8, (x * y) as u8)
+            };
+            let alpha = if opaque { 255 } else { (x * 5 + y * 3) as u8 };
+            data.extend_from_slice(&[red, green, blue, alpha]);
+        }
+    }
+    data
+}
+
+#[test]
+fn every_colour_type_round_trips_through_midas_and_image() {
+    for (grey, opaque, colour_type) in [
+        (true, true, 0),
+        (true, false, 4),
+        (false, true, 2),
+        (false, false, 6),
+    ] {
+        let data = pattern(grey, opaque);
+        let buffer = ImageBuffer::rgba8(37, 23, data.clone()).unwrap();
+        let png = PngEncoder
+            .encode(
+                &Object::Image(Image::new(buffer)),
+                &EncodeOptions::default(),
+            )
+            .expect("encode");
+        assert_eq!(png[25], colour_type);
+
+        let oracle = image::load_from_memory(&png)
+            .expect("oracle decode")
+            .to_rgba8();
+        assert_eq!(oracle.as_raw().as_slice(), data.as_slice());
+
+        let ours = PngDecoder
+            .decode(&png, &DecodeContext::new(&Limits::default()))
+            .expect("our decoder");
+        assert_eq!(ours.as_image().unwrap().buffer.data, data);
+    }
 }
