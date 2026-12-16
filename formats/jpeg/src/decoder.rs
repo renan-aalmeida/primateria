@@ -14,7 +14,7 @@ use midas_core::{
 };
 
 use crate::bitreader::BitReader;
-use crate::colour::DecodeTables;
+use crate::colour::{add_chroma, DecodeTables};
 use crate::huffman::{receive_extend, DecodeTable};
 use crate::idct::idct_islow;
 use crate::marker::{Frame, Parser, Scan, ScanComponent};
@@ -73,11 +73,63 @@ impl Plane {
         }
     }
 
-    fn at(&self, x: usize, y: usize) -> u8 {
+    /// Row `y`, empty past the last one.
+    fn row(&self, y: usize) -> &[u8] {
+        let start = y.saturating_mul(self.width);
         self.data
-            .get(y.saturating_mul(self.width).saturating_add(x))
-            .copied()
-            .unwrap_or(0)
+            .get(start..start.saturating_add(self.width))
+            .unwrap_or(&[])
+    }
+}
+
+/// Upsamples the planes (nearest neighbour) and converts them to RGBA, one
+/// output row at a time.
+fn to_rgba(frame: &Frame, planes: &[Plane], rgba: &mut [u8]) {
+    let (max_h, max_v) = max_sampling(frame);
+    let (max_h, max_v) = (max_h as usize, max_v as usize);
+    let color = DecodeTables::new();
+    for (y, out) in rgba
+        .chunks_exact_mut(usize::from(frame.width) * 4)
+        .enumerate()
+    {
+        // Component `index`'s samples for this row, and its horizontal factor.
+        let row = |index: usize| {
+            let component = &frame.components[index];
+            let row = planes[index].row(y * usize::from(component.v) / max_v);
+            (row, usize::from(component.h))
+        };
+        if planes.len() == 1 {
+            // A lone component's factors are the maxima: samples map 1:1.
+            for (pixel, &luma) in out.chunks_exact_mut(4).zip(row(0).0) {
+                pixel.copy_from_slice(&[luma, luma, luma, 255]);
+            }
+            continue;
+        }
+        let ((luma, luma_h), (cb, cb_h), (cr, cr_h)) = (row(0), row(1), row(2));
+        if luma_h == max_h && cb_h == cr_h && max_h % cb_h == 0 {
+            // Full-width luma, chroma shared by runs of `max_h / cb_h` pixels
+            // (4:4:4, 4:2:2, 4:2:0, 4:1:1): one chroma lookup per run.
+            let run = max_h / cb_h;
+            let runs = out.chunks_mut(run * 4).zip(luma.chunks(run));
+            for (((pixels, luma), &cb), &cr) in runs.zip(cb).zip(cr) {
+                let offsets = color.chroma(cb, cr);
+                for (pixel, &luma) in pixels.chunks_exact_mut(4).zip(luma) {
+                    let [r, g, b] = add_chroma(luma, offsets);
+                    pixel.copy_from_slice(&[r, g, b, 255]);
+                }
+            }
+        } else {
+            let sample =
+                |row: &[u8], h: usize, x: usize| row.get(x * h / max_h).copied().unwrap_or(0);
+            for (x, pixel) in out.chunks_exact_mut(4).enumerate() {
+                let [r, g, b] = color.ycbcr_to_rgb(
+                    sample(luma, luma_h, x),
+                    sample(cb, cb_h, x),
+                    sample(cr, cr_h, x),
+                );
+                pixel.copy_from_slice(&[r, g, b, 255]);
+            }
+        }
     }
 }
 
@@ -271,40 +323,7 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object> {
     let output_len = ImageBuffer::expected_len(width, height, PixelFormat::Rgba8)
         .ok_or(Error::LimitExceeded("pixels"))?;
     let mut rgba = vec![0u8; output_len];
-    let width_usize = width as usize;
-
-    if frame.components.len() == 1 {
-        let luma = &planes[0];
-        for y in 0..height as usize {
-            for x in 0..width_usize {
-                let value = luma.at(x, y);
-                let offset = (y * width_usize + x) * 4;
-                rgba[offset..offset + 4].copy_from_slice(&[value, value, value, 255]);
-            }
-        }
-    } else {
-        let components = &frame.components;
-        let chroma = [&components[1], &components[2]];
-        let color = DecodeTables::new();
-        let luma_h = usize::from(components[0].h);
-        let luma_v = usize::from(components[0].v);
-        let max_h = max_h as usize;
-        let max_v = max_v as usize;
-        for y in 0..height as usize {
-            for x in 0..width_usize {
-                let luma = planes[0].at(x * luma_h / max_h, y * luma_v / max_v);
-                let cb_x = x * usize::from(chroma[0].h) / max_h;
-                let cb_y = y * usize::from(chroma[0].v) / max_v;
-                let cr_x = x * usize::from(chroma[1].h) / max_h;
-                let cr_y = y * usize::from(chroma[1].v) / max_v;
-                let cb = planes[1].at(cb_x, cb_y);
-                let cr = planes[2].at(cr_x, cr_y);
-                let [r, g, b] = color.ycbcr_to_rgb(luma, cb, cr);
-                let offset = (y * width_usize + x) * 4;
-                rgba[offset..offset + 4].copy_from_slice(&[r, g, b, 255]);
-            }
-        }
-    }
+    to_rgba(&frame, &planes, &mut rgba);
 
     let mut image = Image::new(ImageBuffer::rgba8(width, height, rgba)?);
     if let Some(exif) = parser.exif {
@@ -709,8 +728,7 @@ mod tests {
             .expect("SOF0 marker")
     }
 
-    /// MCU grid and per-plane block dimensions for a sampling layout.
-    fn layout(width: u16, height: u16, factors: &[(u8, u8)]) -> ((u32, u32), Vec<(u32, u32)>) {
+    fn test_frame(width: u16, height: u16, factors: &[(u8, u8)]) -> Frame {
         let components = factors
             .iter()
             .enumerate()
@@ -721,12 +739,17 @@ mod tests {
                 quant_table: 0,
             })
             .collect();
-        let frame = Frame {
+        Frame {
             width,
             height,
             progressive: false,
             components,
-        };
+        }
+    }
+
+    /// MCU grid and per-plane block dimensions for a sampling layout.
+    fn layout(width: u16, height: u16, factors: &[(u8, u8)]) -> ((u32, u32), Vec<(u32, u32)>) {
+        let frame = test_frame(width, height, factors);
         let (max_h, max_v) = max_sampling(&frame);
         let (mcu_cols, mcu_rows) = mcu_grid(u32::from(width), u32::from(height), max_h, max_v);
         let planes = frame
@@ -740,6 +763,76 @@ mod tests {
             })
             .collect();
         ((mcu_cols, mcu_rows), planes)
+    }
+
+    /// The per-pixel converter `to_rgba` replaced, kept as its oracle.
+    fn per_pixel_rgba(frame: &Frame, planes: &[Plane]) -> Vec<u8> {
+        let at = |plane: &Plane, x: usize, y: usize| {
+            plane
+                .data
+                .get(y.saturating_mul(plane.width).saturating_add(x))
+                .copied()
+                .unwrap_or(0)
+        };
+        let (max_h, max_v) = max_sampling(frame);
+        let (max_h, max_v) = (max_h as usize, max_v as usize);
+        let color = DecodeTables::new();
+        let mut rgba = Vec::new();
+        for y in 0..usize::from(frame.height) {
+            for x in 0..usize::from(frame.width) {
+                let sample = |index: usize| {
+                    let component = &frame.components[index];
+                    let sample_x = x * usize::from(component.h) / max_h;
+                    at(
+                        &planes[index],
+                        sample_x,
+                        y * usize::from(component.v) / max_v,
+                    )
+                };
+                if planes.len() == 1 {
+                    let value = at(&planes[0], x, y);
+                    rgba.extend([value, value, value, 255]);
+                } else {
+                    let [r, g, b] = color.ycbcr_to_rgb(sample(0), sample(1), sample(2));
+                    rgba.extend([r, g, b, 255]);
+                }
+            }
+        }
+        rgba
+    }
+
+    #[test]
+    fn row_conversion_matches_the_per_pixel_reference_for_every_layout() {
+        let factors: Vec<(u8, u8)> = (1..=4).flat_map(|h| (1..=4).map(move |v| (h, v))).collect();
+        let mut layouts: Vec<Vec<(u8, u8)>> = factors.iter().map(|&f| vec![f]).collect();
+        for &a in &factors {
+            for &b in &factors {
+                for &c in &factors {
+                    if [a, b, c].iter().map(|&(h, v)| h * v).sum::<u8>() <= 10 {
+                        layouts.push(vec![a, b, c]);
+                    }
+                }
+            }
+        }
+        let mut seed = 0x2545_F491u32;
+        for factors in &layouts {
+            for (width, height) in [(1, 1), (7, 5), (35, 19)] {
+                let frame = test_frame(width, height, factors);
+                let (_, blocks) = layout(width, height, factors);
+                let mut planes: Vec<Plane> = blocks
+                    .iter()
+                    .map(|&(wide, high)| Plane::new(wide, high).unwrap())
+                    .collect();
+                for sample in planes.iter_mut().flat_map(|plane| plane.data.iter_mut()) {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    *sample = (seed >> 24) as u8;
+                }
+                let mut rgba = vec![0u8; usize::from(width) * usize::from(height) * 4];
+                to_rgba(&frame, &planes, &mut rgba);
+                let expected = per_pixel_rgba(&frame, &planes);
+                assert!(rgba == expected, "{factors:?} at {width}x{height}");
+            }
+        }
     }
 
     type LayoutCase = (&'static str, Vec<(u8, u8)>, (u32, u32), Vec<(u32, u32)>);
