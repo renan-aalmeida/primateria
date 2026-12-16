@@ -83,7 +83,7 @@ pub fn run(quick: bool) -> Vec<Row> {
         ));
 
         let bytes = file(FormatId::Xml);
-        rows.extend(case(
+        let mut xml = case(
             FormatId::Xml,
             input,
             &bytes,
@@ -99,7 +99,9 @@ pub fn run(quick: bool) -> Vec<Row> {
                 let doc = roxmltree::Document::parse(std::str::from_utf8(b).ok()?).ok()?;
                 Some(xml_json(&doc))
             },
-        ));
+        );
+        xml[1].lib = "quick-xml".into(); // the crate that writes; roxmltree only holds the tree
+        rows.extend(xml);
     }
     rows
 }
