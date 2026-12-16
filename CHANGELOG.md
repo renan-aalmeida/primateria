@@ -56,6 +56,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Changed
 
+- Faster decoding of PNM, TGA, BMP and QOI, now about as fast as `image` (0.8–1.6×, from 0.07–0.75×). PNM copies maxval-255 samples instead of dividing each one; TGA reserves its RLE buffer and swaps blue and red in place, and peaks at the output size instead of 2.8×; 24-bit BMP converts a row at a time; QOI matches each op as a slice pattern with a constant channel count.
 - **Breaking:** `Probe::probe(&self, input: &[u8]) -> Confidence` sees the whole input; it used to get the first 16 bytes and return `Option<FormatId>`. `Registry::probe` picks the highest confidence, and the first registered probe wins a tie.
 - **Breaking:** `Decoder::decode(&self, input, ctx: &DecodeContext)` replaces `decode(&self, input, limits: &Limits)`. Read the limits with `ctx.limits()`; build a context with `DecodeContext::new(&limits)` to call a decoder on its own.
 - **Breaking:** `Object`, `PixelFormat`, `ColorSpace`, `Metadata`, `FormatId` and `Error` are `#[non_exhaustive]`. Matches outside `midas-core` need a wildcard arm, `Metadata` can no longer be built with a struct literal, and `FormatId::ALL` is a `&'static [FormatId]` slice.

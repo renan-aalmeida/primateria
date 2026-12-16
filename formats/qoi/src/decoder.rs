@@ -5,7 +5,7 @@ use midas_core::{
 };
 
 use crate::header::{
-    hash, parse_header, HEADER_LEN, MAX_RUN, OP_DIFF, OP_INDEX, OP_LUMA, OP_RGB, OP_RGBA,
+    hash, parse_header, HEADER_LEN, MAX_RUN, OP_DIFF, OP_INDEX, OP_LUMA, OP_RGB, OP_RGBA, OP_RUN,
 };
 
 /// Decodes QOI into `Rgba8` (4 channels) or `Rgb8` (3 channels), with
@@ -40,62 +40,14 @@ impl Decoder for QoiDecoder {
         } else {
             PixelFormat::Rgb8
         };
-        let channels = format.bytes_per_pixel();
         let len = ImageBuffer::expected_len(width, height, format)
             .ok_or(Error::LimitExceeded("pixels"))?;
-
-        let mut data = Vec::with_capacity(len);
-        let mut index = [[0u8; 4]; 64];
-        // The stream always carries alpha; 3-channel output drops it per pixel.
-        let mut px = [0u8, 0, 0, 255];
-        let mut bytes = ops.iter().copied();
-        let mut next = || bytes.next().ok_or(Error::Corrupt("qoi: truncated data"));
-        while data.len() < len {
-            let tag = next()?;
-            let mut run = 1;
-            match tag {
-                OP_RGB => {
-                    px[0] = next()?;
-                    px[1] = next()?;
-                    px[2] = next()?;
-                }
-                OP_RGBA => {
-                    for channel in &mut px {
-                        *channel = next()?;
-                    }
-                }
-                _ => match tag & 0xC0 {
-                    OP_INDEX => px = index[usize::from(tag)],
-                    OP_DIFF => {
-                        px[0] = px[0].wrapping_add((tag >> 4) & 3).wrapping_sub(2);
-                        px[1] = px[1].wrapping_add((tag >> 2) & 3).wrapping_sub(2);
-                        px[2] = px[2].wrapping_add(tag & 3).wrapping_sub(2);
-                    }
-                    OP_LUMA => {
-                        let second = next()?;
-                        let vg = (tag & 0x3F).wrapping_sub(32);
-                        px[0] = px[0]
-                            .wrapping_add(vg)
-                            .wrapping_add(second >> 4)
-                            .wrapping_sub(8);
-                        px[1] = px[1].wrapping_add(vg);
-                        px[2] = px[2]
-                            .wrapping_add(vg)
-                            .wrapping_add(second & 0x0F)
-                            .wrapping_sub(8);
-                    }
-                    _ => run = usize::from(tag & 0x3F) + 1,
-                },
-            }
-            // Like the reference decoder, every op (runs included) updates the index.
-            index[hash(px)] = px;
-            if data.len() + run * channels > len {
-                return Err(Error::Corrupt("qoi: run overflows image"));
-            }
-            for _ in 0..run {
-                data.extend_from_slice(&px[..channels]);
-            }
-        }
+        // A constant channel count lets each pixel be a fixed-size copy.
+        let data = if header.channels == 4 {
+            decode_ops::<4>(ops, len)?
+        } else {
+            decode_ops::<3>(ops, len)?
+        };
 
         let mut image = Image::new(ImageBuffer::new(width, height, format, data)?);
         image.color = if header.colorspace == 1 {
@@ -105,6 +57,78 @@ impl Decoder for QoiDecoder {
         };
         Ok(Object::Image(image))
     }
+}
+
+/// The op stream to `len` bytes of `N`-channel pixels. Each op is matched as
+/// a slice pattern, so one length check covers all its bytes; an op cut short
+/// by the end of the input matches nothing and is `truncated data`.
+fn decode_ops<const N: usize>(mut ops: &[u8], len: usize) -> Result<Vec<u8>> {
+    let mut data = vec![0u8; len];
+    let mut pixels = data.as_chunks_mut::<N>().0;
+    let mut index = [[0u8; 4]; 64];
+    // The stream always carries alpha; 3-channel output drops it per pixel.
+    let mut px = [0u8, 0, 0, 255];
+    while let [out, rest @ ..] = pixels {
+        pixels = rest;
+        match *ops {
+            [OP_RGB, r, g, b, ref tail @ ..] => {
+                px[..3].copy_from_slice(&[r, g, b]);
+                ops = tail;
+            }
+            [OP_RGBA, r, g, b, a, ref tail @ ..] => {
+                px = [r, g, b, a];
+                ops = tail;
+            }
+            [tag @ OP_INDEX..OP_DIFF, ref tail @ ..] => {
+                px = index[usize::from(tag & 0x3F)];
+                ops = tail;
+            }
+            [tag @ OP_DIFF..OP_LUMA, ref tail @ ..] => {
+                px[0] = px[0].wrapping_add((tag >> 4) & 3).wrapping_sub(2);
+                px[1] = px[1].wrapping_add((tag >> 2) & 3).wrapping_sub(2);
+                px[2] = px[2].wrapping_add(tag & 3).wrapping_sub(2);
+                ops = tail;
+            }
+            [tag @ OP_LUMA..OP_RUN, second, ref tail @ ..] => {
+                let vg = (tag & 0x3F).wrapping_sub(32);
+                px[0] = px[0]
+                    .wrapping_add(vg)
+                    .wrapping_add(second >> 4)
+                    .wrapping_sub(8);
+                px[1] = px[1].wrapping_add(vg);
+                px[2] = px[2]
+                    .wrapping_add(vg)
+                    .wrapping_add(second & 0x0F)
+                    .wrapping_sub(8);
+                ops = tail;
+            }
+            // Up to OP_RGB: a cut-short RGB or RGBA op is not a run.
+            [tag @ OP_RUN..OP_RGB, ref tail @ ..] => {
+                let more = usize::from(tag & 0x3F);
+                if more > pixels.len() {
+                    return Err(Error::Corrupt("qoi: run overflows image"));
+                }
+                index[hash(px)] = px;
+                let value = first::<N>(px);
+                *out = value;
+                let (run, rest) = pixels.split_at_mut(more);
+                run.fill(value);
+                pixels = rest;
+                ops = tail;
+                continue;
+            }
+            _ => return Err(Error::Corrupt("qoi: truncated data")),
+        }
+        // Like the reference decoder, every op (runs included) updates the index.
+        index[hash(px)] = px;
+        *out = first::<N>(px);
+    }
+    Ok(data)
+}
+
+/// The first `N` (3 or 4) channels of `px`.
+fn first<const N: usize>(px: [u8; 4]) -> [u8; N] {
+    std::array::from_fn(|i| px[i])
 }
 
 #[cfg(test)]
@@ -252,12 +276,14 @@ mod tests {
             decode(&file),
             Err(Error::Corrupt("qoi: truncated data"))
         ));
-        // A multi-byte op cut short.
-        let file = &qoi(1, 1, 4, 0, &[0xFF, 1, 2, 3, 4])[..HEADER_LEN + 3];
-        assert!(matches!(
-            decode(file),
-            Err(Error::Corrupt("qoi: truncated data"))
-        ));
+        // A multi-byte op cut short, not read as a run.
+        for op in [&[0xFF, 1, 2, 3, 4][..], &[0xFE, 1, 2, 3]] {
+            let file = &qoi(1, 1, 4, 0, op)[..HEADER_LEN + 3];
+            assert!(matches!(
+                decode(file),
+                Err(Error::Corrupt("qoi: truncated data"))
+            ));
+        }
     }
 
     #[test]

@@ -55,37 +55,69 @@ impl Decoder for TgaDecoder {
 
         let out_len =
             ImageBuffer::expected_len(header.width, header.height, format).ok_or(TOO_BIG)?;
-        let mut out = vec![0u8; out_len];
         let channels = format.bytes_per_pixel();
-        let (width, height) = (header.width as usize, header.height as usize);
-        for (i, bytes) in raw.chunks_exact(bpp).enumerate() {
-            let (row, col) = (i / width, i % width);
-            let x = if header.right_to_left {
-                width - 1 - col
-            } else {
-                col
-            };
-            let y = if header.top_down {
-                row
-            } else {
-                height - 1 - row
-            };
-            let rgba = match header.kind {
-                Kind::ColorMapped => lookup(&palette, header.map_first, bytes[0])?,
-                Kind::TrueColor => color(bytes, alpha)?,
-                Kind::Gray => gray(bytes, alpha)?,
-            };
-            let pixel = if format == PixelFormat::GrayAlpha8 {
-                [rgba[0], rgba[3], 0, 0]
-            } else {
-                rgba
-            };
-            let at = (y * width + x) * channels;
-            out[at..at + channels].copy_from_slice(&pixel[..channels]);
-        }
+        // Pixels in file order first, then `orient` puts them upright.
+        let mut out = match (header.kind, bpp, channels) {
+            // 24-bit to RGB and 32-bit to RGBA: only blue and red trade places.
+            (Kind::TrueColor, 3, 3) => swap_red_blue::<3>(raw.into_owned()),
+            (Kind::TrueColor, 4, 4) => swap_red_blue::<4>(raw.into_owned()),
+            _ => {
+                let mut out = vec![0u8; out_len];
+                for (dst, bytes) in out.chunks_exact_mut(channels).zip(raw.chunks_exact(bpp)) {
+                    let rgba = match header.kind {
+                        Kind::ColorMapped => lookup(&palette, header.map_first, bytes[0])?,
+                        Kind::TrueColor => color(bytes, alpha)?,
+                        Kind::Gray => gray(bytes, alpha)?,
+                    };
+                    let pixel = if format == PixelFormat::GrayAlpha8 {
+                        [rgba[0], rgba[3], 0, 0]
+                    } else {
+                        rgba
+                    };
+                    dst.copy_from_slice(&pixel[..channels]);
+                }
+                out
+            }
+        };
+        orient(
+            &mut out,
+            header.width as usize * channels,
+            channels,
+            &header,
+        );
 
         let buffer = ImageBuffer::new(header.width, header.height, format, out)?;
         Ok(Object::Image(Image::new(buffer)))
+    }
+}
+
+/// BGR(A) pixels of `N` bytes to RGB(A), in place.
+fn swap_red_blue<const N: usize>(mut data: Vec<u8>) -> Vec<u8> {
+    for pixel in data.as_chunks_mut::<N>().0 {
+        pixel.swap(0, 2);
+    }
+    data
+}
+
+/// Rows of `row_len` bytes in file order to top-down, left-to-right.
+fn orient(out: &mut [u8], row_len: usize, channels: usize, header: &Header) {
+    if header.right_to_left {
+        for row in out.chunks_exact_mut(row_len) {
+            // Reversing the bytes reverses the pixels and each pixel's channels.
+            row.reverse();
+            for pixel in row.chunks_exact_mut(channels) {
+                pixel.reverse();
+            }
+        }
+    }
+    if !header.top_down {
+        let (top, bottom) = out.split_at_mut(out.len() / row_len / 2 * row_len);
+        for (a, b) in top
+            .chunks_exact_mut(row_len)
+            .zip(bottom.rchunks_exact_mut(row_len))
+        {
+            a.swap_with_slice(b);
+        }
     }
 }
 
@@ -164,9 +196,10 @@ fn five_to_eight(value: u16) -> u8 {
 /// `Corrupt("tga: RLE packet overflows the image")` past the last pixel.
 fn decode_rle(data: &[u8], pixels: usize, bpp: usize) -> Result<Vec<u8>> {
     let total = pixels * bpp;
-    // Grows with the stream (at most 128 pixels per packet), so a short input
-    // never allocates for its declared size.
-    let mut out = Vec::new();
+    // A packet of 1 + n bytes expands to at most 128 * n, so 128 bytes per
+    // input byte is enough: a short input never allocates for a huge declared
+    // size, and a real one never regrows.
+    let mut out = Vec::with_capacity(total.min(data.len().saturating_mul(128)));
     let mut rest = data;
     while out.len() < total {
         let (&packet, tail) = rest.split_first().ok_or(TRUNCATED_PIXELS)?;
