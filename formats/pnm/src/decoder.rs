@@ -93,6 +93,10 @@ fn plain_samples(raster: &[u8], count: usize, maxval: u32) -> Result<Vec<u8>> {
 fn raw_samples(raster: &[u8], count: usize, maxval: u32) -> Result<Vec<u8>> {
     if maxval <= 255 {
         let bytes = raster.get(..count).ok_or(TRUNCATED)?;
+        // Already 8-bit: `scale` would divide every sample to return it unchanged.
+        if maxval == 255 {
+            return Ok(bytes.to_vec());
+        }
         bytes
             .iter()
             .map(|&value| scale(u32::from(value), maxval))

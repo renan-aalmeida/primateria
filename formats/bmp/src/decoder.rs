@@ -152,6 +152,19 @@ fn decode_uncompressed(
         let row_start = pixels_offset + row * stride;
         let row_bytes = &input[row_start..row_start + stride];
         let dest_row = if info.top_down { row } else { height - 1 - row };
+        if info.bit_count == 24 {
+            // The common case, without `unpack_pixel`'s per-pixel dispatch.
+            let dest = &mut out[dest_row * width * 4..][..width * 4];
+            for (pixel, bgr) in dest
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(row_bytes.as_chunks::<3>().0)
+            {
+                *pixel = [bgr[2], bgr[1], bgr[0], 255];
+            }
+            continue;
+        }
         for x in 0..width {
             let pixel = unpack_pixel(row_bytes, x, info.bit_count, palette, masks.as_ref())?;
             let offset = (dest_row * width + x) * 4;
