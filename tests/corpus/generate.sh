@@ -157,6 +157,8 @@ cp ../../formats/office/tests/fixtures/xlsx-people.xlsx ../../formats/office/tes
 # OpenDocument as LibreOffice and pandoc save it.
 cp ../../formats/office/tests/fixtures/ods-libreoffice.ods ../../formats/office/tests/fixtures/odt-pandoc.odt "$stage/"
 cp ../../formats/office/tests/fixtures/epub-pandoc.epub "$stage/"
+# Subtitles: a SubRip file and ffmpeg's WebVTT of it.
+cp ../../formats/subtitle/tests/fixtures/srt-crlf.srt ../../formats/subtitle/tests/fixtures/vtt-features.vtt "$stage/"
 # INI: the configparser sample (formats/ini/tests/configparser.ini).
 cp ../../formats/ini/tests/configparser.ini "$stage/ini-mysql.ini"
 cat > "$stage/xml-feed.xml" <<'DATA'
@@ -232,6 +234,8 @@ for f in "$stage"/*; do
     *.plist) out=out.cbor ;;
     *.xlsx) out=out.csv ;;
     *.ini) out=out.json ;;
+    *.srt) out=out.vtt ;;
+    *.vtt) out=out.srt ;;
     *.docx) out=out.md ;;
     *.ods) out=out.csv ;;
     *.odt | *.epub) out=out.md ;;

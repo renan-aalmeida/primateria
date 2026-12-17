@@ -31,6 +31,8 @@
     feature = "yaml",
     feature = "toml",
     feature = "ini",
+    feature = "srt",
+    feature = "vtt",
     feature = "csv",
     feature = "tsv",
     feature = "xml",

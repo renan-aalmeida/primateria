@@ -11,7 +11,7 @@ keywords = ["converter", "conversion", "file-format", "image", "audio"]
 categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "ini", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "markdown", "html", "text", "docx", "odt", "epub"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "ini", "srt", "vtt", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "markdown", "html", "text", "docx", "odt", "epub"]
 png = ["dep:primateria-format-png"]
 webp = ["dep:primateria-format-webp"]
 jpeg = ["dep:primateria-format-jpeg"]
@@ -34,6 +34,8 @@ json = ["dep:primateria-format-json"]
 yaml = ["dep:primateria-format-yaml"]
 toml = ["dep:primateria-format-toml"]
 ini = ["dep:primateria-format-ini"]
+srt = ["dep:primateria-format-subtitle"]
+vtt = ["dep:primateria-format-subtitle"]
 csv = ["dep:primateria-format-csv"]
 tsv = ["dep:primateria-format-csv"]
 xml = ["dep:primateria-format-xml"]
@@ -75,6 +77,7 @@ primateria-format-json = { workspace = true, optional = true }
 primateria-format-yaml = { workspace = true, optional = true }
 primateria-format-toml = { workspace = true, optional = true }
 primateria-format-ini = { workspace = true, optional = true }
+primateria-format-subtitle = { workspace = true, optional = true }
 primateria-format-csv = { workspace = true, optional = true }
 primateria-format-xml = { workspace = true, optional = true }
 primateria-format-msgpack = { workspace = true, optional = true }
