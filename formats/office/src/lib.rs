@@ -1,6 +1,8 @@
 #![deny(unsafe_code)]
 //! Primateria office crate. Office Open XML (ECMA-376): Excel workbooks
-//! (`.xlsx`) as data and Word documents (`.docx`) as documents. Both are ZIP
+//! (`.xlsx`) as data and Word documents (`.docx`) as documents; and
+//! OpenDocument (ODF 1.3), LibreOffice's own: spreadsheets (`.ods`) as data
+//! and text documents (`.odt`) as documents. Both are ZIP
 //! packages of XML parts; this crate reads stored and deflated members and
 //! the parts it needs, and writes deflated packages.
 //!
@@ -13,15 +15,19 @@
 
 mod docx;
 mod docx_write;
+mod ods;
+mod odt;
 mod xlsx;
 mod xlsx_write;
 mod xml;
 mod zip;
 
-use primateria_core::{Confidence, Probe};
+use primateria_core::{Confidence, Limits, Probe};
 
 pub use docx::DocxDecoder;
 pub use docx_write::DocxEncoder;
+pub use ods::OdsDecoder;
+pub use odt::OdtDecoder;
 pub use xlsx::XlsxDecoder;
 pub use xlsx_write::XlsxEncoder;
 
@@ -53,5 +59,46 @@ impl Probe for DocxProbe {
     /// `Certain` for a ZIP package with `word/document.xml`.
     fn probe(&self, input: &[u8]) -> Confidence {
         package_holds(input, "word/document.xml")
+    }
+}
+
+/// `Certain` for an OpenDocument package whose `mimetype` member is `kind`
+/// or its template; `No` otherwise.
+fn odf_is(input: &[u8], kind: &str) -> Confidence {
+    if !input.starts_with(b"PK\x03\x04") {
+        return Confidence::No;
+    }
+    let mimetype = zip::Archive::open(input)
+        .ok()
+        .and_then(|archive| archive.read("mimetype", &Limits::default()).ok().flatten());
+    let Some(mimetype) = mimetype else {
+        return Confidence::No;
+    };
+    let mimetype = String::from_utf8_lossy(&mimetype);
+    let mimetype = mimetype.trim();
+    if mimetype == kind || mimetype.strip_prefix(kind) == Some("-template") {
+        Confidence::Certain
+    } else {
+        Confidence::No
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OdsProbe;
+
+impl Probe for OdsProbe {
+    /// `Certain` for an OpenDocument spreadsheet (or template) package.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        odf_is(input, "application/vnd.oasis.opendocument.spreadsheet")
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OdtProbe;
+
+impl Probe for OdtProbe {
+    /// `Certain` for an OpenDocument text (or template) package.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        odf_is(input, "application/vnd.oasis.opendocument.text")
     }
 }

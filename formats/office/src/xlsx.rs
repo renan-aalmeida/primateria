@@ -9,7 +9,7 @@ use primateria_core::{datetime, DecodeContext, Decoder, Error, Limits, Object, R
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
 
-type Owned = Value<'static>;
+pub(crate) type Owned = Value<'static>;
 
 /// Decodes the cached values of every non-empty sheet. One such sheet is an
 /// `Array` of `Map`s keyed by its first row (an empty header cell is keyed by
@@ -72,14 +72,21 @@ impl Decoder for XlsxDecoder {
                 out.push((Cow::Owned(name), rows));
             }
         }
-        limits.check_data_depth(if out.len() > 1 { 3 } else { 2 })?;
-        let value = match out.len() {
-            0 => Value::Array(Vec::new()),
-            1 => out.pop().expect("one sheet").1,
-            _ => Value::Map(out),
-        };
-        Ok(Object::Data(value))
+        Ok(Object::Data(workbook_value(out, limits)?))
     }
+}
+
+/// No sheets: an empty list; one: its rows; several: a map by sheet name.
+pub(crate) fn workbook_value(
+    mut sheets: Vec<(Cow<'static, str>, Owned)>,
+    limits: &Limits,
+) -> Result<Owned> {
+    limits.check_data_depth(if sheets.len() > 1 { 3 } else { 2 })?;
+    Ok(match sheets.len() {
+        0 => Value::Array(Vec::new()),
+        1 => sheets.pop().expect("one sheet").1,
+        _ => Value::Map(sheets),
+    })
 }
 
 /// `Id → (Type, target path in the package)` from a `.rels` part of `xl/`.
@@ -330,6 +337,23 @@ fn sheet(
             _ => {}
         }
     }
+    records(
+        rows,
+        Error::UnsupportedFeature("xlsx: duplicate column name"),
+        limits,
+        nodes,
+    )
+}
+
+/// Rows of `(column, value)` cells as maps keyed by the first non-empty row;
+/// `None` when no row has a value. An empty header cell is keyed by its
+/// column letters, as is a column the header lacks; a missing cell is `""`.
+pub(crate) fn records(
+    rows: Vec<Vec<(u32, Owned)>>,
+    duplicate: Error,
+    limits: &Limits,
+    nodes: &mut u64,
+) -> Result<Option<Owned>> {
     let mut rows = rows.into_iter().filter(|row| !row.is_empty());
     let Some(header) = rows.next() else {
         return Ok(None);
@@ -361,7 +385,7 @@ fn sheet(
     let mut names: Vec<&str> = keys.iter().map(|(_, k)| k.as_str()).collect();
     names.sort_unstable();
     if names.windows(2).any(|pair| pair[0] == pair[1]) {
-        return Err(Error::UnsupportedFeature("xlsx: duplicate column name"));
+        return Err(duplicate);
     }
     *nodes += (rows.len() * keys.len()) as u64;
     limits.check_data_nodes(*nodes)?;

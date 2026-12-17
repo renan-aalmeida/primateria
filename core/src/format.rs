@@ -64,6 +64,8 @@ pub enum FormatId {
     Plist,
     /// Excel workbook (Office Open XML).
     Xlsx,
+    /// OpenDocument spreadsheet.
+    Ods,
     /// Markdown (CommonMark).
     Markdown,
     /// HTML.
@@ -72,6 +74,8 @@ pub enum FormatId {
     Text,
     /// Word document (Office Open XML).
     Docx,
+    /// OpenDocument text document.
+    Odt,
 }
 
 /// What kind of object a format holds. Conversion stays within one class.
@@ -140,10 +144,12 @@ impl FormatId {
         FormatId::Bson,
         FormatId::Plist,
         FormatId::Xlsx,
+        FormatId::Ods,
         FormatId::Markdown,
         FormatId::Html,
         FormatId::Text,
         FormatId::Docx,
+        FormatId::Odt,
     ];
 
     /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
@@ -180,10 +186,12 @@ impl FormatId {
             FormatId::Bson => "bson",
             FormatId::Plist => "plist",
             FormatId::Xlsx => "xlsx",
+            FormatId::Ods => "ods",
             FormatId::Markdown => "markdown",
             FormatId::Html => "html",
             FormatId::Text => "text",
             FormatId::Docx => "docx",
+            FormatId::Odt => "odt",
         }
     }
 
@@ -225,10 +233,12 @@ impl FormatId {
             "bson" => Some(FormatId::Bson),
             "plist" => Some(FormatId::Plist),
             "xlsx" => Some(FormatId::Xlsx),
+            "ods" => Some(FormatId::Ods),
             "markdown" | "md" => Some(FormatId::Markdown),
             "html" | "htm" => Some(FormatId::Html),
             "text" | "txt" => Some(FormatId::Text),
             "docx" => Some(FormatId::Docx),
+            "odt" => Some(FormatId::Odt),
             _ => None,
         }
     }
@@ -268,10 +278,13 @@ impl FormatId {
             | FormatId::Cbor
             | FormatId::Bson
             | FormatId::Plist
-            | FormatId::Xlsx => Class::Data,
-            FormatId::Markdown | FormatId::Html | FormatId::Text | FormatId::Docx => {
-                Class::Document
-            }
+            | FormatId::Xlsx
+            | FormatId::Ods => Class::Data,
+            FormatId::Markdown
+            | FormatId::Html
+            | FormatId::Text
+            | FormatId::Docx
+            | FormatId::Odt => Class::Document,
         }
     }
 }
@@ -335,14 +348,14 @@ mod tests {
         }
         for name in [
             "json", "yaml", "toml", "ini", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson",
-            "plist", "xlsx",
+            "plist", "xlsx", "ods",
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
-        for name in ["markdown", "html", "text", "docx"] {
+        for name in ["markdown", "html", "text", "docx", "odt"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 35);
+        assert_eq!(FormatId::ALL.len(), 37);
     }
 
     #[test]

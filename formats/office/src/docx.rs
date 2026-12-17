@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 
-use primateria_core::{Block, DecodeContext, Decoder, Document, Error, Inline, Object, Result};
+use primateria_core::{
+    Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
+};
 
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
@@ -47,11 +49,8 @@ impl Decoder for DocxDecoder {
         };
         let mut builder = Builder::default();
         walk(&document, &links, &styles, &numbering, &mut builder)?;
-        builder.close_lists();
-        let depth = builder.max_depth + 1;
-        limits.check_data_depth(depth)?;
         Ok(Object::Document(Document {
-            blocks: builder.blocks,
+            blocks: builder.finish(limits)?,
         }))
     }
 }
@@ -80,7 +79,7 @@ fn hyperlinks(bytes: &[u8]) -> Result<HashMap<String, String>> {
 
 /// What a paragraph style makes of its paragraphs.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Heading(u8),
     Quote,
     Code,
@@ -138,7 +137,7 @@ fn styles(bytes: &[u8]) -> Result<Styles> {
 }
 
 /// Fonts a run is code in.
-const MONOSPACE: [&str; 10] = [
+pub(crate) const MONOSPACE: [&str; 10] = [
     "consolas",
     "courier new",
     "courier",
@@ -251,10 +250,10 @@ fn numbering(bytes: &[u8]) -> Result<Numbering> {
 }
 
 /// A hyperlink's target and tooltip.
-type Link = (String, String);
+pub(crate) type Link = (String, String);
 
 /// A piece of paragraph text with its formatting.
-enum Piece {
+pub(crate) enum Piece {
     Text {
         text: String,
         bold: bool,
@@ -281,7 +280,7 @@ struct Paragraph {
 type OpenList = (u32, String, Option<u64>, Vec<Vec<Block>>);
 
 #[derive(Default)]
-struct Builder {
+pub(crate) struct Builder {
     blocks: Vec<Block>,
     /// Open lists, outermost first.
     lists: Vec<OpenList>,
@@ -295,13 +294,13 @@ struct Builder {
 }
 
 impl Builder {
-    fn block(&mut self, block: Block) {
+    pub(crate) fn block(&mut self, block: Block) {
         self.close_lists();
         self.joinable = None;
         self.blocks.push(block);
     }
 
-    fn quote(&mut self, content: Vec<Inline>) {
+    pub(crate) fn quote(&mut self, content: Vec<Inline>) {
         let paragraph = Block::Paragraph(content);
         if let (Some(Kind::Quote), Some(Block::Quote(blocks))) =
             (self.joinable, self.blocks.last_mut())
@@ -313,7 +312,7 @@ impl Builder {
         self.joinable = Some(Kind::Quote);
     }
 
-    fn code(&mut self, line: String) {
+    pub(crate) fn code(&mut self, line: String) {
         if let (Some(Kind::Code), Some(Block::Code { text, .. })) =
             (self.joinable, self.blocks.last_mut())
         {
@@ -331,7 +330,13 @@ impl Builder {
         self.joinable = Some(Kind::Code);
     }
 
-    fn list_item(&mut self, level: u32, num: &str, start: Option<u64>, content: Vec<Inline>) {
+    pub(crate) fn list_item(
+        &mut self,
+        level: u32,
+        num: &str,
+        start: Option<u64>,
+        content: Vec<Inline>,
+    ) {
         self.joinable = None;
         while self.lists.last().is_some_and(|(l, ..)| *l > level) {
             self.close_one();
@@ -377,7 +382,24 @@ impl Builder {
         }
     }
 
-    fn close_lists(&mut self) {
+    /// A later paragraph of the current list item; a plain paragraph if no
+    /// list is open.
+    pub(crate) fn item_paragraph(&mut self, content: Vec<Inline>) {
+        match self.lists.last_mut().and_then(|list| list.3.last_mut()) {
+            Some(item) => item.push(Block::Paragraph(content)),
+            None => self.block(Block::Paragraph(content)),
+        }
+    }
+
+    /// The blocks, once open lists close; core's `check_data_depth` on list
+    /// nesting.
+    pub(crate) fn finish(mut self, limits: &Limits) -> Result<Vec<Block>> {
+        self.close_lists();
+        limits.check_data_depth(self.max_depth + 1)?;
+        Ok(self.blocks)
+    }
+
+    pub(crate) fn close_lists(&mut self) {
         while !self.lists.is_empty() {
             self.close_one();
         }
@@ -656,7 +678,7 @@ fn walk(
 
 /// Pieces into inlines: adjacent pieces with the same formatting merge, bold
 /// wraps italic, a link wraps its pieces; trailing breaks and spaces go.
-fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
+pub(crate) fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
     let mut out: Vec<(Option<Link>, Vec<Inline>)> = Vec::new();
     let mut last_format = None;
     for piece in pieces {
@@ -745,7 +767,7 @@ fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
 }
 
 /// A code paragraph's text, breaks as newlines, nothing trimmed.
-fn code_line(pieces: Vec<Piece>) -> String {
+pub(crate) fn code_line(pieces: Vec<Piece>) -> String {
     let mut line = String::new();
     for piece in pieces {
         match piece {

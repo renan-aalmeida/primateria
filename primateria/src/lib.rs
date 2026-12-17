@@ -46,8 +46,8 @@ pub use primateria_core::{
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA, PCX and PSD;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
 /// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
-///   CBOR, BSON and XLSX;
-/// - documents: Markdown, HTML, plain text and DOCX.
+///   CBOR, BSON, XLSX and ODS;
+/// - documents: Markdown, HTML, plain text, DOCX and ODT.
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -289,7 +289,10 @@ pub fn registry() -> Registry {
     #[cfg(feature = "xlsx")]
     {
         registry
-            .register_probe(FormatId::Xlsx, Box::new(primateria_format_office::XlsxProbe))
+            .register_probe(
+                FormatId::Xlsx,
+                Box::new(primateria_format_office::XlsxProbe),
+            )
             .register_decoder(
                 FormatId::Xlsx,
                 Box::new(primateria_format_office::XlsxDecoder),
@@ -297,6 +300,16 @@ pub fn registry() -> Registry {
             .register_encoder(
                 FormatId::Xlsx,
                 Box::new(primateria_format_office::XlsxEncoder),
+            );
+    }
+
+    #[cfg(feature = "ods")]
+    {
+        registry
+            .register_probe(FormatId::Ods, Box::new(primateria_format_office::OdsProbe))
+            .register_decoder(
+                FormatId::Ods,
+                Box::new(primateria_format_office::OdsDecoder),
             );
     }
 
@@ -458,7 +471,10 @@ pub fn registry() -> Registry {
     #[cfg(feature = "docx")]
     {
         registry
-            .register_probe(FormatId::Docx, Box::new(primateria_format_office::DocxProbe))
+            .register_probe(
+                FormatId::Docx,
+                Box::new(primateria_format_office::DocxProbe),
+            )
             .register_decoder(
                 FormatId::Docx,
                 Box::new(primateria_format_office::DocxDecoder),
@@ -466,6 +482,16 @@ pub fn registry() -> Registry {
             .register_encoder(
                 FormatId::Docx,
                 Box::new(primateria_format_office::DocxEncoder),
+            );
+    }
+
+    #[cfg(feature = "odt")]
+    {
+        registry
+            .register_probe(FormatId::Odt, Box::new(primateria_format_office::OdtProbe))
+            .register_decoder(
+                FormatId::Odt,
+                Box::new(primateria_format_office::OdtDecoder),
             );
     }
 
