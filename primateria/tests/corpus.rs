@@ -34,7 +34,8 @@
     feature = "jsonl",
     feature = "msgpack",
     feature = "cbor",
-    feature = "bson"
+    feature = "bson",
+    feature = "plist"
 ))]
 
 use primateria::{

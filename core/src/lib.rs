@@ -7,6 +7,7 @@
 mod audio;
 mod context;
 mod data;
+pub mod datetime;
 mod document;
 pub mod entities;
 mod error;

@@ -54,6 +54,8 @@ pub enum FormatId {
     Cbor,
     /// BSON, MongoDB's binary JSON.
     Bson,
+    /// Apple property list, XML or binary.
+    Plist,
     /// Markdown (CommonMark).
     Markdown,
     /// HTML.
@@ -123,6 +125,7 @@ impl FormatId {
         FormatId::Msgpack,
         FormatId::Cbor,
         FormatId::Bson,
+        FormatId::Plist,
         FormatId::Markdown,
         FormatId::Html,
         FormatId::Text,
@@ -157,6 +160,7 @@ impl FormatId {
             FormatId::Msgpack => "msgpack",
             FormatId::Cbor => "cbor",
             FormatId::Bson => "bson",
+            FormatId::Plist => "plist",
             FormatId::Markdown => "markdown",
             FormatId::Html => "html",
             FormatId::Text => "text",
@@ -196,6 +200,7 @@ impl FormatId {
             "msgpack" => Some(FormatId::Msgpack),
             "cbor" => Some(FormatId::Cbor),
             "bson" => Some(FormatId::Bson),
+            "plist" => Some(FormatId::Plist),
             "markdown" | "md" => Some(FormatId::Markdown),
             "html" | "htm" => Some(FormatId::Html),
             "text" | "txt" => Some(FormatId::Text),
@@ -233,7 +238,8 @@ impl FormatId {
             | FormatId::Jsonl
             | FormatId::Msgpack
             | FormatId::Cbor
-            | FormatId::Bson => Class::Data,
+            | FormatId::Bson
+            | FormatId::Plist => Class::Data,
             FormatId::Markdown | FormatId::Html | FormatId::Text => Class::Document,
         }
     }
@@ -298,13 +304,14 @@ mod tests {
         }
         for name in [
             "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson",
+            "plist",
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
         for name in ["markdown", "html", "text"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 29);
+        assert_eq!(FormatId::ALL.len(), 30);
     }
 
     #[test]

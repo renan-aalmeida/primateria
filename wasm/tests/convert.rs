@@ -35,7 +35,8 @@ use primateria_wasm::{convert_bytes, probe_bytes};
     feature = "jsonl",
     feature = "msgpack",
     feature = "cbor",
-    feature = "bson"
+    feature = "bson",
+    feature = "plist"
 ))]
 use primateria_wasm::formats;
 
@@ -112,6 +113,7 @@ fn convert_target_is_case_insensitive() {
     feature = "msgpack",
     feature = "cbor",
     feature = "bson",
+    feature = "plist",
     feature = "markdown",
     feature = "html",
     feature = "text"
@@ -124,8 +126,8 @@ fn formats_contains_all_default_formats() {
         names,
         [
             "aiff", "au", "bmp", "bson", "cbor", "csv", "flac", "gif", "html", "ico", "jpeg",
-            "json", "jsonl", "markdown", "mp3", "msgpack", "png", "pnm", "qoi", "text", "tga",
-            "tiff", "toml", "tsv", "vorbis", "wav", "webp", "xml", "yaml"
+            "json", "jsonl", "markdown", "mp3", "msgpack", "plist", "png", "pnm", "qoi", "text",
+            "tga", "tiff", "toml", "tsv", "vorbis", "wav", "webp", "xml", "yaml"
         ]
     );
 }

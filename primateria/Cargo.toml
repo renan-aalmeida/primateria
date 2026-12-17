@@ -11,7 +11,7 @@ keywords = ["converter", "conversion", "file-format", "image", "audio"]
 categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "markdown", "html", "text"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "markdown", "html", "text"]
 png = ["dep:primateria-format-png"]
 webp = ["dep:primateria-format-webp"]
 jpeg = ["dep:primateria-format-jpeg"]
@@ -38,6 +38,7 @@ jsonl = ["dep:primateria-format-json"]
 msgpack = ["dep:primateria-format-msgpack"]
 cbor = ["dep:primateria-format-cbor"]
 bson = ["dep:primateria-format-bson"]
+plist = ["dep:primateria-format-plist"]
 markdown = ["dep:primateria-format-markdown"]
 html = ["dep:primateria-format-html"]
 text = ["dep:primateria-format-text"]
@@ -68,6 +69,7 @@ primateria-format-xml = { workspace = true, optional = true }
 primateria-format-msgpack = { workspace = true, optional = true }
 primateria-format-cbor = { workspace = true, optional = true }
 primateria-format-bson = { workspace = true, optional = true }
+primateria-format-plist = { workspace = true, optional = true }
 primateria-format-markdown = { workspace = true, optional = true }
 primateria-format-html = { workspace = true, optional = true }
 primateria-format-text = { workspace = true, optional = true }
