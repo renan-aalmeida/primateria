@@ -1,4 +1,6 @@
-use primateria_core::text::decode_text_head;
+use std::borrow::Cow;
+
+use primateria_core::text::{decode_text_head, windows_1252_text};
 use primateria_core::{Confidence, Error, Probe};
 
 use crate::reader::{detect, Reader, UNTERMINATED};
@@ -43,8 +45,12 @@ impl Probe for CsvProbe {
 
 fn looks_delimited(input: &[u8], tab_only: bool) -> bool {
     let truncated = input.len() > HEAD;
-    let Some(text) = decode_text_head(input, HEAD) else {
-        return false;
+    let text = match decode_text_head(input, HEAD) {
+        Some(text) => text,
+        None => match windows_1252_text(&input[..input.len().min(HEAD)]) {
+            Some(text) => Cow::Owned(text),
+            None => return false,
+        },
     };
     let text = &*text;
     if text.contains('\0') || matches!(text.trim_start().bytes().next(), Some(b'{' | b'[' | b'<')) {
@@ -105,7 +111,9 @@ mod tests {
         assert_eq!(probe("a,b\"c\n"), Confidence::No);
         assert_eq!(probe("a,\"b\n"), Confidence::No);
         assert_eq!(probe("a,b\0\n"), Confidence::No);
-        assert_eq!(probe(b"a,b\n\xff,1\n"), Confidence::No);
+        // Not UTF-8 is read as Windows-1252, unless a control byte says binary.
+        assert_eq!(probe(b"a,b\n\xff,1\n"), Confidence::Weak);
+        assert_eq!(probe(b"a,b\n\xff\x01,1\n"), Confidence::No);
         // UTF-16 with a BOM is read; an odd byte count is not UTF-16.
         assert_eq!(probe(b"\xff\xfea\0,\0b\0"), Confidence::Weak);
         assert_eq!(probe(b"\xff\xfea\0,\0b"), Confidence::No);

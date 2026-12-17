@@ -50,6 +50,37 @@ pub fn decode_windows_1252(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Like [`decode_text`], but bytes that are not UTF-8 are read as
+/// [`decode_windows_1252`] when no non-ASCII character comes before the first
+/// invalid byte. A UTF-8 BOM or character and then an invalid byte is UTF-8
+/// that was cut or damaged, and stays `Err(InvalidText::Utf8)`: reading it as
+/// Windows-1252 would garble every accent before the break.
+pub fn decode_text_or_windows_1252(input: &[u8]) -> Result<Cow<'_, str>, InvalidText> {
+    match decode_text(input) {
+        Err(InvalidText::Utf8) => {
+            let valid = std::str::from_utf8(input)
+                .err()
+                .map_or(0, |err| err.valid_up_to());
+            if input[..valid].is_ascii() {
+                Ok(Cow::Owned(decode_windows_1252(input)))
+            } else {
+                Err(InvalidText::Utf8)
+            }
+        }
+        other => other,
+    }
+}
+
+/// Bytes that are not UTF-8 as [`decode_windows_1252`] text, for the probes
+/// of formats that fall back to it: `None` when a C0 control other than tab,
+/// line feed, form feed or carriage return shows the bytes are binary.
+pub fn windows_1252_text(bytes: &[u8]) -> Option<String> {
+    bytes
+        .iter()
+        .all(|&b| b >= 0x20 || matches!(b, b'\t' | b'\n' | b'\r' | 0x0C))
+        .then(|| decode_windows_1252(bytes))
+}
+
 fn decode(bytes: &[u8], cut: bool) -> Result<Cow<'_, str>, InvalidText> {
     if let Some(body) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         return utf16(body, u16::from_le_bytes, cut).map(Cow::Owned);
@@ -96,6 +127,34 @@ mod tests {
         assert_eq!(
             decode_windows_1252(b"\xA9 Caf\xE9 \x80 \x93ok\x94 \x81"),
             "\u{A9} Caf\u{E9} \u{20AC} \u{201C}ok\u{201D} \u{81}"
+        );
+    }
+
+    #[test]
+    fn windows_1252_text_refuses_binary() {
+        assert_eq!(
+            windows_1252_text(b"Jo\xE3o;1\r\n\t\x0C").as_deref(),
+            Some("Jo\u{E3}o;1\r\n\t\x0C")
+        );
+        assert_eq!(windows_1252_text(b"PK\x03\x04"), None);
+        assert_eq!(windows_1252_text(b"a\0b"), None);
+    }
+
+    #[test]
+    fn windows_1252_only_when_utf8_never_started() {
+        assert_eq!(decode_text_or_windows_1252(b"S\xE3o").unwrap(), "S\u{E3}o");
+        assert_eq!(
+            decode_text_or_windows_1252("São".as_bytes()).unwrap(),
+            "São"
+        );
+        // Cut inside a character, or damaged, after a good one: broken UTF-8.
+        assert_eq!(
+            decode_text_or_windows_1252(b"S\xC3\xA3o J\xC3"),
+            Err(InvalidText::Utf8)
+        );
+        assert_eq!(
+            decode_text_or_windows_1252(b"\xEF\xBB\xBFS\xE3o"),
+            Err(InvalidText::Utf8)
         );
     }
 
