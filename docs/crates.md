@@ -134,8 +134,8 @@ Encoding is deterministic; photographs may grow because there are no transforms.
 Decode **and** encode.
 
 - `PngProbe` is `Certain` for the 8-byte PNG signature.
-- `PngDecoder` handles every colour type — 0 gray, 2 RGB, 3 palette, 4 gray+alpha, 6 RGBA — at every bit depth the spec allows (1/2/4/8/16), plain or Adam7 interlaced, and always emits `Rgba8`: gray and palette expanded, `tRNS` applied (16-bit keys compared before scaling), 16-bit samples rounded to 8 bits as `(v + 128) / 257`. The first `eXIf` chunk fills `meta.exif` and `meta.orientation`. An APNG decodes as its default image.
-- `PngEncoder` accepts every pixel format and writes 8 bits per sample in the smallest colour type that holds the pixels exactly: 0 gray when R = G = B everywhere, 2 RGB when every alpha is 255, else 4 or 6. Rows are non-interlaced, each with the filter (None, Sub, Up, Average, Paeth) whose output has the smallest sum of absolute signed bytes, as libpng picks; then a single `IDAT` (zlib level 6 via `miniz_oxide`) and `IEND`, with a `const` CRC-32 table.
+- `PngDecoder` handles every colour type — 0 gray, 2 RGB, 3 palette, 4 gray+alpha, 6 RGBA — at every bit depth the spec allows (1/2/4/8/16), plain or Adam7 interlaced, and always emits `Rgba8`: gray and palette expanded, `tRNS` applied (16-bit keys compared before scaling), 16-bit samples rounded to 8 bits as `(v + 128) / 257`. The first `eXIf` chunk fills `meta.exif` and `meta.orientation`, the first `iCCP` that inflates (up to 16 MiB) `meta.icc`, and a `pHYs` in pixels per metre `meta.dpi`; a `pHYs` with unit 0 is only an aspect ratio and gives no DPI. An APNG decodes as its default image.
+- `PngEncoder` accepts every pixel format and writes 8 bits per sample in the smallest colour type that holds the pixels exactly: 0 gray when R = G = B everywhere, 2 RGB when every alpha is 255, else 4 or 6. Rows are non-interlaced, each with the filter (None, Sub, Up, Average, Paeth) whose output has the smallest sum of absolute signed bytes, as libpng picks; then a single `IDAT` (zlib level 6 via `miniz_oxide`) and `IEND`, with a `const` CRC-32 table. Before `IDAT` come `iCCP` from `meta.icc`, `pHYs` from `meta.dpi` and `eXIf` from `meta.exif`, each only when set. An RGB profile keeps grey pixels in colour type 2 or 6; a grey profile on colour pixels, or a profile in another colour space, is not written.
 
 <details>
 <summary><strong>Validation is strict</strong></summary>
@@ -154,9 +154,9 @@ Decode **and** encode.
 Decode **and** encode.
 
 - `JpegProbe` is `Certain` for `FF D8 FF`.
-- `JpegDecoder` decodes 8-bit Huffman-coded JPEG: baseline (`SOF0`) and extended (`SOF1`) sequential, interleaved or one component per scan, and progressive (`SOF2`) with spectral selection and successive approximation. Tables and the restart interval may change between scans, and restart markers are honoured. More than 500 progressive scans is `LimitExceeded("scans")`. Output is `Rgba8`; chroma upsampling is nearest-neighbour. The first `APP1` `Exif` segment fills `meta.exif` and `meta.orientation`.
+- `JpegDecoder` decodes 8-bit Huffman-coded JPEG: baseline (`SOF0`) and extended (`SOF1`) sequential, interleaved or one component per scan, and progressive (`SOF2`) with spectral selection and successive approximation. Tables and the restart interval may change between scans, and restart markers are honoured. More than 500 progressive scans is `LimitExceeded("scans")`. Output is `Rgba8`; chroma upsampling is nearest-neighbour. The first `APP1` `Exif` segment fills `meta.exif` and `meta.orientation`; the `APP2` `ICC_PROFILE` chunks, joined in number order, fill `meta.icc` (a missing or repeated chunk drops the profile); a JFIF `APP0` in dots per inch or per cm fills `meta.dpi`.
 - Arithmetic coding, 12-bit samples, lossless, hierarchical and CMYK/YCCK JPEG are `UnsupportedFeature`.
-- `JpegEncoder` accepts every pixel format, composites alpha onto `EncodeOptions::background()` (white by default) and writes a baseline JPEG with the Annex K tables scaled to `quality()` (default 90), its chroma at `subsampling()` (default 4:4:4; 4:2:2 and 4:2:0 average each 2x1 or 2x2 box).
+- `JpegEncoder` accepts every pixel format, composites alpha onto `EncodeOptions::background()` (white by default) and writes a baseline JPEG with the Annex K tables scaled to `quality()` (default 90), its chroma at `subsampling()` (default 4:4:4; 4:2:2 and 4:2:0 average each 2x1 or 2x2 box). `meta.dpi` sets the JFIF density in dots per inch (otherwise units 0, 1:1); `meta.exif` goes into `APP1` and an RGB `meta.icc` into `APP2` `ICC_PROFILE` chunks of up to 65519 bytes. EXIF over 65527 bytes, a profile over 255 chunks, or a grey or CMYK profile is not written.
 
 ### `midas-format-bmp` — `formats/bmp/`
 
@@ -242,7 +242,7 @@ The target format comes from `--to` or the output file extension. The source for
 - Unit tests in every crate
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode, source hint and class check, mock formats only
 - `formats/<name>/tests/` — differential oracles, hand-built bitstreams and hostile input for every format; every audio and data crate also tries each prefix of its fixtures and single-byte flips. The oracles: `image` for images (QOI against ffmpeg's output), ffmpeg 6.0 for audio, Python 3.13's `json`, `tomllib`, `csv` and `xml.etree` for data, and handwritten YAML 1.2 spec examples for YAML
-- `midas/tests/` — the facade: `registry.rs`, `pixel_formats.rs` (every encoder takes every pixel format), `orientation.rs` (EXIF orientation end to end against `image`), `bmp_embedded.rs` (JPEG and PNG inside BMP) and `corpus.rs`
+- `midas/tests/` — the facade: `registry.rs`, `pixel_formats.rs` (every encoder takes every pixel format), `orientation.rs` (EXIF orientation end to end against `image`), `metadata.rs` (ICC, EXIF and DPI through PNG and JPEG), `bmp_embedded.rs` (JPEG and PNG inside BMP) and `corpus.rs`
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 

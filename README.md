@@ -108,7 +108,7 @@ Ten image formats decode into the IR and encode from it. Every encoder accepts e
 
 **EXIF orientation.** JPEG (`APP1`), PNG (`eXIf`), WebP (`EXIF` chunk) and TIFF (the `Orientation` tag) report it in `Metadata.orientation`. `Registry::convert*` turns the image upright before encoding; `Registry::decode` and direct decoder calls keep the stored pixels.
 
-**Metadata is not written.** Encoders write pixels only: no EXIF, ICC or DPI.
+**ICC, EXIF and DPI pass through PNG and JPEG.** PNG (`iCCP`, `eXIf`, `pHYs`) and JPEG (`APP2` `ICC_PROFILE`, `APP1` `Exif`, JFIF density) read them into `Metadata` and write them back, so a phone photo keeps its colour profile when converted. The profile is passed through, never applied. A JPEG frame is YCbCr, so it carries only an RGB profile; PNG keeps grey pixels in an RGB colour type when the profile is RGB. TIFF, WebP, BMP and the other formats don't write metadata yet.
 
 ### Audio
 
@@ -158,7 +158,7 @@ Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code)
 
 - No animation: GIF decodes its first frame, APNG its default image, animated WebP is `UnsupportedFeature`, and nothing writes animation.
 - The IR is 8 bits per channel: 16-bit PNG, TIFF and PNM input is reduced to 8 bits, and nothing encodes 16-bit.
-- No ICC handling or colour-space conversion, and encoders write no metadata (EXIF, ICC, DPI).
+- No colour-space conversion: ICC profiles pass through PNG and JPEG untouched, and the other encoders write no metadata yet.
 - No lossy WebP encoding: the WebP encoder is lossless `VP8L` only.
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
 - No HEIC, AVIF or JPEG XL.
@@ -446,7 +446,7 @@ cargo fmt --check
 |---|---|---|
 | **0** | First slice | ✅ Workspace, core IR/registry/pipeline, WebP (VP8L) → PNG, CLI, tests |
 | **1** | **Breadth** | ✅ PNG decode at every bit depth, `tRNS` and Adam7; ✅ BMP, PPM (PNM), TGA, ICO; ✅ JPEG baseline + progressive decode and JPEG encode; ✅ TIFF beyond baseline; ✅ WebP VP8 lossy decode; ⏳ 16-bit and interlaced PNG encode |
-| **2** | **Fidelity** | ✅ EXIF orientation; ICC passthrough, metadata preservation, streaming/tiled decode; ✅ [comparison with popular libraries](docs/benchmarks.md) |
+| **2** | **Fidelity** | ✅ EXIF orientation; ✅ ICC, EXIF and DPI passthrough for PNG and JPEG; the same for TIFF, WebP and BMP, streaming/tiled decode; ✅ [comparison with popular libraries](docs/benchmarks.md) |
 | **3** | **Modern** | AVIF/JXL decision (skip vs FFI), animation |
 | **1.0** | **Solid** ✅ shipped | Six formats — **PNG, JPEG, BMP, GIF, WebP, TIFF** — with library, CLI and WASM, fuzzed and benchmarked |
 | **Unreleased** | **Depth** ✅ done | Ten formats — adds **ICO/CUR, PNM, QOI, TGA** — deeper PNG/JPEG/TIFF/WebP decoding, EXIF orientation, encode quality and background; see [CHANGELOG](CHANGELOG.md) |
