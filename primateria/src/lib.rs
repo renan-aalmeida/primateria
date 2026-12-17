@@ -45,7 +45,7 @@ pub use primateria_core::{
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
-/// - data: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack and CBOR;
+/// - data: JSON, JSON Lines, XML, TOML, TSV, CSV, YAML, MessagePack and CBOR;
 /// - documents: Markdown (decode only) and HTML (encode only).
 ///
 /// With no format features it is empty and every `convert` returns
@@ -272,6 +272,14 @@ pub fn registry() -> Registry {
                 FormatId::Toml,
                 Box::new(primateria_format_toml::TomlEncoder),
             );
+    }
+
+    #[cfg(feature = "tsv")]
+    {
+        registry
+            .register_probe(FormatId::Tsv, Box::new(primateria_format_csv::TsvProbe))
+            .register_decoder(FormatId::Tsv, Box::new(primateria_format_csv::TsvDecoder))
+            .register_encoder(FormatId::Tsv, Box::new(primateria_format_csv::TsvEncoder));
     }
 
     #[cfg(feature = "csv")]

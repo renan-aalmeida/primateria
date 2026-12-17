@@ -29,6 +29,7 @@
     feature = "yaml",
     feature = "toml",
     feature = "csv",
+    feature = "tsv",
     feature = "xml",
     feature = "jsonl",
     feature = "msgpack",
