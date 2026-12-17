@@ -326,6 +326,8 @@ fn decode_frame(input: &[u8], limits: &Limits) -> Result<Object<'static>> {
     to_rgba(&frame, &planes, &mut rgba);
 
     let mut image = Image::new(ImageBuffer::rgba8(width, height, rgba)?);
+    image.meta.icc = parser.icc_profile();
+    image.meta.dpi = parser.dpi;
     if let Some(exif) = parser.exif {
         image.meta.orientation = exif::orientation(exif);
         image.meta.exif = Some(exif.to_vec());
