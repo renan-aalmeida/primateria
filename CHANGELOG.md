@@ -8,6 +8,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Added
 
+- `midas info <input>`: the detected format and class, then for an image its size, pixel format, orientation, DPI, ICC profile and EXIF (each `none` when absent), for audio its sample rate, channels, sample type and duration. Unknown input exits 1. Closes #8 with the PNG, JPEG, TIFF, WebP and BMP metadata above.
 - TIFF, WebP and BMP keep metadata too. TIFF reads and writes the ICC profile (tag 34675) and `XResolution`/`YResolution`; WebP the `ICCP` and `EXIF` chunks, writing `VP8X` when there is metadata; BMP the pixels per metre. TIFF doesn't copy EXIF, whose sub-IFD offsets point into the file. Part of #8.
 - PNG and JPEG keep ICC profiles, EXIF and DPI. Decoders fill `Metadata::icc` and `dpi` (EXIF was already read), and encoders write all three back: PNG as `iCCP`, `eXIf` and `pHYs`, JPEG as `APP2` `ICC_PROFILE` chunks, `APP1` `Exif` and the JFIF density. A phone JPEG converted to PNG keeps its colour profile; Pillow reads the same profile bytes, EXIF and DPI back. Output without metadata is unchanged. `Metadata::icc_colour_space()` gives the profile's colour space. Part of #8.
 - JPEG chroma subsampling: `EncodeOptions::with_subsampling(Subsampling::Y444 | Y422 | Y420)` and `midas convert --subsampling 444|422|420`. The default stays 4:4:4 with the same bytes as before. At q90 on `photo-like.png`, 4:2:0 writes 5997 bytes against 8777 for 4:4:4, within 0.2% of Pillow's size and error at the same settings. Closes #7.

@@ -172,7 +172,7 @@ Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code)
 - No lossy WebP encoding: the WebP encoder is lossless `VP8L` only.
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
 - No HEIC, AVIF or JPEG XL.
-- No BMP output other than 32-bpp V4; no `info` command.
+- No BMP output other than 32-bpp V4.
 - No conversion across classes: an image never becomes audio or data.
 - No Vorbis encoding, no psychoacoustic model in the MP3 encoder, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8 and UTF-16 with a BOM.
@@ -293,6 +293,9 @@ cargo run -p midas-cli -- convert tests/corpus/ok/json-api.json api.toml   # err
 # identify a format
 cargo run -p midas-cli -- probe tests/fixtures/lossless.webp   # prints: webp
 
+# size, pixel format, orientation, DPI, ICC and EXIF of an image; rate, channels and duration of audio
+cargo run -p midas-cli -- info photo.jpg
+
 # list compiled-in formats, one per line: the name, a tab, the class
 cargo run -p midas-cli -- formats   # png image, …, wav audio, …, json data, …
 ```
@@ -302,6 +305,7 @@ cargo run -p midas-cli -- formats   # png image, …, wav audio, …, json data,
 ```text
 midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
 midas probe <input>
+midas info <input>
 midas formats
 midas help
 ```
