@@ -1,11 +1,14 @@
 [package]
 name = "primateria"
-description = "Primateria facade: core API re-export and the default format registry"
+description = "Convert files between formats in pure Rust: images, audio, data and documents through one API"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 readme.workspace = true
+repository.workspace = true
+keywords = ["converter", "conversion", "file-format", "image", "audio"]
+categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
 default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor", "markdown", "html"]

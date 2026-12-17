@@ -1,11 +1,14 @@
 [package]
 name = "primateria-format-html"
-description = "Primateria HTML format crate"
+description = "HTML encoder for the Primateria file converter, for Markdown to HTML"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 readme.workspace = true
+repository.workspace = true
+keywords = ["html", "markdown", "renderer", "converter"]
+categories = ["text-processing"]
 
 [dependencies]
 primateria-core.workspace = true

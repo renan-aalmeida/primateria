@@ -1,11 +1,14 @@
 [package]
 name = "primateria-format-wav"
-description = "Primateria WAV format crate"
+description = "WAV decoder and encoder for the Primateria file converter"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 readme.workspace = true
+repository.workspace = true
+keywords = ["wav", "audio", "decoder", "encoder", "converter"]
+categories = ["multimedia::audio", "multimedia::encoding"]
 
 [dependencies]
 primateria-core.workspace = true

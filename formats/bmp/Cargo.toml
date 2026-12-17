@@ -1,11 +1,14 @@
 [package]
 name = "primateria-format-bmp"
-description = "Primateria BMP format crate (BMP decode, 32-bpp V4 encode)"
+description = "BMP decoder (1 to 32 bpp, RLE, bitfields) and 32-bpp encoder for the Primateria file converter"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 readme.workspace = true
+repository.workspace = true
+keywords = ["bmp", "image", "decoder", "encoder", "converter"]
+categories = ["multimedia::images", "multimedia::encoding"]
 
 [dependencies]
 primateria-core.workspace = true
