@@ -539,6 +539,10 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Epub,
                 Box::new(primateria_format_office::EpubDecoder),
+            )
+            .register_encoder(
+                FormatId::Epub,
+                Box::new(primateria_format_office::EpubEncoder),
             );
     }
 

@@ -1,9 +1,12 @@
 //! `epub-pandoc.epub` is pandoc 3.4's EPUB 3 of the Markdown behind
 //! `docx-pandoc.docx`, with the title "Relatório".
 
-use primateria_core::{Block, Confidence, DecodeContext, Decoder, Inline, Limits, Object, Probe};
+use primateria_core::{
+    Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
+    Limits, Object, Probe,
+};
 use primateria_format_office::{
-    DocxDecoder, DocxProbe, EpubDecoder, EpubProbe, OdtProbe, XlsxProbe,
+    DocxDecoder, DocxProbe, EpubDecoder, EpubEncoder, EpubProbe, OdtProbe, XlsxProbe,
 };
 
 const EPUB: &[u8] = include_bytes!("fixtures/epub-pandoc.epub");
@@ -49,4 +52,85 @@ fn only_epub_packages_probe_as_epub() {
     let odt = include_bytes!("fixtures/odt-pandoc.odt");
     assert_eq!(EpubProbe.probe(odt), Confidence::No);
     assert_eq!(EpubProbe.probe(b"PK\x03\x04"), Confidence::No);
+}
+
+fn encode(blocks: Vec<Block>) -> Result<Vec<u8>, Error> {
+    EpubEncoder.encode(
+        &Object::Document(Document { blocks }),
+        &EncodeOptions::default(),
+    )
+}
+
+fn text(t: &str) -> Inline {
+    Inline::Text(t.to_owned())
+}
+
+fn heading(level: u8, t: &str) -> Block {
+    Block::Heading {
+        level,
+        content: vec![text(t)],
+    }
+}
+
+#[test]
+fn books_round_trip_byte_for_byte_the_same() {
+    let original = blocks(&EpubDecoder, EPUB);
+    let book = encode(original.clone()).unwrap();
+    assert_eq!(EpubProbe.probe(&book), Confidence::Certain);
+    // `mimetype` first and stored, as readers check before unzipping.
+    assert_eq!(&book[30..38], b"mimetype");
+    assert_eq!(&book[38..58], b"application/epub+zip");
+    assert_eq!(blocks(&EpubDecoder, &book), original);
+    assert_eq!(encode(original).unwrap(), book);
+}
+
+#[test]
+fn a_chapter_per_top_heading_and_images_as_links() {
+    let original = vec![
+        Block::Paragraph(vec![text("Preface")]),
+        heading(1, "One"),
+        heading(2, "One.1"),
+        heading(1, "Two"),
+        Block::Paragraph(vec![
+            Inline::Image {
+                url: "cover.png".into(),
+                title: String::new(),
+                alt: vec![text("Cover")],
+            },
+            Inline::Link {
+                url: "https://a.example/".into(),
+                title: String::new(),
+                content: vec![Inline::Image {
+                    url: "i.png".into(),
+                    title: String::new(),
+                    alt: vec![text("icon")],
+                }],
+            },
+        ]),
+    ];
+    let book = encode(original.clone()).unwrap();
+    let names = String::from_utf8_lossy(&book);
+    assert!(names.contains("EPUB/text/ch003.xhtml") && !names.contains("EPUB/text/ch004.xhtml"));
+    let mut expected = original;
+    expected[4] = Block::Paragraph(vec![
+        Inline::Link {
+            url: "cover.png".into(),
+            title: String::new(),
+            content: vec![text("Cover")],
+        },
+        Inline::Link {
+            url: "https://a.example/".into(),
+            title: String::new(),
+            content: vec![text("icon")],
+        },
+    ]);
+    assert_eq!(blocks(&EpubDecoder, &book), expected);
+    // An empty document is a book with one empty chapter.
+    assert_eq!(blocks(&EpubDecoder, &encode(Vec::new()).unwrap()), []);
+}
+
+#[test]
+fn control_characters_are_refused() {
+    let bell = vec![Block::Paragraph(vec![text("ding\u{7}")])];
+    assert!(matches!(encode(bell), Err(Error::WouldLoseData(_))));
 }

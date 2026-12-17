@@ -145,7 +145,13 @@ pub(crate) fn write<N: AsRef<str>>(parts: &[(N, Vec<u8>)]) -> Result<Vec<u8>> {
     let (mut out, mut central) = (Vec::new(), Vec::new());
     for (name, data) in parts {
         let name = name.as_ref();
-        let packed = miniz_oxide::deflate::compress_to_vec(data, 6);
+        // OpenDocument and EPUB readers want `mimetype` stored, uncompressed.
+        let stored = name == "mimetype";
+        let packed = if stored {
+            data.clone()
+        } else {
+            miniz_oxide::deflate::compress_to_vec(data, 6)
+        };
         let (crc, size, packed_size, offset) = (
             crc32(data),
             fit(data.len())?,
@@ -157,7 +163,7 @@ pub(crate) fn write<N: AsRef<str>>(parts: &[(N, Vec<u8>)]) -> Result<Vec<u8>> {
         let mut common = Vec::with_capacity(26);
         common.extend_from_slice(&20u16.to_le_bytes()); // version needed: 2.0
         common.extend_from_slice(&0u16.to_le_bytes()); // flags
-        common.extend_from_slice(&8u16.to_le_bytes()); // deflate
+        common.extend_from_slice(&(if stored { 0u16 } else { 8 }).to_le_bytes()); // store or deflate
         common.extend_from_slice(&0u16.to_le_bytes()); // time
         common.extend_from_slice(&DOS_DATE.to_le_bytes());
         common.extend_from_slice(&crc.to_le_bytes());
