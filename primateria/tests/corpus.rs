@@ -30,6 +30,7 @@
     feature = "json",
     feature = "yaml",
     feature = "toml",
+    feature = "ini",
     feature = "csv",
     feature = "tsv",
     feature = "xml",

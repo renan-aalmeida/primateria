@@ -23,6 +23,7 @@ members = [
     "formats/json",
     "formats/yaml",
     "formats/toml",
+    "formats/ini",
     "formats/csv",
     "formats/xml",
     "formats/msgpack",
@@ -71,6 +72,7 @@ primateria-format-au = { path = "formats/au", version = "0.1.0" }
 primateria-format-json = { path = "formats/json", version = "0.1.0" }
 primateria-format-yaml = { path = "formats/yaml", version = "0.1.0" }
 primateria-format-toml = { path = "formats/toml", version = "0.1.0" }
+primateria-format-ini = { path = "formats/ini", version = "0.1.0" }
 primateria-format-csv = { path = "formats/csv", version = "0.1.0" }
 primateria-format-xml = { path = "formats/xml", version = "0.1.0" }
 primateria-format-msgpack = { path = "formats/msgpack", version = "0.1.0" }

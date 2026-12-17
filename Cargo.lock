@@ -384,6 +384,7 @@ dependencies = [
  "primateria-format-gif",
  "primateria-format-html",
  "primateria-format-ico",
+ "primateria-format-ini",
  "primateria-format-jpeg",
  "primateria-format-json",
  "primateria-format-markdown",
@@ -508,6 +509,13 @@ dependencies = [
  "image",
  "primateria-core",
  "primateria-format-png",
+]
+
+[[package]]
+name = "primateria-format-ini"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
 ]
 
 [[package]]

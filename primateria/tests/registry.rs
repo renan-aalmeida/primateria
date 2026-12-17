@@ -59,6 +59,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Yaml);
     #[cfg(feature = "toml")]
     ids.push(FormatId::Toml);
+    #[cfg(feature = "ini")]
+    ids.push(FormatId::Ini);
     #[cfg(feature = "csv")]
     ids.push(FormatId::Csv);
     #[cfg(feature = "tsv")]
@@ -115,6 +117,7 @@ fn registry_lists_every_enabled_format() {
     feature = "json",
     feature = "yaml",
     feature = "toml",
+    feature = "ini",
     feature = "csv",
     feature = "tsv",
     feature = "xml",
@@ -166,6 +169,7 @@ fn default_features_register_every_format() {
     feature = "json",
     feature = "yaml",
     feature = "toml",
+    feature = "ini",
     feature = "csv",
     feature = "tsv",
     feature = "xml",

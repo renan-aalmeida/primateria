@@ -45,7 +45,7 @@ pub use primateria_core::{
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA, PCX and PSD;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
-/// - data: JSON, JSON Lines, property lists, XML, TOML, TSV, CSV, YAML, MessagePack,
+/// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
 ///   CBOR, BSON and XLSX;
 /// - documents: Markdown, HTML, plain text and DOCX.
 ///
@@ -320,6 +320,14 @@ pub fn registry() -> Registry {
                 FormatId::Toml,
                 Box::new(primateria_format_toml::TomlEncoder),
             );
+    }
+
+    #[cfg(feature = "ini")]
+    {
+        registry
+            .register_probe(FormatId::Ini, Box::new(primateria_format_ini::IniProbe))
+            .register_decoder(FormatId::Ini, Box::new(primateria_format_ini::IniDecoder))
+            .register_encoder(FormatId::Ini, Box::new(primateria_format_ini::IniEncoder));
     }
 
     #[cfg(feature = "tsv")]
