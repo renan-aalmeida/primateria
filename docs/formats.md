@@ -7,12 +7,12 @@ Formats come in four classes: image, audio, data and document. A file converts t
 ## How classes work
 
 - **Same class only.** Every format has one class (`FormatId::class()`), and `prima formats` prints it. A target of another class is `Error::ClassMismatch`, raised before anything is decoded: PNG → WAV fails with `cannot convert image to audio`.
-- **No silent loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, binary data (MessagePack `bin`, CBOR byte strings) into any text format, anything but a one-key map into XML, and the other cases in the tables below. Lossy audio is the one exception: decoding MP3 or Vorbis to PCM, and encoding to MP3, which you ask for by choosing it. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
+- **No silent data loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, binary data (MessagePack `bin`, CBOR byte strings) into any text format, anything but a one-key map into XML, and the other cases in the tables below. Lossy audio is the one exception: decoding MP3 or Vorbis to PCM, and encoding to MP3, which you ask for by choosing it. Presentation the target has no place for is left out, as the tables say: styling in documents, WebVTT ids and cue settings in SRT. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
 - **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack, CBOR, then Markdown, which claims any other text. JSON Lines answers as JSON does, so JSON wins without a hint: the `.jsonl` or `.ndjson` extension, or `--from jsonl`, picks it. MessagePack and CBOR have no magic number: their probes answer `Weak` only when the whole input is exactly one well-formed value, and CBOR answers `Certain` after its self-describe tag `d9 d9 f7`.
 
 ## Images
 
-Ten image formats decode into the IR and encode from it. Every encoder accepts every `PixelFormat` (through `ImageBuffer::to_format`), so any decoded image converts to any of the ten:
+Twelve image formats decode into the IR and encode from it. Every encoder accepts every `PixelFormat` (through `ImageBuffer::to_format`), so any decoded image converts to any of the twelve:
 
 | Format | Decode | Encode |
 |---|---|---|
@@ -90,7 +90,7 @@ Every data format decodes to one `Value` tree, and maps keep their key order, so
 
 ## Documents
 
-Markdown and plain text decode to a tree of blocks (paragraphs, headings, lists, quotes, code, tables) and inlines (emphasis, code, links, images, line breaks); Markdown, HTML and plain text are written from it.
+Every document format decodes to a tree of blocks (paragraphs, headings, lists, quotes, code, tables) and inlines (emphasis, code, links, images, line breaks) and is written from it.
 
 | Format | Decode | Encode |
 |---|---|---|

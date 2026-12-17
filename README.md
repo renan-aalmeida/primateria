@@ -9,10 +9,10 @@ Every format decodes into one canonical IR and encodes from it, with readers and
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange?logo=rust&logoColor=white)](#development)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 [![unsafe: none](https://img.shields.io/badge/unsafe-none-brightgreen)](#guarantees)
-[![Formats: 25](https://img.shields.io/badge/formats-25-informational)](#formats)
+[![Formats: 40](https://img.shields.io/badge/formats-40-informational)](#formats)
 [![wasm32: ready](https://img.shields.io/badge/wasm32-ready-654ff0?logo=webassembly&logoColor=white)](#webassembly)
 
-🚀 [Quick start](#quick-start) · 🗂️ [Formats](#formats) · ⚖️ [Benchmarks](#how-it-compares) · 🏗️ [Architecture](#architecture) · 📝 [Changelog](CHANGELOG.md)
+🚀 [Quick start](#quick-start) · 🗂️ [Formats](#formats) · ⚖️ [Benchmarks](#how-it-compares) · 🏗️ [Architecture](#architecture) · 📝 [Changelog](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md)
 
 </div>
 
@@ -36,8 +36,8 @@ flowchart LR
 
 - 🔁 **One IR, no N×M matrix.** N decoders and M encoders meet in one IR instead of a converter for every pair.
 - 🛡️ **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7060 hostile inputs.
-- 🚫 **No silent loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change.
-- 📦 **Small.** 3 runtime dependencies, where the popular crates for the same formats pull in 82. The CLI with all 25 formats is 1.5 MB.
+- 🚫 **No silent data loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change. Presentation it has no place for (document styling, WebVTT cue settings in SRT) is left out, as [docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md) lists.
+- 📦 **Small.** 3 runtime dependencies, where the popular crates for the same formats pull in 82. The CLI with all 40 formats is 2.3 MB.
 - 🎯 **Deterministic.** The same input and options give the same bytes.
 
 <a id="formats"></a>
@@ -53,9 +53,9 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 | 📊 **Data** | JSON · JSON Lines · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT | | |
 | 📄 **Document** | Markdown · HTML · Plain text · DOCX · ODT · EPUB | | |
 
-🔎 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](docs/formats.md)**.
+🔎 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md)**.
 
-🚧 **Not there yet:** animation, 16-bit output, lossy WebP encoding, HEIC, AVIF, JPEG XL, Vorbis encoding, resampling, YAML tags and conversion across classes. [Full list](docs/formats.md#not-present-yet).
+🚧 **Not there yet:** animation, 16-bit output, lossy WebP encoding, HEIC, AVIF, JPEG XL, Vorbis encoding, resampling, YAML tags and conversion across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
 
 <a id="quick-start"></a>
 
@@ -149,6 +149,7 @@ prima probe <input>
 prima info <input>
 prima formats
 prima help
+prima --version
 ```
 
 <a id="webassembly"></a>
@@ -177,7 +178,7 @@ There is no file name in wasm, so no extension hint: pass `from` when you know a
 
 ## ⚖️ How it compares
 
-Against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Primateria's speed ÷ the crate's: above 1, Primateria is faster. The run was on a machine in use, so a ratio that moves by less than 2× between runs is noise. Method, C libraries through Python, output sizes and memory: [docs/benchmarks.md](docs/benchmarks.md).
+Against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Primateria's speed ÷ the crate's: above 1, Primateria is faster. The run was on a machine in use, so a ratio that moves by less than 2× between runs is noise. Method, C libraries through Python, output sizes and memory: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
 ⚡ **Speed: faster at data, about even at audio, slower at images.**
 
@@ -207,16 +208,14 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 |---|---:|---:|
 | Runtime dependencies | 3 | 82 |
 | Crates with `unsafe` code | 0 | 43 |
-| CLI binary, all 25 formats | 1.5 MB | – |
-| WASM module | 0.95 MB⁴ | – |
-
-<sub>⁴ Measured with 20 formats, before JSON Lines, MessagePack, CBOR, Markdown and HTML.</sub>
+| CLI binary, all 40 formats | 2.3 MB | – |
+| WASM module, all 40 formats | 1.9 MB | – |
 
 ### 🧭 When to use it
 
 | ✅ Use Primateria when | ❌ Use something else when |
 |---|---|
-| you embed conversion in an app, a service or a web page and want one small API for images, audio and data | speed is the point for images: `image` and Pillow decode them about 1.4× faster on average, JPEG about 2.5× |
+| you embed conversion in an app, a service or a web page and want one small API for images, audio, data and documents | speed is the point for images: `image` and Pillow decode them about 1.4× faster on average, JPEG about 2.5× |
 | the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 20–33× slower to write than with `image`, and lossless WebP files come out 1.9–4.2× bigger |
 | you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, animation, 16-bit images, HEIC, AVIF or JPEG XL |
 
@@ -230,20 +229,22 @@ flowchart LR
     CLI["primateria-cli<br/>all file I/O"] --> FACADE
     WASM["primateria-wasm<br/>JS bindings"] --> FACADE
 
-    FACADE["primateria<br/>facade · registry()"] --> IMG & AUD & DAT & DOC
+    FACADE["primateria<br/>facade · registry()"] --> IMG & AUD & DAT & DOC & OFF
 
-    IMG["Image crates<br/>png · jpeg · webp · bmp<br/>gif · tiff · ico<br/>pnm · qoi · tga"]
+    IMG["Image crates<br/>png · jpeg · webp · bmp<br/>gif · tiff · ico<br/>pnm · qoi · tga<br/>pcx · psd"]
     AUD["Audio crates<br/>wav · aiff · au · flac<br/>mp3 · vorbis"]
-    DAT["Data crates<br/>json · yaml · toml<br/>csv · xml<br/>msgpack · cbor"]
-    DOC["Document crates<br/>markdown · html"]
+    DAT["Data crates<br/>json · yaml · toml · ini<br/>csv · xml · plist<br/>msgpack · cbor · bson<br/>subtitle"]
+    DOC["Document crates<br/>markdown · html · text"]
+    OFF["Office crate<br/>xlsx · ods<br/>docx · odt · epub"]
 
-    IMG & AUD & DAT & DOC --> CORE["primateria-core<br/>IR · traits · registry<br/>limits · orientation"]
+    OFF -->|EPUB pages| DOC
+    IMG & AUD & DAT & DOC & OFF --> CORE["primateria-core<br/>IR · traits · registry<br/>limits · orientation"]
 ```
 
-- A format crate owns its bitstream end to end and depends **only** on `primateria-core`, never on another format crate. A container that embeds another format (a PNG inside an ICO, a JPEG inside a BMP) hands the payload to `DecodeContext::decode_nested`.
+- A format crate owns its bitstream end to end and depends on `primateria-core`, not on other format crates. The one exception is `primateria-format-office`, which reads and writes an EPUB's pages with `primateria-format-html`. A container that embeds another format (a PNG inside an ICO, a JPEG inside a BMP) hands the payload to `DecodeContext::decode_nested`.
 - `Object` is a `#[non_exhaustive]` enum with one variant per class, so a `Video` class can be added without changing the pipeline.
 - The caller fills the registry, or `primateria::registry()` does it with every format compiled into the build. The CLI and `primateria-wasm` both use the facade.
-- Every crate, its scope and its internals: [docs/crates.md](docs/crates.md).
+- Every crate, its scope and its internals: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md).
 
 <a id="guarantees"></a>
 
@@ -257,9 +258,9 @@ These hold for the current code and are not to be traded away later.
 | 🎯 **Deterministic** | The same input and options produce the same output bytes. |
 | 🔒 **No `unsafe`** | Every crate is `#![deny(unsafe_code)]`. |
 | 🚫 **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
-| 🧱 **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](docs/crates.md#primateria-core--core). |
+| 🧱 **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#primateria-core--core). |
 | 🌐 **Embeddable** | No filesystem, threads or OS-specific code outside the CLI. The core and format crates build for `wasm32-unknown-unknown` without a shim. |
-| 🦀 **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG and TIFF. No C libraries. |
+| 🦀 **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG, TIFF and the ZIP-based office formats. No C libraries. |
 
 <a id="development"></a>
 
@@ -274,12 +275,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt    --check
 ```
 
-- 🧪 **1477 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
-- 📁 **Corpus:** 67 synthetic real-world files must convert to every format of their class, and 5 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](docs/crates.md#tests).
+- 🧪 **More than 1600 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
+- 📁 **Corpus:** 92 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
 - 🐛 **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
-- 📈 **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](docs/benchmarks.md).
+- 📈 **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
-The workspace has 29 crates at version `0.1.0`, edition 2021. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
+The workspace has 38 crates at version `0.1.0`, edition 2021; all but `primateria-wasm` and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
 
 ## 🗺️ Roadmap
 
@@ -287,7 +288,7 @@ The workspace has 29 crates at version `0.1.0`, edition 2021. Runtime dependenci
 |:-:|---|---|
 | ✅ | **Solid** | PNG, JPEG, BMP, GIF, WebP and TIFF, with library, CLI and WASM; fuzzed and benchmarked |
 | ✅ | **Depth** | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
-| ✅ | **Classes** | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](CHANGELOG.md) |
+| ✅ | **Classes** | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md) |
 | ⏳ | **Fidelity** | ✅ ICC, EXIF and DPI passthrough (PNG, JPEG, TIFF, WebP, BMP); 16-bit and interlaced PNG encode, streaming and tiled decode |
 | 🔭 | **Modern** | Animation; a decision on AVIF and JPEG XL (skip them, or use FFI) |
 

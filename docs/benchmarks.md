@@ -8,7 +8,7 @@ A ratio is **Primateria's speed ÷ the other library's speed**: above 1 Primater
 
 - **Faster? Sometimes now.** Against the popular Rust crates, Primateria reads data faster on average (1.5×: YAML 4–5.6×, JSON and CSV 1.3–1.6×, TOML 1.1–1.3×; XML 0.67–0.75× of `roxmltree`) and decodes audio about as fast (1.07×: WAV 4×, AIFF 1.6×; FLAC, MP3 and Vorbis 0.57–0.63×). Images are still slower to decode (0.70×: JPEG about 0.4×, PNG 0.45–0.63×, WebP lossless 0.3–0.4×), except BMP and TGA (1.3–1.5×) and PNM (a tie), and PNG and WebP are 20–33× slower to write.
 - **More reliable? As reliable, stricter, not more.** On 7060 hostile inputs no library panicked, hung, ran out of memory or crashed, Primateria included. Primateria passes all of toml-test 1.0 and PngSuite, 316 of 318 JSONTestSuite cases (it refuses duplicate keys on purpose) and fewer yaml-test-suite cases than `serde_yaml`, because it leaves out YAML tags, directives, complex keys and multiple documents.
-- **Smaller and safer to embed? Yes.** Primateria needs 3 runtime crates, none with `unsafe` code. The 10 libraries it was compared with pull 82 crates, 43 of them with `unsafe` code. The CLI with all 25 formats is 1.5 MB; the WASM module was 0.95 MB with 20 formats.
+- **Smaller and safer to embed? Yes.** Primateria needs 3 runtime crates, none with `unsafe` code. The 10 libraries it was compared with pull 82 crates, 43 of them with `unsafe` code. The CLI with all 40 formats is 2.3 MB and the WASM module 1.9 MB.
 
 ## How it was measured
 
@@ -87,8 +87,8 @@ Peak heap during one call, from a counting allocator (Rust libraries only).
 |---|---:|---:|
 | Runtime dependencies (no proc-macros) | 3: `adler2`, `miniz_oxide`, `thiserror` | 82 |
 | Crates with `unsafe` code (comments not counted) | 0 | 43, with 3941 lines |
-| CLI binary, all 25 formats | 1.5 MB | – |
-| WASM module (`wasm32-unknown-unknown`, release, no `wasm-opt`) | 0.95 MB, measured with 20 formats | – |
+| CLI binary, all 40 formats | 2.3 MB | – |
+| WASM module (`wasm32-unknown-unknown`, release, no `wasm-opt`), all 40 formats | 1.9 MB | – |
 
 ## Where Primateria loses, and why
 
