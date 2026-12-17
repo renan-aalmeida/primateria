@@ -2,7 +2,8 @@
 //! `ods-libreoffice.ods` is LibreOffice's spreadsheet of the CSV behind
 //! `xlsx-libreoffice.xlsx`; `odt-pandoc.odt` is pandoc's text document of the
 //! Markdown behind `docx-pandoc.docx`; `odt-libreoffice.odt` is LibreOffice's
-//! text document of this crate's DOCX of `odt-pandoc.odt`.
+//! text document of this crate's DOCX of `odt-pandoc.odt`;
+//! `docx-libreoffice.docx` is LibreOffice's DOCX of `odt-pandoc.odt`.
 
 use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
@@ -228,6 +229,24 @@ fn libreoffice_keeps_what_our_docx_holds() {
         *cell = vec![Inline::Strong(std::mem::take(cell))];
     }
     assert_eq!(document(&OdtDecoder, ODT_LIBREOFFICE), expected);
+}
+
+/// Made with LibreOffice in Brazilian Portuguese, so its quote and code
+/// styles are `Bloco de citação` and `Texto préformatado`; inline code keeps
+/// pandoc's `Source_Text`.
+#[test]
+fn a_libreoffice_docx_keeps_quotes_and_code() {
+    let docx = include_bytes!("fixtures/docx-libreoffice.docx");
+    let docx = document(&DocxDecoder, docx).blocks;
+    let odt = document(&OdtDecoder, ODT_PANDOC).blocks;
+    assert_eq!(docx.len(), odt.len());
+    for (i, (docx, odt)) in docx.iter().zip(&odt).enumerate() {
+        // LibreOffice gives each sub-item a numbering that overrides level 0
+        // only, so Word numbers them; pandoc's ODT table heading is bold.
+        if i != 3 && i != 10 {
+            assert_eq!(docx, odt, "block {i}");
+        }
+    }
 }
 
 #[test]
