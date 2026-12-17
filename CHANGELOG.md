@@ -8,6 +8,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Added
 
+- JPEG chroma subsampling: `EncodeOptions::with_subsampling(Subsampling::Y444 | Y422 | Y420)` and `midas convert --subsampling 444|422|420`. The default stays 4:4:4 with the same bytes as before. At q90 on `photo-like.png`, 4:2:0 writes 5997 bytes against 8777 for 4:4:4, within 0.2% of Pillow's size and error at the same settings. Closes #7.
 - `midas-format-msgpack`: MessagePack, one value of any type but extensions; map keys must be strings. Encodes integers and lengths in their smallest form and every float as `float 64`.
 - `midas-format-cbor`: CBOR (RFC 8949), one data item, definite or indefinite length, half, single and double floats; tag 0 is a datetime and the self-describe tag 55799 is skipped. Encodes shortest-form heads and definite lengths, and a full RFC 3339 datetime as tag 0. Decoding passes the RFC's appendix A examples that `Value` can hold.
 - JSON Lines (`jsonl`, alias `ndjson`) in `midas-format-json`: `JsonlDecoder` reads one JSON value per line into a list, `JsonlEncoder` writes one list item per line.

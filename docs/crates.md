@@ -31,7 +31,7 @@ Workspace layout. Every crate below exists in this repository.
 | `midas-format-xml` | `formats/xml/` | ✅ now | XML 1.0 by the Midas XML convention, decode and encode |
 | `midas-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 decode (raw HTML stays text) |
 | `midas-format-html` | `formats/html/` | ✅ now | HTML5 page encode, safe-mode URLs |
-| `midas-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--background`), `probe`, `formats`, `help` |
+| `midas-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`), `probe`, `formats`, `help` |
 | `midas` | `midas/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
 | `midas-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |
 | `midas-benches` | `benches/` | ✅ now | criterion decode/encode throughput for PNG, WebP, JPEG, BMP, GIF and TIFF |
@@ -75,7 +75,7 @@ pub trait Encoder { fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> 
 
 - A probe sees the whole input. `Registry::probe` picks the highest `Confidence`; on a tie the first registered probe wins. `Registry::detect(input, hint)` does the same, except that a `hint` whose probe answers at least `Weak` wins when no probe is `Certain`.
 - `DecodeContext` carries the limits (`ctx.limits()`) and `ctx.decode_nested(id, bytes)`, which decodes an embedded payload with the registered decoder for `id`, at most two levels deep (`LimitExceeded("nesting")`). `DecodeContext::new(&limits)` makes one without a registry, for calling a decoder directly; nested payloads are then `UnsupportedFeature("nested image")`.
-- `EncodeOptions`: `with_quality(1..=100)` / `quality()`, `with_background([r, g, b])` / `background()` (white by default), and `validate()`, which returns `Error::InvalidOption`. Encoders ignore options they have no use for; only JPEG reads them today.
+- `EncodeOptions`: `with_quality(1..=100)` / `quality()`, `with_subsampling(Subsampling::Y444 | Y422 | Y420)` / `subsampling()`, `with_background([r, g, b])` / `background()` (white by default), `with_bitrate(kbps)` / `bitrate()`, and `validate()`, which returns `Error::InvalidOption`. Encoders ignore options they have no use for; only JPEG reads them today.
 
 The registry:
 
@@ -156,7 +156,7 @@ Decode **and** encode.
 - `JpegProbe` is `Certain` for `FF D8 FF`.
 - `JpegDecoder` decodes 8-bit Huffman-coded JPEG: baseline (`SOF0`) and extended (`SOF1`) sequential, interleaved or one component per scan, and progressive (`SOF2`) with spectral selection and successive approximation. Tables and the restart interval may change between scans, and restart markers are honoured. More than 500 progressive scans is `LimitExceeded("scans")`. Output is `Rgba8`; chroma upsampling is nearest-neighbour. The first `APP1` `Exif` segment fills `meta.exif` and `meta.orientation`.
 - Arithmetic coding, 12-bit samples, lossless, hierarchical and CMYK/YCCK JPEG are `UnsupportedFeature`.
-- `JpegEncoder` accepts every pixel format, composites alpha onto `EncodeOptions::background()` (white by default) and writes a 4:4:4 baseline JPEG with the Annex K tables scaled to `quality()` (default 90).
+- `JpegEncoder` accepts every pixel format, composites alpha onto `EncodeOptions::background()` (white by default) and writes a baseline JPEG with the Annex K tables scaled to `quality()` (default 90), its chroma at `subsampling()` (default 4:4:4; 4:2:2 and 4:2:0 average each 2x1 or 2x2 box).
 
 ### `midas-format-bmp` — `formats/bmp/`
 
@@ -231,9 +231,9 @@ Binary `midas`, with `convert`, `probe`, `formats` and `help`, on top of `midas:
 |---|---|
 | `0` | ok |
 | `1` | any runtime error (I/O, decode, encode, a class mismatch, a `WouldLoseData` refusal, an output extension that names no format, or an unknown `probe` input) |
-| `2` | usage, including an unknown `--from` or `--to`, a `--quality` outside 1–100 and a `--background` that isn't six hex digits |
+| `2` | usage, including an unknown `--from` or `--to`, a `--quality` outside 1–100, a `--subsampling` other than 444, 422 or 420, and a `--background` that isn't six hex digits |
 
-The target format comes from `--to` or the output file extension. The source format comes from `--from`, which skips detection, or else from the content, with the input file's extension as the hint when no probe is `Certain`; `probe` uses the same hint. `jpg`, `tif`, `pbm`, `pgm`, `ppm`, `pam`, `aif`, `aifc`, `ogg`, `oga` and `yml` are accepted aliases. `--quality` and `--background` fill `EncodeOptions`; only JPEG uses them today. The argument parser is hand-written. The `png`, `webp`, `jpeg`, `bmp`, `gif`, `tiff`, `ico`, `pnm`, `qoi`, `tga`, `wav`, `aiff`, `flac`, `mp3`, `vorbis`, `json`, `yaml`, `toml`, `csv` and `xml` cargo features (all on by default) forward to the facade's.
+The target format comes from `--to` or the output file extension. The source format comes from `--from`, which skips detection, or else from the content, with the input file's extension as the hint when no probe is `Certain`; `probe` uses the same hint. `jpg`, `tif`, `pbm`, `pgm`, `ppm`, `pam`, `aif`, `aifc`, `ogg`, `oga` and `yml` are accepted aliases. `--quality`, `--subsampling` and `--background` fill `EncodeOptions` for JPEG, `--bitrate` for MP3. The argument parser is hand-written. The `png`, `webp`, `jpeg`, `bmp`, `gif`, `tiff`, `ico`, `pnm`, `qoi`, `tga`, `wav`, `aiff`, `flac`, `mp3`, `vorbis`, `json`, `yaml`, `toml`, `csv` and `xml` cargo features (all on by default) forward to the facade's.
 
 ## Tests
 
