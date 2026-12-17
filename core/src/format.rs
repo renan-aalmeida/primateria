@@ -22,6 +22,8 @@ pub enum FormatId {
     Qoi,
     /// Truevision TGA.
     Tga,
+    /// PCX, ZSoft Paintbrush.
+    Pcx,
     /// WAV.
     Wav,
     /// AIFF and AIFF-C.
@@ -109,6 +111,7 @@ impl FormatId {
         FormatId::Pnm,
         FormatId::Qoi,
         FormatId::Tga,
+        FormatId::Pcx,
         FormatId::Wav,
         FormatId::Aiff,
         FormatId::Flac,
@@ -144,6 +147,7 @@ impl FormatId {
             FormatId::Pnm => "pnm",
             FormatId::Qoi => "qoi",
             FormatId::Tga => "tga",
+            FormatId::Pcx => "pcx",
             FormatId::Wav => "wav",
             FormatId::Aiff => "aiff",
             FormatId::Flac => "flac",
@@ -184,6 +188,7 @@ impl FormatId {
             "pnm" | "pbm" | "pgm" | "ppm" | "pam" => Some(FormatId::Pnm),
             "qoi" => Some(FormatId::Qoi),
             "tga" => Some(FormatId::Tga),
+            "pcx" => Some(FormatId::Pcx),
             "wav" => Some(FormatId::Wav),
             "aiff" | "aif" | "aifc" => Some(FormatId::Aiff),
             "flac" => Some(FormatId::Flac),
@@ -222,7 +227,8 @@ impl FormatId {
             | FormatId::Ico
             | FormatId::Pnm
             | FormatId::Qoi
-            | FormatId::Tga => Class::Image,
+            | FormatId::Tga
+            | FormatId::Pcx => Class::Image,
             FormatId::Wav
             | FormatId::Aiff
             | FormatId::Flac
@@ -295,7 +301,7 @@ mod tests {
     fn class_of_every_format() {
         let class_of = |name: &str| FormatId::from_name(name).unwrap().class();
         for name in [
-            "png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga",
+            "png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx",
         ] {
             assert_eq!(class_of(name), Class::Image, "{name}");
         }
@@ -311,7 +317,7 @@ mod tests {
         for name in ["markdown", "html", "text"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 30);
+        assert_eq!(FormatId::ALL.len(), 31);
     }
 
     #[test]

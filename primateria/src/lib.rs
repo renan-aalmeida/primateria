@@ -43,7 +43,7 @@ pub use primateria_core::{
 /// Builds a `Registry` containing every format compiled into this build.
 ///
 /// With default features that is every format:
-/// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
+/// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA and PCX;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
 /// - data: JSON, JSON Lines, property lists, XML, TOML, TSV, CSV, YAML, MessagePack,
 ///   CBOR and BSON;
@@ -154,6 +154,14 @@ pub fn registry() -> Registry {
             .register_probe(FormatId::Tga, Box::new(primateria_format_tga::TgaProbe))
             .register_decoder(FormatId::Tga, Box::new(primateria_format_tga::TgaDecoder))
             .register_encoder(FormatId::Tga, Box::new(primateria_format_tga::TgaEncoder));
+    }
+
+    #[cfg(feature = "pcx")]
+    {
+        registry
+            .register_probe(FormatId::Pcx, Box::new(primateria_format_pcx::PcxProbe))
+            .register_decoder(FormatId::Pcx, Box::new(primateria_format_pcx::PcxDecoder))
+            .register_encoder(FormatId::Pcx, Box::new(primateria_format_pcx::PcxEncoder));
     }
 
     #[cfg(feature = "wav")]

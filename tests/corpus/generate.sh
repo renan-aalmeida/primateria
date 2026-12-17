@@ -69,6 +69,10 @@ gen tga-bgra.tga 64x48 "$A" -pix_fmt bgra -rle 0
 gen tga-gray.tga 64x48 format=gray -pix_fmt gray -rle 0
 gen tga-pal8.tga 64x48 format=pal8 -pix_fmt pal8 -rle 0
 gen tga-rle.tga 64x48 format=bgr24 -pix_fmt bgr24 -rle 1
+# PCX
+gen pcx-rgb24.pcx 64x48 format=rgb24 -pix_fmt rgb24
+gen pcx-pal8.pcx 63x47 format=pal8 -pix_fmt pal8
+gen pcx-mono.pcx 64x48 format=monob -pix_fmt monob
 
 # Audio: 0.1 s of a 440 Hz sine from lavfi, so again no licensing concerns.
 # gena <file> <rate> <channels> [encoder args...]

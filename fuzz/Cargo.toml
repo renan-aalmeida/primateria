@@ -26,6 +26,7 @@ primateria-format-ico = { path = "../formats/ico" }
 primateria-format-pnm = { path = "../formats/pnm" }
 primateria-format-qoi = { path = "../formats/qoi" }
 primateria-format-tga = { path = "../formats/tga" }
+primateria-format-pcx = { path = "../formats/pcx" }
 primateria-format-wav = { path = "../formats/wav" }
 primateria-format-aiff = { path = "../formats/aiff" }
 primateria-format-toml = { path = "../formats/toml" }
@@ -254,6 +255,13 @@ bench = false
 [[bin]]
 name = "plist"
 path = "fuzz_targets/plist.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pcx"
+path = "fuzz_targets/pcx.rs"
 test = false
 doc = false
 bench = false

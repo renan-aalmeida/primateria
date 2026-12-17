@@ -78,6 +78,22 @@ fn every_encoder_accepts_every_pixel_format() {
                     }
                     assert_eq!(decoded.data, expected, "gif {format:?}");
                 }
+                FormatId::Pcx => {
+                    // Opaque: alpha is composited onto the white background.
+                    let rgba = input.to_format(PixelFormat::Rgba8).unwrap();
+                    let over = |c: u8, a: u8| {
+                        ((u32::from(c) * u32::from(a) + 255 * (255 - u32::from(a)) + 127) / 255)
+                            as u8
+                    };
+                    let composited: Vec<u8> = rgba
+                        .data
+                        .chunks_exact(4)
+                        .flat_map(|p| [over(p[0], p[3]), over(p[1], p[3]), over(p[2], p[3])])
+                        .collect();
+                    let expected = ImageBuffer::new(8, 8, PixelFormat::Rgb8, composited).unwrap();
+                    let expected = expected.to_format(decoded.format).unwrap();
+                    assert_eq!(decoded.data, expected.data, "pcx {format:?}");
+                }
                 _ => assert_eq!(decoded.data, expected, "{id} {format:?}"),
             }
         }

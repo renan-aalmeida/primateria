@@ -15,7 +15,7 @@ name = "prima"
 path = "src/main.rs"
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "markdown", "html", "text"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "markdown", "html", "text"]
 png = ["primateria/png"]
 webp = ["primateria/webp"]
 jpeg = ["primateria/jpeg"]
@@ -26,6 +26,7 @@ ico = ["primateria/ico"]
 pnm = ["primateria/pnm"]
 qoi = ["primateria/qoi"]
 tga = ["primateria/tga"]
+pcx = ["primateria/pcx"]
 wav = ["primateria/wav"]
 aiff = ["primateria/aiff"]
 flac = ["primateria/flac"]
