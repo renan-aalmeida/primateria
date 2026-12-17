@@ -16,7 +16,8 @@ use crate::zip::Archive;
 /// Line` paragraph as a thematic break, bold, italic and code (a `Source
 /// Text` style or a monospace font) from styles, links, line breaks and
 /// tabs; tables as for DOCX, the first row a header when it is in
-/// `table:table-header-rows`. Left out: footnotes, comments, frames (images, text boxes), tables
+/// `table:table-header-rows` (its paragraph style's bold is the header's
+/// look, as a heading's is). Left out: footnotes, comments, frames (images, text boxes), tables
 /// of contents, tracked deletions.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
@@ -307,6 +308,7 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
     let mut list_ids: HashMap<String, String> = HashMap::new();
     let mut last_list: Option<String> = None;
     let mut table = TableReader::default();
+    let mut header_rows = false;
     while let Some(token) = tokens.next_token()? {
         if !in_body {
             in_body = matches!(
@@ -350,8 +352,13 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
             }
             Token::Start {
                 name: "table:table-header-rows",
+                self_closing,
                 ..
-            } => table.header(),
+            } => {
+                table.header();
+                header_rows = !self_closing;
+            }
+            Token::End("table:table-header-rows") => header_rows = false,
             Token::Start {
                 name: "table:table-cell",
                 self_closing: true,
@@ -429,8 +436,9 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
                 };
                 formats.clear();
                 // A plain paragraph's style can make all of it bold or
-                // italic; a heading's or quote's look is its kind.
-                if let (None, Some(style)) = (p.heading, &p.style) {
+                // italic; a heading's, quote's or table header's look is
+                // its kind.
+                if let (None, Some(style), false) = (p.heading, &p.style, header_rows) {
                     if styles.kind(style).is_none() {
                         let props = styles.props(style);
                         formats.push(Format {

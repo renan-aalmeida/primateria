@@ -9,7 +9,8 @@ use primateria_core::{
     Limits, Object, Probe, Value,
 };
 use primateria_format_office::{
-    DocxDecoder, DocxProbe, OdsDecoder, OdsEncoder, OdsProbe, OdtDecoder, OdtProbe, XlsxProbe,
+    DocxDecoder, DocxProbe, OdsDecoder, OdsEncoder, OdsProbe, OdtDecoder, OdtEncoder, OdtProbe,
+    XlsxProbe,
 };
 
 const ODS: &[u8] = include_bytes!("fixtures/ods-libreoffice.ods");
@@ -84,35 +85,149 @@ fn a_libreoffice_spreadsheet_keeps_its_types() {
 fn a_pandoc_text_document_reads_as_its_docx_does() {
     let odt = document(&OdtDecoder, ODT_PANDOC).blocks;
     let docx = document(&DocxDecoder, include_bytes!("fixtures/docx-pandoc.docx")).blocks;
-    assert_eq!(odt.len(), docx.len());
-    for (i, (odt, docx)) in odt.iter().zip(&docx).enumerate() {
-        // pandoc's ODT table heading style is bold; its DOCX one is not.
-        if i != 10 {
-            assert_eq!(odt, docx, "block {i}");
-        }
+    // pandoc's ODT table heading style is bold, its DOCX one is not: the
+    // header row's look, not strong text.
+    assert_eq!(odt, docx);
+}
+
+fn odt(blocks: Vec<Block>) -> Result<Vec<u8>, Error> {
+    OdtEncoder.encode(
+        &Object::Document(Document { blocks }),
+        &EncodeOptions::default(),
+    )
+}
+
+#[test]
+fn text_documents_round_trip() {
+    for fixture in [ODT_PANDOC, ODT_LIBREOFFICE] {
+        let original = document(&OdtDecoder, fixture);
+        let bytes = odt(original.blocks.clone()).unwrap();
+        assert_eq!(OdtProbe.probe(&bytes), Confidence::Certain);
+        assert_eq!(document(&OdtDecoder, &bytes), original);
+        // The same document gives the same bytes.
+        assert_eq!(odt(original.blocks).unwrap(), bytes);
     }
-    let cell = |t: &str| vec![Inline::Text(t.to_owned())];
-    let strong = |t: &str| vec![Inline::Strong(cell(t))];
-    assert_eq!(
-        odt[10],
+    let text = |t: &str| Inline::Text(t.to_owned());
+    let item = |t: &str| vec![Block::Paragraph(vec![text(t)])];
+    // Spaces ODF collapses, tabs, breaks, code that keeps its indent,
+    // formatting inside links, lists restarting, an empty item, a table
+    // whose rows differ in length.
+    let original = vec![
+        Block::Paragraph(vec![
+            text("two  spaces\tand a tab "),
+            Inline::Strong(vec![Inline::Emphasis(vec![text("both")])]),
+            Inline::HardBreak,
+            text("  after"),
+            Inline::Code("a  b".into()),
+        ]),
+        Block::Code {
+            info: String::new(),
+            text: "fn main() {\n    let x = 1;\n\n}".into(),
+        },
+        Block::Paragraph(vec![Inline::Link {
+            url: "https://a.example/?a=1&b=2".into(),
+            title: "A title".into(),
+            content: vec![text("a "), Inline::Strong(vec![text("link")])],
+        }]),
+        Block::List {
+            start: Some(7),
+            tight: true,
+            items: vec![
+                item("seven"),
+                vec![
+                    Block::Paragraph(vec![text("eight")]),
+                    Block::List {
+                        start: None,
+                        tight: true,
+                        items: vec![item("bullet"), vec![]],
+                    },
+                ],
+            ],
+        },
+        Block::List {
+            start: Some(1),
+            tight: true,
+            items: vec![item("one again")],
+        },
+        Block::Quote(vec![Block::Paragraph(vec![text("quoted")])]),
+        Block::ThematicBreak,
         Block::Table {
             header: true,
             rows: vec![
-                vec![strong("Col A"), strong("Col B")],
-                vec![cell("1"), cell("2")]
-            ]
-        }
+                vec![vec![text("a")], vec![Inline::Strong(vec![text("b")])]],
+                vec![vec![text("1"), Inline::HardBreak, text("2")]],
+            ],
+        },
+        Block::Heading {
+            level: 2,
+            content: vec![text("End")],
+        },
+    ];
+    let back = document(&OdtDecoder, &odt(original.clone()).unwrap()).blocks;
+    assert_eq!(back, original);
+    assert_eq!(document(&OdtDecoder, &odt(Vec::new()).unwrap()).blocks, []);
+}
+
+#[test]
+fn a_table_in_a_list_item_is_lifted_out() {
+    // ODF has no table inside a list item (LibreOffice drops one): the
+    // lists close around it and the numbering goes on after it.
+    let text = |t: &str| Inline::Text(t.to_owned());
+    let table = Block::Table {
+        header: false,
+        rows: vec![vec![vec![text("t1")], vec![text("t2")]]],
+    };
+    let list = |start: u64, items: Vec<Vec<Block>>| Block::List {
+        start: Some(start),
+        tight: true,
+        items,
+    };
+    let bytes = odt(vec![list(
+        4,
+        vec![
+            vec![Block::Paragraph(vec![text("item")]), table.clone()],
+            vec![Block::Paragraph(vec![text("depois")])],
+        ],
+    )])
+    .unwrap();
+    assert_eq!(
+        document(&OdtDecoder, &bytes).blocks,
+        [
+            list(4, vec![vec![Block::Paragraph(vec![text("item")])]]),
+            table,
+            list(5, vec![vec![Block::Paragraph(vec![text("depois")])]]),
+        ]
     );
+}
+
+#[test]
+fn text_document_refusals() {
+    let bell = vec![Block::Paragraph(vec![Inline::Text("ding\u{7}".into())])];
+    assert!(matches!(odt(bell), Err(Error::WouldLoseData(_))));
+    let mut deep = Block::Paragraph(vec![Inline::Text("deep".into())]);
+    for _ in 0..11 {
+        deep = Block::List {
+            start: None,
+            tight: true,
+            items: vec![vec![deep]],
+        };
+    }
+    assert!(matches!(odt(vec![deep]), Err(Error::WouldLoseData(_))));
 }
 
 #[test]
 fn libreoffice_keeps_what_our_docx_holds() {
     // Lists continued across a paragraph and restarted at 3, the rule as a
     // bordered paragraph, quotes and code by style.
-    assert_eq!(
-        document(&OdtDecoder, ODT_LIBREOFFICE),
-        document(&OdtDecoder, ODT_PANDOC)
-    );
+    let mut expected = document(&OdtDecoder, ODT_PANDOC);
+    // LibreOffice writes the DOCX table style's bold header as bold text.
+    let Some(Block::Table { rows, .. }) = expected.blocks.get_mut(10) else {
+        panic!("block 10 is the table");
+    };
+    for cell in &mut rows[0] {
+        *cell = vec![Inline::Strong(std::mem::take(cell))];
+    }
+    assert_eq!(document(&OdtDecoder, ODT_LIBREOFFICE), expected);
 }
 
 #[test]
