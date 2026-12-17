@@ -1,6 +1,8 @@
 #![deny(unsafe_code)]
-//! Primateria core: canonical image, audio and data IR, format traits, registry
-//! and limits.
+#![warn(missing_docs)]
+//! Primateria core: the image, audio, data and document IR, the format traits,
+//! the registry and the limits. Most code uses it through the `primateria`
+//! facade crate, which re-exports it and registers every format.
 
 mod audio;
 mod context;
