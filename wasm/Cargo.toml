@@ -11,7 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "markdown", "html", "text"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "markdown", "html", "text", "docx"]
 png = ["primateria/png"]
 webp = ["primateria/webp"]
 jpeg = ["primateria/jpeg"]
@@ -41,9 +41,11 @@ msgpack = ["primateria/msgpack"]
 cbor = ["primateria/cbor"]
 bson = ["primateria/bson"]
 plist = ["primateria/plist"]
+xlsx = ["primateria/xlsx"]
 markdown = ["primateria/markdown"]
 html = ["primateria/html"]
 text = ["primateria/text"]
+docx = ["primateria/docx"]
 
 [dependencies]
 primateria = { workspace = true }
