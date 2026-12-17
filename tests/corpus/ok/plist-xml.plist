@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>nome</key>
+	<string>Café &amp; &lt;pão&gt;</string>
+	<key>versão</key>
+	<integer>3</integer>
+	<key>negativo</key>
+	<integer>-42</integer>
+	<key>grande</key>
+	<integer>4611686018427387904</integer>
+	<key>preço</key>
+	<real>12.5</real>
+	<key>ativo</key>
+	<true/>
+	<key>inativo</key>
+	<false/>
+	<key>criado</key>
+	<date>2024-05-01T12:00:00Z</date>
+	<key>bytes</key>
+	<data>
+	AAH+/w==
+	</data>
+	<key>lista</key>
+	<array>
+		<integer>1</integer>
+		<string>dois</string>
+		<array/>
+		<dict/>
+	</array>
+	<key>vazio</key>
+	<string></string>
+	<key>aninhado</key>
+	<dict>
+		<key>a</key>
+		<dict>
+			<key>b</key>
+			<array>
+				<string>c</string>
+			</array>
+		</dict>
+	</dict>
+</dict>
+</plist>

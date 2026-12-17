@@ -389,6 +389,7 @@ dependencies = [
  "primateria-format-markdown",
  "primateria-format-mp3",
  "primateria-format-msgpack",
+ "primateria-format-plist",
  "primateria-format-png",
  "primateria-format-pnm",
  "primateria-format-qoi",
@@ -539,6 +540,13 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-msgpack"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-plist"
 version = "0.1.0"
 dependencies = [
  "primateria-core",

@@ -1,9 +1,10 @@
-//! BSON datetimes (milliseconds since the Unix epoch, UTC) to and from RFC
-//! 3339 text, after Howard Hinnant's `days_from_civil` algorithms.
+//! Milliseconds since the Unix epoch (UTC) to and from RFC 3339 text, after
+//! Howard Hinnant's `days_from_civil` algorithms. For formats that store a
+//! point in time as a number: BSON datetimes, property list dates.
 
 /// `2024-05-01T12:00:00.250Z`, the fraction only when not zero. `None`
 /// outside years 0000 to 9999, which RFC 3339 cannot write.
-pub(crate) fn from_millis(millis: i64) -> Option<String> {
+pub fn from_millis(millis: i64) -> Option<String> {
     let seconds = millis.div_euclid(1000);
     let milli = millis.rem_euclid(1000);
     let (year, month, day) = civil_from_days(seconds.div_euclid(86_400));
@@ -27,7 +28,7 @@ pub(crate) fn from_millis(millis: i64) -> Option<String> {
 /// The milliseconds an RFC 3339 `date-time` with a time zone stands for;
 /// `None` for anything else, a leap second, or a fraction finer than a
 /// millisecond, which a BSON datetime would lose.
-pub(crate) fn to_millis(text: &str) -> Option<i64> {
+pub fn to_millis(text: &str) -> Option<i64> {
     let b = text.as_bytes();
     let number = |at: usize, len: usize| -> Option<i64> {
         let digits = b.get(at..at + len)?;

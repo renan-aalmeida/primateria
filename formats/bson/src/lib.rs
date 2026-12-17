@@ -16,7 +16,6 @@
 //! fit are int32, others int64; a `DateTime` with a time zone and at most
 //! millisecond precision is a UTC datetime, any other a string.
 
-mod datetime;
 mod decoder;
 mod encoder;
 mod probe;

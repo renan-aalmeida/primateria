@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
-use crate::datetime;
+use primateria_core::datetime;
 
 const END: Error = Error::Corrupt("bson: unexpected end of input");
 

@@ -40,6 +40,7 @@ primateria-format-json = { path = "../formats/json" }
 primateria-format-msgpack = { path = "../formats/msgpack" }
 primateria-format-cbor = { path = "../formats/cbor" }
 primateria-format-bson = { path = "../formats/bson" }
+primateria-format-plist = { path = "../formats/plist" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
 primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
@@ -246,6 +247,13 @@ bench = false
 [[bin]]
 name = "bson"
 path = "fuzz_targets/bson.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "plist"
+path = "fuzz_targets/plist.rs"
 test = false
 doc = false
 bench = false

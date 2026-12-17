@@ -45,7 +45,8 @@ pub use primateria_core::{
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
-/// - data: JSON, JSON Lines, XML, TOML, TSV, CSV, YAML, MessagePack, CBOR and BSON;
+/// - data: JSON, JSON Lines, property lists, XML, TOML, TSV, CSV, YAML, MessagePack,
+///   CBOR and BSON;
 /// - documents: Markdown, HTML and plain text.
 ///
 /// With no format features it is empty and every `convert` returns
@@ -249,6 +250,23 @@ pub fn registry() -> Registry {
             .register_encoder(
                 FormatId::Jsonl,
                 Box::new(primateria_format_json::JsonlEncoder),
+            );
+    }
+
+    #[cfg(feature = "plist")]
+    {
+        registry
+            .register_probe(
+                FormatId::Plist,
+                Box::new(primateria_format_plist::PlistProbe),
+            )
+            .register_decoder(
+                FormatId::Plist,
+                Box::new(primateria_format_plist::PlistDecoder),
+            )
+            .register_encoder(
+                FormatId::Plist,
+                Box::new(primateria_format_plist::PlistEncoder),
             );
     }
 
