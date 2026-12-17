@@ -47,7 +47,7 @@ pub use primateria_core::{
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
 /// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
 ///   CBOR, BSON, XLSX and ODS;
-/// - documents: Markdown, HTML, plain text, DOCX and ODT.
+/// - documents: Markdown, HTML, plain text, DOCX, ODT and EPUB.
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -492,6 +492,19 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Odt,
                 Box::new(primateria_format_office::OdtDecoder),
+            );
+    }
+
+    #[cfg(feature = "epub")]
+    {
+        registry
+            .register_probe(
+                FormatId::Epub,
+                Box::new(primateria_format_office::EpubProbe),
+            )
+            .register_decoder(
+                FormatId::Epub,
+                Box::new(primateria_format_office::EpubDecoder),
             );
     }
 

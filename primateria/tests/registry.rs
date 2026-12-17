@@ -91,6 +91,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Docx);
     #[cfg(feature = "odt")]
     ids.push(FormatId::Odt);
+    #[cfg(feature = "epub")]
+    ids.push(FormatId::Epub);
     ids
 }
 
@@ -136,7 +138,8 @@ fn registry_lists_every_enabled_format() {
     feature = "html",
     feature = "text",
     feature = "docx",
-    feature = "odt"
+    feature = "odt",
+    feature = "epub"
 ))]
 #[test]
 fn default_features_register_every_format() {
@@ -144,7 +147,10 @@ fn default_features_register_every_format() {
     assert_eq!(registry.formats(), FormatId::ALL);
     for &id in FormatId::ALL {
         assert!(registry.decoder(id).is_some(), "decoder for {id}");
-        let decode_only = matches!(id, FormatId::Vorbis | FormatId::Ods | FormatId::Odt);
+        let decode_only = matches!(
+            id,
+            FormatId::Vorbis | FormatId::Ods | FormatId::Odt | FormatId::Epub
+        );
         assert_eq!(
             registry.encoder(id).is_some(),
             !decode_only,
@@ -190,7 +196,8 @@ fn default_features_register_every_format() {
     feature = "html",
     feature = "text",
     feature = "docx",
-    feature = "odt"
+    feature = "odt",
+    feature = "epub"
 )))]
 #[test]
 fn no_features_registers_nothing() {

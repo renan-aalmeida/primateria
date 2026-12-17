@@ -277,6 +277,8 @@ fn row(element: &Element) -> Vec<Inline> {
                 }
                 out.extend(tidy(inlines(&cell.children)));
             }
+            // White space between cells is not rendered.
+            Node::Text(text) if text.trim().is_empty() => {}
             other => inline_node(other, &mut out),
         }
     }
@@ -508,6 +510,16 @@ mod tests {
 
     fn paragraph(s: &str) -> Block {
         Block::Paragraph(vec![text(s)])
+    }
+
+    #[test]
+    fn indented_tables_keep_one_paragraph_per_row() {
+        let page = "<table>\n<thead>\n<tr>\n<th>Col A</th>\n<th>Col B</th>\n</tr>\n</thead>\n\
+            <tbody>\n<tr>\n  <td>1</td>\n  <td>2</td>\n</tr>\n</tbody>\n</table>\n";
+        assert_eq!(
+            decode(page),
+            vec![paragraph("Col A | Col B"), paragraph("1 | 2")]
+        );
     }
 
     #[test]
