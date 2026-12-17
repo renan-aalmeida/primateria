@@ -14,6 +14,9 @@ pub(crate) enum Command {
     Probe {
         input: PathBuf,
     },
+    Info {
+        input: PathBuf,
+    },
     Formats,
 }
 
@@ -29,11 +32,14 @@ usage:
   midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>]
                 [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
   midas probe <input>
+  midas info <input>
   midas formats
   midas help
 
-convert and probe detect the source format from the content; when that is
-ambiguous, the input file's extension decides
+convert, probe and info detect the source format from the content; when that
+is ambiguous, the input file's extension decides. info decodes the file and
+prints its size, pixel format, orientation, DPI, ICC and EXIF (images) or
+sample rate, channels and duration (audio)
 
 convert options:
   --from <format>        source format; skips detection
@@ -59,7 +65,8 @@ pub(crate) fn parse(argv: &[String]) -> ParseOutcome {
     match command.as_str() {
         "help" | "--help" | "-h" => ParseOutcome::Help,
         "convert" => parse_convert(&argv[1..]),
-        "probe" => parse_probe(&argv[1..]),
+        "probe" => parse_input(&argv[1..], |input| Command::Probe { input }),
+        "info" => parse_input(&argv[1..], |input| Command::Info { input }),
         "formats" => {
             if argv.len() > 1 {
                 ParseOutcome::UsageError(format!("unexpected argument: {}", argv[1]))
@@ -172,12 +179,11 @@ fn parse_hex_rgb(hex: &str) -> Option<[u8; 3]> {
     Some([channel(0)?, channel(2)?, channel(4)?])
 }
 
-fn parse_probe(args: &[String]) -> ParseOutcome {
+/// A command that takes exactly one input path.
+fn parse_input(args: &[String], command: fn(PathBuf) -> Command) -> ParseOutcome {
     match args {
         [] => ParseOutcome::UsageError("missing input path".to_string()),
-        [input] => ParseOutcome::Run(Command::Probe {
-            input: PathBuf::from(input),
-        }),
+        [input] => ParseOutcome::Run(command(PathBuf::from(input))),
         [_, extra, ..] => ParseOutcome::UsageError(format!("unexpected argument: {extra}")),
     }
 }
@@ -329,6 +335,24 @@ mod tests {
             usage_error(&["convert", "a", "b", "--to", "png", "--to", "png"]),
             "duplicate --to"
         );
+    }
+
+    #[test]
+    fn parses_info() {
+        assert_eq!(
+            parse(&argv(&["info", "a.jpg"])),
+            ParseOutcome::Run(Command::Info {
+                input: PathBuf::from("a.jpg"),
+            })
+        );
+        assert!(matches!(
+            parse(&argv(&["info"])),
+            ParseOutcome::UsageError(_)
+        ));
+        assert!(matches!(
+            parse(&argv(&["info", "a", "b"])),
+            ParseOutcome::UsageError(_)
+        ));
     }
 
     #[test]
