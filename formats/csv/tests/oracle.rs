@@ -253,10 +253,13 @@ fn malformed_input_is_corrupt() {
             other => panic!("{input:?}: {other:?}"),
         }
     }
-    assert!(matches!(
-        decode(b"a,b\n\xc3(,1\n"),
-        Err(Error::Corrupt("csv: invalid UTF-8"))
-    ));
+    // Not UTF-8: Windows-1252, as Excel writes "CSV" in a Western locale.
+    let ansi = b"nome;cidade\r\nJo\xe3o;S\xe3o Paulo\r\n";
+    assert_eq!(CsvProbe.probe(ansi), Confidence::Weak);
+    assert_eq!(
+        decode(ansi).unwrap(),
+        support::parse_json(r#"[{"nome": "João", "cidade": "São Paulo"}]"#)
+    );
     assert!(matches!(
         decode(b"\xff\xfea\0,\0b"),
         Err(Error::Corrupt("csv: invalid UTF-16"))

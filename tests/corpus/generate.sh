@@ -142,6 +142,8 @@ admin = false
 DATA
 printf 'nome;valor;cidade\r\nJoão;1,50;São Paulo\r\nMaria;2,75;"Recife; PE"\r\n' > "$stage/csv-semicolon.csv"
 printf 'id,name,note\n1,Ana,"hello, world"\n2,Bruno,"say ""hi"""\n' > "$stage/csv-comma.csv"
+# Excel's "CSV" in a pt-BR Windows: Windows-1252, semicolons.
+printf 'nome;valor;cidade\r\nJo\xe3o;1,50;S\xe3o Paulo\r\nCaf\xe9;2,75;Bel\xe9m\r\n' > "$stage/csv-excel-ansi.csv"
 printf 'produto\tpreço\tobs\r\nCafé\t12,50\tmoído, 500 g\r\nAçúcar\t4,99\t"pacote\tcom aba"\r\n' > "$stage/tsv-sheet.tsv"
 printf 'Querida Ana,\r\n\r\nSegue a lista do mercado:\r\ncafé, açúcar e *pão*.\r\n\r\nAbraços,\r\nJoão\r\n' > "$stage/text-letter.txt"
 printf '<!DOCTYPE html>\r\n<html lang="pt-BR">\r\n<head><meta charset="utf-8"><title>Receita</title>\r\n<style>body { font: 16px serif }</style></head>\r\n<body>\r\n<h1>P&atilde;o de queijo</h1>\r\n<p>Rende <b>20</b> unidades.<br>Forno a 180&deg;C.\r\n<h2>Ingredientes</h2>\r\n<ul><li>500 g de polvilho<li>2 ovos<li>1 x&iacute;cara de leite</ul>\r\n<p>Veja <a href="https://example.com/receitas">mais receitas</a>.\r\n<script>console.log("<p>ignorado</p>")</script>\r\n</body>\r\n</html>\r\n' > "$stage/html-recipe.html"

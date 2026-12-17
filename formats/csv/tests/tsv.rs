@@ -62,6 +62,10 @@ fn tsv_probe_wants_tabs_csv_probe_takes_both() {
     let csv = b"a,b\n1,2\n";
     assert_eq!(TsvProbe.probe(tsv), Confidence::Weak);
     assert_eq!(TsvProbe.probe(csv), Confidence::No);
+    assert_eq!(
+        TsvProbe.probe(b"pre\xe7o\tobs\r\n1\tok\r\n"),
+        Confidence::Weak
+    );
     assert_eq!(CsvProbe.probe(tsv), Confidence::Weak);
     assert_eq!(CsvProbe.probe(csv), Confidence::Weak);
 }

@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use primateria_core::text::{decode_text, InvalidText};
+use primateria_core::text::{decode_text_or_windows_1252, InvalidText};
 use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
 use crate::reader::{detect, Reader};
@@ -22,8 +22,11 @@ use crate::reader::{detect, Reader};
 /// `LimitExceeded("csv: repeated column names")`: a long header over many
 /// short rows would otherwise need far more memory than the node count shows.
 ///
-/// Errors, besides the limits: `Corrupt("csv: invalid UTF-8")` or
-/// `Corrupt("csv: invalid UTF-16")`;
+/// Text that is neither UTF-8 nor UTF-16 with a BOM is read as Windows-1252,
+/// as Excel writes "CSV" in a Western locale.
+///
+/// Errors, besides the limits: `Corrupt("csv: invalid UTF-8")` for UTF-8
+/// that breaks after an accented character, or `Corrupt("csv: invalid UTF-16")`;
 /// `Corrupt("csv: duplicate column name")`;
 /// `Corrupt("csv: row has the wrong number of fields")`; and the reader's
 /// `Corrupt("csv: quote inside an unquoted field")`,
@@ -58,7 +61,7 @@ fn decode<'a>(
 ) -> Result<Object<'a>> {
     let limits = ctx.limits();
     limits.check_input_len(input.len())?;
-    let text = decode_text(input).map_err(|bad| {
+    let text = decode_text_or_windows_1252(input).map_err(|bad| {
         Error::Corrupt(match bad {
             InvalidText::Utf8 => "csv: invalid UTF-8",
             InvalidText::Utf16 => "csv: invalid UTF-16",

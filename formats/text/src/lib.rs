@@ -2,8 +2,10 @@
 //! Primateria plain text format crate: `.txt` as a `Document`.
 //!
 //! Decoding splits the text into paragraphs at blank lines; the lines of a
-//! paragraph are joined by soft breaks, and nothing in them is markup, so
-//! `*a*` stays `*a*`. Input is UTF-8, or UTF-16 with a byte order mark.
+//! paragraph are joined by hard breaks, so each line stays a line, as
+//! LibreOffice and browsers show a `.txt`. Nothing in them is markup, so
+//! `*a*` stays `*a*`. Input is UTF-8, UTF-16 with a byte order mark, or else
+//! Windows-1252, the "ANSI" of Notepad and other Windows tools.
 //!
 //! Encoding lays a document out as readable text. All the words and every
 //! URL are kept; the formatting becomes layout: a level 1 or 2 heading is
@@ -12,7 +14,9 @@
 //! `* * *`, and a link or image keeps its address after its text as
 //! `text <url>`. Emphasis, strong and code spans lose their markers.
 
-use primateria_core::text::{decode_text, decode_text_head, InvalidText};
+use primateria_core::text::{
+    decode_text_head, decode_text_or_windows_1252, windows_1252_text, InvalidText,
+};
 use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
     Object, Probe, Result,
@@ -24,15 +28,15 @@ const HEAD: usize = 1024;
 /// Decodes text into paragraphs. CRLF and CR end lines too; trailing
 /// whitespace on a line is dropped, leading whitespace kept.
 ///
-/// Errors: `check_input_len`; `Corrupt("text: invalid UTF-8")` or
-/// `Corrupt("text: invalid UTF-16")`.
+/// Errors: `check_input_len`; `Corrupt("text: invalid UTF-8")` for UTF-8 that
+/// breaks after an accented character, or `Corrupt("text: invalid UTF-16")`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TextDecoder;
 
 impl Decoder for TextDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         ctx.limits().check_input_len(input.len())?;
-        let text = decode_text(input).map_err(|bad| {
+        let text = decode_text_or_windows_1252(input).map_err(|bad| {
             Error::Corrupt(match bad {
                 InvalidText::Utf8 => "text: invalid UTF-8",
                 InvalidText::Utf16 => "text: invalid UTF-16",
@@ -50,7 +54,7 @@ impl Decoder for TextDecoder {
                 continue;
             }
             if !paragraph.is_empty() {
-                paragraph.push(Inline::SoftBreak);
+                paragraph.push(Inline::HardBreak);
             }
             paragraph.push(Inline::Text(line.to_owned()));
         }
@@ -67,11 +71,15 @@ pub struct TextProbe;
 
 impl Probe for TextProbe {
     /// `Weak` for non-empty UTF-8 text, or UTF-16 with a BOM, with no NUL in
-    /// the first 1024 bytes; `No` otherwise. Registered after Markdown, so it
+    /// the first 1024 bytes, or for Windows-1252 text with no control byte
+    /// but tab, CR, LF and form feed; `No` otherwise. Registered after Markdown, so it
     /// decides only when the name says `.txt`.
     fn probe(&self, input: &[u8]) -> Confidence {
         match decode_text_head(input, HEAD) {
             Some(head) if !head.is_empty() && !head.contains('\0') => Confidence::Weak,
+            None if windows_1252_text(&input[..input.len().min(HEAD)]).is_some() => {
+                Confidence::Weak
+            }
             _ => Confidence::No,
         }
     }
@@ -241,10 +249,10 @@ mod tests {
             vec![
                 Block::Paragraph(vec![
                     text("Dear *Ana*,"),
-                    Inline::SoftBreak,
+                    Inline::HardBreak,
                     text("  indented")
                 ]),
-                Block::Paragraph(vec![text("Bye."), Inline::SoftBreak, text("See you")]),
+                Block::Paragraph(vec![text("Bye."), Inline::HardBreak, text("See you")]),
             ]
         );
         assert!(decode(b"").blocks.is_empty());
@@ -260,6 +268,14 @@ mod tests {
             .chain("Olá\n".encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
         assert_eq!(encode(decode(&utf16).blocks), "Olá\n");
+    }
+
+    #[test]
+    fn notepad_ansi_reads_as_windows_1252() {
+        let ansi = b"Caf\xE9 \x93quente\x94\r\nR\xE1pido\r\n";
+        assert_eq!(TextProbe.probe(ansi), Confidence::Weak);
+        assert_eq!(encode(decode(ansi).blocks), "Café “quente”\nRápido\n");
+        assert_eq!(TextProbe.probe(b"\xFF\xD8\xFF\x01\x02"), Confidence::No);
     }
 
     #[test]
@@ -333,6 +349,8 @@ mod tests {
         assert_eq!(TextProbe.probe(b"hello"), Confidence::Weak);
         assert_eq!(TextProbe.probe(b""), Confidence::No);
         assert_eq!(TextProbe.probe(b"a\0b"), Confidence::No);
-        assert_eq!(TextProbe.probe(&[0xC3, 0x28]), Confidence::No);
+        // Not UTF-8 is Windows-1252 text, unless a control byte says binary.
+        assert_eq!(TextProbe.probe(&[0xC3, 0x28]), Confidence::Weak);
+        assert_eq!(TextProbe.probe(&[0xC3, 0x28, 0x01]), Confidence::No);
     }
 }
