@@ -530,6 +530,10 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Odt,
                 Box::new(primateria_format_office::OdtDecoder),
+            )
+            .register_encoder(
+                FormatId::Odt,
+                Box::new(primateria_format_office::OdtEncoder),
             );
     }
 

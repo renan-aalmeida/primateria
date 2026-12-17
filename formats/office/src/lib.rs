@@ -11,8 +11,9 @@
 //! into the shape CSV decodes to, so a sheet converts straight to CSV, JSON
 //! or YAML; `XlsxEncoder` writes that shape back as typed cells.
 //! `DocxDecoder` reads the text structure: headings, paragraphs, lists,
-//! quotes, code, bold, italic, links; `DocxEncoder` writes it with the same
-//! style names. See each for what is left out.
+//! quotes, code, bold, italic, links, tables; `DocxEncoder` writes it with
+//! the same style names, and `OdtDecoder` and `OdtEncoder` do both for
+//! OpenDocument text. See each for what is left out.
 
 mod docx;
 mod docx_write;
@@ -21,6 +22,7 @@ mod epub_write;
 mod ods;
 mod ods_write;
 mod odt;
+mod odt_write;
 mod xlsx;
 mod xlsx_write;
 mod xml;
@@ -35,6 +37,7 @@ pub use epub_write::EpubEncoder;
 pub use ods::OdsDecoder;
 pub use ods_write::OdsEncoder;
 pub use odt::OdtDecoder;
+pub use odt_write::OdtEncoder;
 pub use xlsx::XlsxDecoder;
 pub use xlsx_write::XlsxEncoder;
 
