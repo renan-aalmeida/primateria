@@ -1,8 +1,8 @@
 //! Oracle differential tests on the committed VP8L fixtures.
 
-use midas_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits};
-use midas_format_png::PngEncoder;
-use midas_format_webp::{WebpDecoder, WebpEncoder};
+use primateria_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits};
+use primateria_format_png::PngEncoder;
+use primateria_format_webp::{WebpDecoder, WebpEncoder};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = format!(
@@ -109,7 +109,7 @@ fn our_encoder_round_trips_the_fixtures() {
 }
 
 /// Crops of the Kodak photo kodim23 written by libwebp, which bounds a prefix
-/// code's length list with `max_symbol` (Midas's own encoder never does):
+/// code's length list with `max_symbol` (Primateria's own encoder never does):
 /// `ffmpeg -i kodim23.png -vf crop=N:N:300:200 -c:v libwebp -lossless 1 -frames:v 1 -fflags +bitexact`
 /// with ffmpeg 6.0, N = 32 and 64.
 #[test]

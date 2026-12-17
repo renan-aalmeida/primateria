@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas CBOR data format crate, per RFC 8949
+//! Primateria CBOR data format crate, per RFC 8949
 //! (<https://www.rfc-editor.org/rfc/rfc8949>).
 //!
 //! The input is exactly one CBOR data item, definite or indefinite length.

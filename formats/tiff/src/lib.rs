@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas TIFF format crate: decode classic TIFF, encode baseline little-endian TIFF.
+//! Primateria TIFF format crate: decode classic TIFF, encode baseline little-endian TIFF.
 //!
 //! Decoding accepts classic little- and big-endian TIFFs (`II*\0`, `MM\0*`, magic
 //! 42) in strips or tiles (partial edge tiles included), chunky or planar

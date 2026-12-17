@@ -1,6 +1,6 @@
 //! AIFF encoder: integers as plain AIFF PCM, `F32` as AIFF-C `fl32`.
 
-use midas_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Samples};
+use primateria_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Samples};
 
 /// FVER timestamp of AIFF-C Version 1 (May 23, 1990, 2:40 pm).
 const AIFC_VERSION_1: u32 = 0xA280_5140;
@@ -108,7 +108,7 @@ fn extended(rate: u32) -> [u8; 10] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{Audio, AudioBuffer};
+    use primateria_core::{Audio, AudioBuffer};
 
     #[test]
     fn extended_matches_the_standard_encodings() {

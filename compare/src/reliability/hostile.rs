@@ -1,6 +1,6 @@
 //! Hostile inputs: truncated, byte-flipped and size-field-bombed copies of
 //! `tests/corpus/ok`, plus one deep-nesting file per data format, each decoded
-//! by `midas-compare one <lib> <format> <file>` in a child process.
+//! by `primateria-compare one <lib> <format> <file>` in a child process.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -146,7 +146,7 @@ fn run_child(exe: &Path, lib: &str, format: &str, file: &Path) -> (Outcome, u64,
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn midas-compare one");
+        .expect("spawn primateria-compare one");
     let mut pipe = child.stderr.take().expect("stderr pipe");
     // Read on a thread so a chatty child can't block on a full pipe.
     let reader = std::thread::spawn(move || {
@@ -230,7 +230,7 @@ pub fn hostile(quick: bool) {
     let jobs: Vec<(usize, &str)> = cases
         .iter()
         .enumerate()
-        .flat_map(|(i, (format, _))| [(i, "midas"), (i, competitor(format).unwrap())])
+        .flat_map(|(i, (format, _))| [(i, "primateria"), (i, competitor(format).unwrap())])
         .collect();
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get());
     eprintln!(
@@ -287,7 +287,7 @@ pub fn hostile(quick: bool) {
 
     let mut tallies: Vec<((&str, &str), Tally)> = FORMATS
         .iter()
-        .flat_map(|f| [(*f, "midas"), (*f, competitor(f).unwrap())])
+        .flat_map(|f| [(*f, "primateria"), (*f, competitor(f).unwrap())])
         .map(|key| (key, Tally::default()))
         .collect();
     let mut failures = String::new();

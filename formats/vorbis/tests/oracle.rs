@@ -5,10 +5,10 @@
 //! `ffmpeg -i x.ogg -f s16le -acodec pcm_s16le x.ogg.raw`. The commands are
 //! in `formats/vorbis/fixtures.sh`; tests never run ffmpeg.
 
-use midas_core::{
+use primateria_core::{
     AudioBuffer, Confidence, DecodeContext, Decoder, Error, Limits, Probe, Result, Samples,
 };
-use midas_format_vorbis::{VorbisDecoder, VorbisProbe};
+use primateria_format_vorbis::{VorbisDecoder, VorbisProbe};
 
 /// (fixture, channels, sample rate). SNR against ffmpeg's s16 decode, as
 /// `10 log10(sum ref^2 / sum (ref - ours)^2)`, measured when written; the

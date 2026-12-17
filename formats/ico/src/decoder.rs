@@ -1,6 +1,6 @@
 //! ICO/CUR decoder: picks one directory entry and decodes its PNG or DIB.
 
-use midas_core::{
+use primateria_core::{
     ColorSpace, DecodeContext, Decoder, Error, FormatId, Image, ImageBuffer, Limits, Object,
     PixelFormat, Result,
 };

@@ -1,6 +1,6 @@
 //! Splits the audio bytes into frames, resynchronising over junk.
 
-use midas_core::{Error, Limits, Result};
+use primateria_core::{Error, Limits, Result};
 
 use crate::header::{parse, Header};
 

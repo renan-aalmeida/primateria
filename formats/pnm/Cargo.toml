@@ -1,6 +1,6 @@
 [package]
-name = "midas-format-pnm"
-description = "Midas PNM format crate (PBM, PGM, PPM, PAM)"
+name = "primateria-format-pnm"
+description = "Primateria PNM format crate (PBM, PGM, PPM, PAM)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true
 
 [dev-dependencies]
 image.workspace = true

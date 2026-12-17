@@ -1,4 +1,4 @@
-# Midas crates
+# Primateria crates
 
 The per-crate reference: what each crate decodes and encodes, and how. The [README](../README.md) has the overview and the guarantees; [formats.md](formats.md) has the format tables.
 
@@ -8,39 +8,39 @@ Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
-| `midas-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation |
-| `midas-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
-| `midas-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L encode |
-| `midas-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
-| `midas-format-bmp` | `formats/bmp/` | ✅ now | 1/4/8/16/24/32-bpp and embedded JPEG/PNG decode; 32-bpp V4 encode |
-| `midas-format-gif` | `formats/gif/` | ✅ now | First-frame GIF87a/GIF89a decode; single-frame GIF89a encode |
-| `midas-format-tiff` | `formats/tiff/` | ✅ now | strips and tiles, planar, 8/16-bit, LZW/PackBits/Deflate, predictor, YCbCr; baseline LE encoder |
-| `midas-format-ico` | `formats/ico/` | ✅ now | ICO/CUR decode (PNG and DIB entries); single 32-bpp ICO encode |
-| `midas-format-pnm` | `formats/pnm/` | ✅ now | P1–P7 decode; P5/P6/P7 encode |
-| `midas-format-qoi` | `formats/qoi/` | ✅ now | QOI decode and encode |
-| `midas-format-tga` | `formats/tga/` | ✅ now | types 1/2/3/9/10/11 decode; uncompressed TGA 2.0 encode |
-| `midas-format-wav` | `formats/wav/` | ✅ now | PCM and 32-bit float WAV, plain or extensible, decode and encode |
-| `midas-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
-| `midas-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
-| `midas-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode |
-| `midas-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
-| `midas-format-json` | `formats/json/` | ✅ now | strict RFC 8259 decode; `json.dumps`-style encode |
-| `midas-format-yaml` | `formats/yaml/` | ✅ now | safe YAML 1.2 subset decode; block-style encode |
-| `midas-format-toml` | `formats/toml/` | ✅ now | TOML 1.0 decode and encode |
-| `midas-format-csv` | `formats/csv/` | ✅ now | RFC 4180 with `,` `;` or tab decode; `,` and CRLF encode |
-| `midas-format-xml` | `formats/xml/` | ✅ now | XML 1.0 by the Midas XML convention, decode and encode |
-| `midas-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 decode (raw HTML stays text) |
-| `midas-format-html` | `formats/html/` | ✅ now | HTML5 page encode, safe-mode URLs |
-| `midas-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`), `probe`, `info`, `formats`, `help` |
-| `midas` | `midas/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
-| `midas-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |
-| `midas-benches` | `benches/` | ✅ now | criterion decode/encode throughput for PNG, WebP, JPEG, BMP, GIF and TIFF |
+| `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation |
+| `primateria-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
+| `primateria-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L encode |
+| `primateria-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
+| `primateria-format-bmp` | `formats/bmp/` | ✅ now | 1/4/8/16/24/32-bpp and embedded JPEG/PNG decode; 32-bpp V4 encode |
+| `primateria-format-gif` | `formats/gif/` | ✅ now | First-frame GIF87a/GIF89a decode; single-frame GIF89a encode |
+| `primateria-format-tiff` | `formats/tiff/` | ✅ now | strips and tiles, planar, 8/16-bit, LZW/PackBits/Deflate, predictor, YCbCr; baseline LE encoder |
+| `primateria-format-ico` | `formats/ico/` | ✅ now | ICO/CUR decode (PNG and DIB entries); single 32-bpp ICO encode |
+| `primateria-format-pnm` | `formats/pnm/` | ✅ now | P1–P7 decode; P5/P6/P7 encode |
+| `primateria-format-qoi` | `formats/qoi/` | ✅ now | QOI decode and encode |
+| `primateria-format-tga` | `formats/tga/` | ✅ now | types 1/2/3/9/10/11 decode; uncompressed TGA 2.0 encode |
+| `primateria-format-wav` | `formats/wav/` | ✅ now | PCM and 32-bit float WAV, plain or extensible, decode and encode |
+| `primateria-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
+| `primateria-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
+| `primateria-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode |
+| `primateria-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
+| `primateria-format-json` | `formats/json/` | ✅ now | strict RFC 8259 decode; `json.dumps`-style encode |
+| `primateria-format-yaml` | `formats/yaml/` | ✅ now | safe YAML 1.2 subset decode; block-style encode |
+| `primateria-format-toml` | `formats/toml/` | ✅ now | TOML 1.0 decode and encode |
+| `primateria-format-csv` | `formats/csv/` | ✅ now | RFC 4180 with `,` `;` or tab decode; `,` and CRLF encode |
+| `primateria-format-xml` | `formats/xml/` | ✅ now | XML 1.0 by the Primateria XML convention, decode and encode |
+| `primateria-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 decode (raw HTML stays text) |
+| `primateria-format-html` | `formats/html/` | ✅ now | HTML5 page encode, safe-mode URLs |
+| `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`), `probe`, `info`, `formats`, `help` |
+| `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
+| `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |
+| `primateria-benches` | `benches/` | ✅ now | criterion decode/encode throughput for PNG, WebP, JPEG, BMP, GIF and TIFF |
 
 Each format registered in the facade also has a `cargo-fuzz` target in `fuzz/`.
 
 ## Crates
 
-### `midas-core` — `core/`
+### `primateria-core` — `core/`
 
 The IR:
 
@@ -84,7 +84,7 @@ The registry:
 - `decode(input, &limits)` probes and decodes only; the pixels stay as stored.
 - A missing probe, decoder or encoder is `Error::UnsupportedFormat`.
 
-`midas_core::exif::orientation(blob)` reads the Orientation from a TIFF-structured EXIF blob; malformed EXIF reads as "no orientation" and never fails a decode. `apply_orientation(image)` applies orientations 2..=8 and resets `meta.orientation` (and the tag inside `meta.exif`) to 1, so an image is never rotated twice.
+`primateria_core::exif::orientation(blob)` reads the Orientation from a TIFF-structured EXIF blob; malformed EXIF reads as "no orientation" and never fails a decode. `apply_orientation(image)` applies orientations 2..=8 and resets `meta.orientation` (and the tag inside `meta.exif`) to 1, so an image is never rotated twice.
 
 **Limits**, checked *before* allocation, default to:
 
@@ -99,7 +99,7 @@ The registry:
 
 Image memory stays bounded by the pixel limits. Keep `max_data_depth` in the low thousands at most: dropping a `Value` recurses, so a far higher cap lets hostile input overflow the stack.
 
-### `midas-format-webp` — `formats/webp/`
+### `primateria-format-webp` — `formats/webp/`
 
 Decode **and** encode.
 
@@ -129,7 +129,7 @@ Encoding is deterministic; photographs may grow because there are no transforms.
 
 </details>
 
-### `midas-format-png` — `formats/png/`
+### `primateria-format-png` — `formats/png/`
 
 Decode **and** encode.
 
@@ -149,7 +149,7 @@ Decode **and** encode.
 
 </details>
 
-### `midas-format-jpeg` — `formats/jpeg/`
+### `primateria-format-jpeg` — `formats/jpeg/`
 
 Decode **and** encode.
 
@@ -158,7 +158,7 @@ Decode **and** encode.
 - Arithmetic coding, 12-bit samples, lossless, hierarchical and CMYK/YCCK JPEG are `UnsupportedFeature`.
 - `JpegEncoder` accepts every pixel format, composites alpha onto `EncodeOptions::background()` (white by default) and writes a baseline JPEG with the Annex K tables scaled to `quality()` (default 90), its chroma at `subsampling()` (default 4:4:4; 4:2:2 and 4:2:0 average each 2x1 or 2x2 box). `meta.dpi` sets the JFIF density in dots per inch (otherwise units 0, 1:1); `meta.exif` goes into `APP1` and an RGB `meta.icc` into `APP2` `ICC_PROFILE` chunks of up to 65519 bytes. EXIF over 65527 bytes, a profile over 255 chunks, or a grey or CMYK profile is not written.
 
-### `midas-format-bmp` — `formats/bmp/`
+### `primateria-format-bmp` — `formats/bmp/`
 
 Decode **and** encode.
 
@@ -169,7 +169,7 @@ Decode **and** encode.
 - `BmpEncoder` accepts every pixel format and writes a deterministic 32-bpp `BITMAPV4HEADER` `BI_BITFIELDS` file: `bfOffBits = 134`, the RGBA masks both inside the header and in the 12-byte block after it, `biCompression = 3`, `biSizeImage = width * height * 4`, pixels per metre from `meta.dpi` (0, "not given", without it), and BGRA rows bottom-up. Alpha is preserved.
 - `BI_ALPHABITFIELDS`, CMYK (`BI_CMYK*`), the OS/2 v2 64-byte header and 2-bpp images are rejected; there is no encoder shape other than 32-bpp V4.
 
-### `midas-format-gif` — `formats/gif/`
+### `primateria-format-gif` — `formats/gif/`
 
 Decode **and** encode.
 
@@ -179,7 +179,7 @@ Decode **and** encode.
 - `GifEncoder` accepts any `PixelFormat`, expands `Rgb8`, `Gray8` and `GrayAlpha8` to RGBA, uses the exact palette at 256 or fewer distinct colours and a deterministic median cut above that, maps alpha below 128 to one transparent index, and writes exactly one GIF89a frame with a global colour table.
 - GIF animation output is not supported.
 
-### `midas-format-tiff` — `formats/tiff/`
+### `primateria-format-tiff` — `formats/tiff/`
 
 Decode **and** encode.
 
@@ -188,7 +188,7 @@ Decode **and** encode.
 - `TiffEncoder` accepts every pixel format (gray is written as RGB) and writes one uncompressed little-endian strip (`RowsPerStrip = height`, `Photometric = 2`, `BitsPerSample` after the IFD, pixel data at offset 140 for RGB and 154 for RGBA, `ExtraSamples = 2` when RGBA). `meta.dpi` adds `XResolution`/`YResolution` in hundredths with `ResolutionUnit = 2`, and an RGB `meta.icc` the `ICCProfile` tag; their values follow `BitsPerSample` and move the pixel data back. EXIF is not written.
 - BigTIFF is probed but `UnsupportedFeature("tiff: BigTIFF")`. 1/2/4/32-bit, signed and float samples, 16-bit palette and YCbCr, CMYK/CIELab, JPEG/CCITT compression, the floating-point predictor, subsampled YCbCr that is planar or predicted, and fill orders other than 1 are rejected; later pages are ignored.
 
-### `midas-format-ico` — `formats/ico/`
+### `primateria-format-ico` — `formats/ico/`
 
 Decode **and** encode.
 
@@ -197,7 +197,7 @@ Decode **and** encode.
 - `IcoEncoder` accepts every pixel format up to 256×256 and writes a deterministic single-image ICO with one 32-bpp BGRA DIB and an AND mask set where alpha is 0. Larger images are `UnsupportedFeature("ico: larger than 256x256")`.
 - The format name is `ico`. `.cur` files decode, but `cur` is not a target name.
 
-### `midas-format-pnm` — `formats/pnm/`
+### `primateria-format-pnm` — `formats/pnm/`
 
 Decode **and** encode.
 
@@ -206,7 +206,7 @@ Decode **and** encode.
 - `PnmEncoder` accepts every pixel format and writes maxval 255: P5 (gray) or P6 (colour) when every alpha value is 255, otherwise P7 with `GRAYSCALE_ALPHA` or `RGB_ALPHA`.
 - `pnm`, `pbm`, `pgm`, `ppm` and `pam` all name this format; the encoder picks P5, P6 or P7 from the pixels, not from the name.
 
-### `midas-format-qoi` — `formats/qoi/`
+### `primateria-format-qoi` — `formats/qoi/`
 
 Decode **and** encode, per the QOI specification.
 
@@ -214,18 +214,18 @@ Decode **and** encode, per the QOI specification.
 - `QoiDecoder` gives `Rgba8` for 4-channel files and `Rgb8` for 3-channel ones, with `ColorSpace::Srgb` (colorspace 0) or `LinearSrgb` (1). The end marker is optional, as in the reference decoder.
 - `QoiEncoder` follows the reference encoder's op priority; its output is byte-identical to ffmpeg's on the test fixtures. Formats with alpha are written as 4 channels, the rest as 3.
 
-### `midas-format-tga` — `formats/tga/`
+### `primateria-format-tga` — `formats/tga/`
 
 Decode **and** encode.
 
-- TGA has no magic number. `TgaProbe` answers `Weak` for a header the decoder accepts and `Certain` only when the TGA 2.0 footer (`TRUEVISION-XFILE.\0`) ends the input. `midas::registry()` registers TGA last, so a format with a real signature wins a tie.
+- TGA has no magic number. `TgaProbe` answers `Weak` for a header the decoder accepts and `Certain` only when the TGA 2.0 footer (`TRUEVISION-XFILE.\0`) ends the input. `primateria::registry()` registers TGA last, so a format with a real signature wins a tie.
 - `TgaDecoder` reads image types 1/9 (colour-mapped: 8-bit indices into 15, 16, 24 or 32-bit entries), 2/10 (truecolour 15, 16, 24 or 32-bit) and 3/11 (gray 8 or 16-bit), raw or RLE, in all four origins. Alpha follows the descriptor's alpha bits; a TGA 2.0 extension area whose attributes type says "no alpha" or "undefined" drops it. Output is `Rgb8`, `Rgba8`, `Gray8` or `GrayAlpha8`.
 - `TgaEncoder` writes a deterministic uncompressed top-left file with a TGA 2.0 footer: `Gray8` as 8-bit gray, everything else as 24-bit BGR when opaque or 32-bit BGRA.
 - 16-bit colour-map indices are `UnsupportedFeature`.
 
-### `midas-cli` — `cli/`
+### `primateria-cli` — `cli/`
 
-Binary `midas`, with `convert`, `probe`, `info`, `formats` and `help`, on top of `midas::registry()`. `info` decodes the input and prints `name: value` lines: format and class, then for an image `size` (as stored), `pixel format`, `orientation`, `dpi` (one decimal), `icc` (bytes and colour space) and `exif` (bytes), each `none` when absent; for audio `sample rate`, `channels`, `samples` and `duration`.
+Binary `prima`, with `convert`, `probe`, `info`, `formats` and `help`, on top of `primateria::registry()`. `info` decodes the input and prints `name: value` lines: format and class, then for an image `size` (as stored), `pixel format`, `orientation`, `dpi` (one decimal), `icc` (bytes and colour space) and `exif` (bytes), each `none` when absent; for audio `sample rate`, `channels`, `samples` and `duration`.
 
 | Exit code | Meaning |
 |---|---|
@@ -242,16 +242,16 @@ The target format comes from `--to` or the output file extension. The source for
 - Unit tests in every crate
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode, source hint and class check, mock formats only
 - `formats/<name>/tests/` — differential oracles, hand-built bitstreams and hostile input for every format; every audio and data crate also tries each prefix of its fixtures and single-byte flips. The oracles: `image` for images (QOI against ffmpeg's output), ffmpeg 6.0 for audio, Python 3.13's `json`, `tomllib`, `csv` and `xml.etree` for data, and handwritten YAML 1.2 spec examples for YAML
-- `midas/tests/` — the facade: `registry.rs`, `pixel_formats.rs` (every encoder takes every pixel format), `orientation.rs` (EXIF orientation end to end against `image`), `metadata.rs` (ICC, EXIF and DPI through PNG and JPEG), `bmp_embedded.rs` (JPEG and PNG inside BMP) and `corpus.rs`
+- `primateria/tests/` — the facade: `registry.rs`, `pixel_formats.rs` (every encoder takes every pixel format), `orientation.rs` (EXIF orientation end to end against `image`), `metadata.rs` (ICC, EXIF and DPI through PNG and JPEG), `bmp_embedded.rs` (JPEG and PNG inside BMP) and `corpus.rs`
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
 **Corpus.** `tests/corpus/ok/` holds 62 synthetic real-world files, made by `tests/corpus/generate.sh` (needs ffmpeg with libwebp): 43 images from ffmpeg's `testsrc2`, 13 audio files from its `sine` source, and 6 data files written by hand. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples, and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 5 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p midas --test corpus -- --nocapture   # corpus: 62/67 files convert (92%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 62/67 files convert (92%)
 ```
 
-**Fixtures.** `tests/fixtures/` holds 430 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p midas-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p midas-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.
+**Fixtures.** `tests/fixtures/` holds 430 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.
 
-Every library crate also builds for `wasm32-unknown-unknown`; `midas-wasm` targets it exclusively.
+Every library crate also builds for `wasm32-unknown-unknown`; `primateria-wasm` targets it exclusively.

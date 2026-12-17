@@ -1,4 +1,4 @@
-"""Pillow image speed, the C reference for `midas-compare speed images`.
+"""Pillow image speed, the C reference for `primateria-compare speed images`.
 
 Same cases as src/speed/images.rs; writes $COMPARE_RESULTS/c-pillow.csv
 (default compare/results) with the Row columns of src/lib.rs, peak_bytes 0.
@@ -27,7 +27,7 @@ NAMES = ["kodim01", "kodim05", "kodim23", "large"]
 # Pillow's QOI codec is pure Python (QoiImagePlugin's PyDecoder and PyEncoder),
 # not C, and takes minutes per large image: no QOI rows here.
 
-# File suffix in inputs/images/, Midas format name.
+# File suffix in inputs/images/, Primateria format name.
 FILES = [
     ("png", "png"),
     ("jpg", "jpeg"),
@@ -39,7 +39,7 @@ FILES = [
     ("tga", "tga"),
     ("ppm", "pnm"),
 ]
-# Midas format name, Pillow format, save options, lossless, what the defaults do.
+# Primateria format name, Pillow format, save options, lossless, what the defaults do.
 ENCODES = [
     ("png", "PNG", {}, True, "zlib level 6 / adaptive filter"),
     ("jpeg", "JPEG", {"quality": 90}, False, "q90 4:2:0"),

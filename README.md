@@ -1,6 +1,6 @@
 <div align="center">
 
-# 👑 Midas
+# ⚗️ Primateria
 
 **A pure-Rust file-conversion engine for images, audio, data and documents.**
 
@@ -18,9 +18,9 @@ Every format decodes into one canonical IR and encodes from it, with readers and
 
 ---
 
-## ✨ Why Midas
+## ✨ Why Primateria
 
-Midas is the conversion backbone you embed in a desktop app, a service, a CLI or a web page. A converter is a parser farm running on untrusted input, so Midas writes every reader and writer itself, in safe Rust.
+Primateria is the conversion backbone you embed in a desktop app, a service, a CLI or a web page. A converter is a parser farm running on untrusted input, so Primateria writes every reader and writer itself, in safe Rust.
 
 ```mermaid
 flowchart LR
@@ -61,20 +61,20 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 
 ## 🚀 Quick start
 
-Midas is not on crates.io. Add the facade crate from git; it registers every format compiled into the build:
+Primateria is not on crates.io. Add the facade crate from git; it registers every format compiled into the build:
 
 ```bash
-cargo add midas --git https://github.com/renan-aalmeida/Midas
+cargo add primateria --git https://github.com/renan-aalmeida/primateria
 ```
 
 ### 📚 Library
 
-Inside a function returning `midas::Result<()>`:
+Inside a function returning `primateria::Result<()>`:
 
 ```rust
-use midas::{EncodeOptions, FormatId, Limits};
+use primateria::{EncodeOptions, FormatId, Limits};
 
-let registry = midas::registry();
+let registry = primateria::registry();
 let bytes = std::fs::read("photo.webp")?;
 
 // The source format is detected; the target is named.
@@ -94,12 +94,12 @@ Decode only: the pixels as stored, the EXIF orientation in `meta.orientation`.
 let stored = registry.decode(&bytes, &Limits::default())?;
 ```
 
-A registry with only the formats you register. This needs `midas-core`, `midas-format-png` and `midas-format-webp`:
+A registry with only the formats you register. This needs `primateria-core`, `primateria-format-png` and `primateria-format-webp`:
 
 ```rust
-use midas_core::{FormatId, Registry};
-use midas_format_png::{PngDecoder, PngEncoder, PngProbe};
-use midas_format_webp::{WebpDecoder, WebpEncoder, WebpProbe};
+use primateria_core::{FormatId, Registry};
+use primateria_format_png::{PngDecoder, PngEncoder, PngProbe};
+use primateria_format_webp::{WebpDecoder, WebpEncoder, WebpProbe};
 
 let mut registry = Registry::new();
 registry
@@ -113,41 +113,41 @@ registry
 let png = registry.convert(&bytes, FormatId::Png)?;
 ```
 
-One decoder on its own. This needs `midas-format-png`; with no registry, nested payloads (a PNG inside an ICO) are `UnsupportedFeature`:
+One decoder on its own. This needs `primateria-format-png`; with no registry, nested payloads (a PNG inside an ICO) are `UnsupportedFeature`:
 
 ```rust
-use midas::{DecodeContext, Decoder, Limits};
+use primateria::{DecodeContext, Decoder, Limits};
 
-let image = midas_format_png::PngDecoder.decode(&bytes, &DecodeContext::new(&Limits::default()))?;
+let image = primateria_format_png::PngDecoder.decode(&bytes, &DecodeContext::new(&Limits::default()))?;
 ```
 
 </details>
 
 ### 💻 CLI
 
-The binary is `midas`. From a clone, run it with `cargo run -p midas-cli --`.
+The binary is `prima`. From a clone, run it with `cargo run -p primateria-cli --`.
 
 ```bash
-midas convert photo.webp photo.png                           # target from the extension
-midas convert photo.png photo.jpg --quality 80 --background 000000
-midas convert photo.png photo.jpg --subsampling 420          # smaller JPEG, as phones write it
-midas convert track.wav track.flac                           # lossless
-midas convert config.json config.yaml
-midas convert notes.md notes.html
-midas convert data.txt data.yaml --from json                 # name the source format
-midas convert photo.webp out.wav                             # error: cannot convert image to audio
+prima convert photo.webp photo.png                           # target from the extension
+prima convert photo.png photo.jpg --quality 80 --background 000000
+prima convert photo.png photo.jpg --subsampling 420          # smaller JPEG, as phones write it
+prima convert track.wav track.flac                           # lossless
+prima convert config.json config.yaml
+prima convert notes.md notes.html
+prima convert data.txt data.yaml --from json                 # name the source format
+prima convert photo.webp out.wav                             # error: cannot convert image to audio
 
-midas probe photo.webp                                       # webp
-midas info photo.jpg                                         # size, orientation, DPI, ICC, EXIF; or rate and duration
-midas formats                                                # name and class, one per line
+prima probe photo.webp                                       # webp
+prima info photo.jpg                                         # size, orientation, DPI, ICC, EXIF; or rate and duration
+prima formats                                                # name and class, one per line
 ```
 
 ```text
-midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
-midas probe <input>
-midas info <input>
-midas formats
-midas help
+prima convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
+prima probe <input>
+prima info <input>
+prima formats
+prima help
 ```
 
 <a id="webassembly"></a>
@@ -159,7 +159,7 @@ wasm-pack build wasm --target web --release
 ```
 
 ```js
-import init, { convert, probe, formats } from './pkg/midas_wasm.js';
+import init, { convert, probe, formats } from './pkg/primateria_wasm.js';
 
 await init();
 
@@ -170,27 +170,27 @@ const yaml = convert(bytes, 'yaml', undefined, undefined, 'json'); // force the 
 const name = probe(bytes);                                         // 'png', 'webp', … or undefined
 ```
 
-There is no file name in wasm, so no extension hint: pass `from` when you know a text format's source. Errors are thrown as `Error` with a `midas:<code>:` prefix, such as `midas:unknown_format`, `midas:invalid_option`, `midas:class_mismatch` and `midas:would_lose_data`.
+There is no file name in wasm, so no extension hint: pass `from` when you know a text format's source. Errors are thrown as `Error` with a `primateria:<code>:` prefix, such as `primateria:unknown_format`, `primateria:invalid_option`, `primateria:class_mismatch` and `primateria:would_lose_data`.
 
 <a id="how-it-compares"></a>
 
 ## ⚖️ How it compares
 
-Against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Midas's speed ÷ the crate's: above 1, Midas is faster. The run was on a machine in use, so a ratio that moves by less than 2× between runs is noise. Method, C libraries through Python, output sizes and memory: [docs/benchmarks.md](docs/benchmarks.md).
+Against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Primateria's speed ÷ the crate's: above 1, Primateria is faster. The run was on a machine in use, so a ratio that moves by less than 2× between runs is noise. Method, C libraries through Python, output sizes and memory: [docs/benchmarks.md](docs/benchmarks.md).
 
 ⚡ **Speed: faster at data, about even at audio, slower at images.**
 
-| Class | Decode | Encode | Midas faster at | Midas slower at |
+| Class | Decode | Encode | Primateria faster at | Primateria slower at |
 |---|---:|---:|---|---|
 | Images (`image`) | 0.70× | 0.46× | BMP and TGA; writing TIFF and JPEG | JPEG decode (about 2.5×); PNG and WebP writing (20–33×; lossless WebP files 1.9–4.2× bigger) |
 | Audio (`symphonia`, `hound`, `flacenc`) | 1.07× | 1.33× | WAV and AIFF | FLAC, MP3 and Vorbis decode (1.6–1.8×) |
 | Data (`serde_json`, `serde_yaml`, `toml`, `csv`, `roxmltree`, `quick-xml`) | 1.51× | 0.89×¹ | YAML (1.7–5.6×), TOML; reading JSON and CSV | XML reading (1.3–1.5×); JSON and CSV writing (2–4×) |
 
-<sub>¹ Without one outlier: the `toml` crate takes 21.5 s to write a 7.8 MB file, 346× Midas's time. With it the average is 1.61×.</sub>
+<sub>¹ Without one outlier: the `toml` crate takes 21.5 s to write a 7.8 MB file, 346× Primateria's time. With it the average is 1.61×.</sub>
 
 ✅ **Reliability: as safe; stricter on TOML, behind on YAML.**
 
-| | Midas | Popular crate |
+| | Primateria | Popular crate |
 |---|---:|---:|
 | PngSuite | 176 / 176 | 176 / 176 |
 | JSONTestSuite | 316 / 318² | 318 / 318 |
@@ -198,11 +198,11 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 | yaml-test-suite | 279 / 402³ | 317 / 402 |
 | Panics, hangs or crashes on 7060 hostile inputs | 0 | 0 |
 
-<sub>² Duplicate keys are refused on purpose. ³ 89 cases use YAML features Midas leaves out: tags, directives, complex keys, multiple documents.</sub>
+<sub>² Duplicate keys are refused on purpose. ³ 89 cases use YAML features Primateria leaves out: tags, directives, complex keys, multiple documents.</sub>
 
 📦 **Footprint: much smaller.**
 
-| | Midas | The 10 crates above |
+| | Primateria | The 10 crates above |
 |---|---:|---:|
 | Runtime dependencies | 3 | 82 |
 | Crates with `unsafe` code | 0 | 43 |
@@ -213,7 +213,7 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 
 ### 🧭 When to use it
 
-| ✅ Use Midas when | ❌ Use something else when |
+| ✅ Use Primateria when | ❌ Use something else when |
 |---|---|
 | you embed conversion in an app, a service or a web page and want one small API for images, audio and data | speed is the point for images: `image` and Pillow decode them about 1.4× faster on average, JPEG about 2.5× |
 | the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 20–33× slower to write than with `image`, and lossless WebP files come out 1.9–4.2× bigger |
@@ -226,22 +226,22 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 ```mermaid
 flowchart LR
     APP["Your app or service"] --> FACADE
-    CLI["midas-cli<br/>all file I/O"] --> FACADE
-    WASM["midas-wasm<br/>JS bindings"] --> FACADE
+    CLI["primateria-cli<br/>all file I/O"] --> FACADE
+    WASM["primateria-wasm<br/>JS bindings"] --> FACADE
 
-    FACADE["midas<br/>facade · registry()"] --> IMG & AUD & DAT & DOC
+    FACADE["primateria<br/>facade · registry()"] --> IMG & AUD & DAT & DOC
 
     IMG["Image crates<br/>png · jpeg · webp · bmp<br/>gif · tiff · ico<br/>pnm · qoi · tga"]
     AUD["Audio crates<br/>wav · aiff · flac<br/>mp3 · vorbis"]
     DAT["Data crates<br/>json · yaml · toml<br/>csv · xml<br/>msgpack · cbor"]
     DOC["Document crates<br/>markdown · html"]
 
-    IMG & AUD & DAT & DOC --> CORE["midas-core<br/>IR · traits · registry<br/>limits · orientation"]
+    IMG & AUD & DAT & DOC --> CORE["primateria-core<br/>IR · traits · registry<br/>limits · orientation"]
 ```
 
-- A format crate owns its bitstream end to end and depends **only** on `midas-core`, never on another format crate. A container that embeds another format (a PNG inside an ICO, a JPEG inside a BMP) hands the payload to `DecodeContext::decode_nested`.
+- A format crate owns its bitstream end to end and depends **only** on `primateria-core`, never on another format crate. A container that embeds another format (a PNG inside an ICO, a JPEG inside a BMP) hands the payload to `DecodeContext::decode_nested`.
 - `Object` is a `#[non_exhaustive]` enum with one variant per class, so a `Video` class can be added without changing the pipeline.
-- The caller fills the registry, or `midas::registry()` does it with every format compiled into the build. The CLI and `midas-wasm` both use the facade.
+- The caller fills the registry, or `primateria::registry()` does it with every format compiled into the build. The CLI and `primateria-wasm` both use the facade.
 - Every crate, its scope and its internals: [docs/crates.md](docs/crates.md).
 
 <a id="guarantees"></a>
@@ -256,7 +256,7 @@ These hold for the current code and are not to be traded away later.
 | 🎯 **Deterministic** | The same input and options produce the same output bytes. |
 | 🔒 **No `unsafe`** | Every crate is `#![deny(unsafe_code)]`. |
 | 🚫 **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
-| 🧱 **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](docs/crates.md#midas-core--core). |
+| 🧱 **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](docs/crates.md#primateria-core--core). |
 | 🌐 **Embeddable** | No filesystem, threads or OS-specific code outside the CLI. The core and format crates build for `wasm32-unknown-unknown` without a shim. |
 | 🦀 **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG and TIFF. No C libraries. |
 
@@ -276,17 +276,17 @@ cargo fmt    --check
 - 🧪 **1477 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
 - 📁 **Corpus:** 67 synthetic real-world files must convert to every format of their class, and 5 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](docs/crates.md#tests).
 - 🐛 **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
-- 📈 **Benchmarks:** `compare/` measures Midas against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](docs/benchmarks.md).
+- 📈 **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](docs/benchmarks.md).
 
-The workspace has 29 crates at version `1.0.0`, edition 2021. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `midas-wasm`; `image` is a dev-dependency, used as a differential oracle.
+The workspace has 29 crates at version `0.1.0`, edition 2021. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
 
 ## 🗺️ Roadmap
 
 | | Milestone | Scope |
 |:-:|---|---|
-| ✅ | **1.0 · Solid** | PNG, JPEG, BMP, GIF, WebP and TIFF, with library, CLI and WASM; fuzzed and benchmarked |
-| ✅ | **Unreleased · Depth** | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
-| ✅ | **Unreleased · Classes** | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](CHANGELOG.md) |
+| ✅ | **Solid** | PNG, JPEG, BMP, GIF, WebP and TIFF, with library, CLI and WASM; fuzzed and benchmarked |
+| ✅ | **Depth** | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
+| ✅ | **Classes** | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](CHANGELOG.md) |
 | ⏳ | **Fidelity** | ✅ ICC, EXIF and DPI passthrough (PNG, JPEG, TIFF, WebP, BMP); 16-bit and interlaced PNG encode, streaming and tiled decode |
 | 🔭 | **Modern** | Animation; a decision on AVIF and JPEG XL (skip them, or use FFI) |
 

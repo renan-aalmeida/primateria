@@ -1,7 +1,7 @@
 //! Every registered image encoder accepts every pixel format, and decoding its output
 //! gives back the input converted with `ImageBuffer::to_format`.
 
-use midas::{
+use primateria::{
     DecodeContext, EncodeOptions, FormatId, Image, ImageBuffer, Limits, Object, PixelFormat,
 };
 
@@ -31,9 +31,9 @@ fn source(format: PixelFormat) -> ImageBuffer {
 
 #[test]
 fn every_encoder_accepts_every_pixel_format() {
-    let registry = midas::registry();
+    let registry = primateria::registry();
     for id in registry.formats() {
-        if id.class() != midas::Class::Image {
+        if id.class() != primateria::Class::Image {
             continue;
         }
         let Some(encoder) = registry.encoder(id) else {

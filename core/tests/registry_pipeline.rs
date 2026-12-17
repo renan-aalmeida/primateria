@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use midas_core::{
+use primateria_core::{
     Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Image,
     ImageBuffer, Limits, Object, Probe, Registry, Result,
 };

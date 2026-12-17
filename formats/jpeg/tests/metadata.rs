@@ -2,10 +2,10 @@
 //! `image` crate as the oracle for what was written.
 
 use image::ImageDecoder;
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Metadata, Object,
 };
-use midas_format_jpeg::{JpegDecoder, JpegEncoder};
+use primateria_format_jpeg::{JpegDecoder, JpegEncoder};
 
 /// A stand-in profile: only the header fields the encoder looks at are real.
 fn profile(space: &[u8; 4], len: usize) -> Vec<u8> {

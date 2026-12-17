@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use midas_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Value};
+use primateria_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Value};
 
 use crate::datetime;
 
@@ -218,7 +218,7 @@ fn write_float(out: &mut String, x: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{Image, ImageBuffer};
+    use primateria_core::{Image, ImageBuffer};
 
     fn map(entries: Vec<(&'static str, Value<'static>)>) -> Value<'static> {
         Value::Map(entries.into_iter().map(|(k, v)| (k.into(), v)).collect())

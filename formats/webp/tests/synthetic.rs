@@ -5,8 +5,8 @@
 //! libwebp must agree on bytes built from the specification rather than from our
 //! own encoder.
 
-use midas_core::{DecodeContext, Decoder, Limits};
-use midas_format_webp::WebpDecoder;
+use primateria_core::{DecodeContext, Decoder, Limits};
+use primateria_format_webp::WebpDecoder;
 
 /// Order in which the 19 code-length-code lengths appear (spec §4.3.1).
 const CODE_LENGTH_ORDER: [usize; 19] = [

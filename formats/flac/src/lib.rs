@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas FLAC format crate: decode and encode native FLAC (RFC 9639,
+//! Primateria FLAC format crate: decode and encode native FLAC (RFC 9639,
 //! <https://www.rfc-editor.org/rfc/rfc9639>). Ogg FLAC is not this format.
 //!
 //! Decoding reads every subframe type (CONSTANT, VERBATIM, FIXED orders 0–4,

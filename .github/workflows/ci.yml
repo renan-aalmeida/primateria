@@ -30,7 +30,7 @@ jobs:
       - run: cargo build --workspace --all-targets
       - run: cargo test --workspace
       # The README promises the core and format crates build for wasm32.
-      - run: cargo build -p midas-wasm --target wasm32-unknown-unknown
+      - run: cargo build -p primateria-wasm --target wasm32-unknown-unknown
 
   fuzz:
     runs-on: ubuntu-latest

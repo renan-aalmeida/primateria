@@ -1,7 +1,7 @@
 //! Codebooks (spec section 3): Huffman trees over codeword lengths and the
 //! VQ lookup tables of types 1 and 2.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::bits::{ilog, BitReader};
 

@@ -1,7 +1,7 @@
 //! Residues 0, 1 and 2 (spec section 8): VQ-coded spectral detail, read in
 //! partitions whose classification picks a codebook per pass.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::bits::BitReader;
 use crate::codebook::{get, Codebook};

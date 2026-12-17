@@ -2,7 +2,7 @@
 //! type. `parse` is shared by the probe and the decoder, so both agree on what
 //! a sane header is.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 pub(crate) const HEADER_LEN: usize = 18;
 /// Extension and developer area offsets (8 bytes), then the signature.

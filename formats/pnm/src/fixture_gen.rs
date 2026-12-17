@@ -1,7 +1,7 @@
 //! Test-only fixture regeneration. Run with:
 //!
 //! ```text
-//! cargo test -p midas-format-pnm --lib -- --ignored regenerate
+//! cargo test -p primateria-format-pnm --lib -- --ignored regenerate
 //! ```
 //!
 //! This is the only place in the crate that touches the filesystem.

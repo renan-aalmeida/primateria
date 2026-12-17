@@ -1,8 +1,8 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use midas_core::{DecodeContext, Decoder, Limits};
-use midas_format_tiff::TiffDecoder;
+use primateria_core::{DecodeContext, Decoder, Limits};
+use primateria_format_tiff::TiffDecoder;
 
 fuzz_target!(|data: &[u8]| {
     let _ = TiffDecoder.decode(data, &DecodeContext::new(&Limits::default()));

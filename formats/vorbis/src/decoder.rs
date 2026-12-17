@@ -1,7 +1,7 @@
 //! The Vorbis decoder: headers, audio packets, overlap-add, ffmpeg's sample
 //! count, the channel reorder and the conversion to i16.
 
-use midas_core::{
+use primateria_core::{
     Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
 

@@ -1,6 +1,6 @@
 //! The three Vorbis headers (spec 4.2): identification, comment and setup.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::bits::BitReader;
 use crate::codebook::{get, Codebook};

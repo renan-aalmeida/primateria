@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads what midas-compare needs from outside the repo. Data only: nothing
+# Downloads what primateria-compare needs from outside the repo. Data only: nothing
 # downloaded here is executed. Everything lands in gitignored folders.
 #   inputs/kodak/   3 Kodak photos (r0k.us), ~2 MB
 #   suites/         PngSuite (schaik.com), JSONTestSuite, toml-test, yaml-test-suite (GitHub)

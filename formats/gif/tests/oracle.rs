@@ -1,9 +1,9 @@
 //! Differential tests against the `image` crate's GIF codec.
 
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object,
 };
-use midas_format_gif::{GifDecoder, GifEncoder};
+use primateria_format_gif::{GifDecoder, GifEncoder};
 
 const FIXTURES: [&str; 6] = [
     "gif87a-static.gif",

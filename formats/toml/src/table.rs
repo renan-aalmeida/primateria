@@ -16,10 +16,10 @@
 
 use std::collections::HashMap;
 
-use midas_core::{Error, Limits, Result};
+use primateria_core::{Error, Limits, Result};
 
 /// Every value this module builds owns its strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 pub(crate) const ROOT: usize = 0;
 

@@ -2,11 +2,11 @@
 //! input over every fixture.
 
 use image::ImageFormat;
-use midas_core::{
+use primateria_core::{
     ColorSpace, DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object,
     PixelFormat,
 };
-use midas_format_pnm::{PnmDecoder, PnmEncoder};
+use primateria_format_pnm::{PnmDecoder, PnmEncoder};
 
 /// ffmpeg files and hand-built files (see `src/fixture_gen.rs`), with the
 /// pixel format the decoder must return.
@@ -137,7 +137,7 @@ fn raw_bitmap_padding_matches_the_oracle() {
 
 /// `image` scales maxval 2..=254 with `f32` and maxval 256..=65534 to 16
 /// bits first, so it can round an exact half down where `(v * 255 + maxval /
-/// 2) / maxval` rounds it up. At maxval 14, v = 7 is 127.5: Midas gives 128,
+/// 2) / maxval` rounds it up. At maxval 14, v = 7 is 127.5: Primateria gives 128,
 /// `image` 127. At maxval 255, 1000 and 65535 (the fixtures) they agree.
 #[test]
 fn documented_rounding_difference_at_maxval_14() {

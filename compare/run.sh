@@ -14,7 +14,7 @@ rm -rf "$R"/pass-*
 mkdir -p "$R"
 
 cargo build --release -q
-BIN=target/release/midas-compare
+BIN=target/release/prima-compare
 {
     echo "date: $(date -u +%Y-%m-%dT%H:%MZ)"
     echo "cpu: $( (wmic cpu get name 2>/dev/null || lscpu 2>/dev/null) | grep -v -i '^name' | grep -m1 -E '[A-Za-z]' | sed 's/^Model name: *//; s/ *$//')"

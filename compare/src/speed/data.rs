@@ -1,13 +1,13 @@
-//! Speed rows for the data class: Midas against serde_json, serde_yaml, toml,
+//! Speed rows for the data class: Primateria against serde_json, serde_yaml, toml,
 //! csv and roxmltree (written back with quick-xml), on records-1k and
 //! records-50k.
 //!
 //! decode: text → each library's natural tree. encode: each library's own
-//! tree → text. Before timing, decode checks that Midas reads the same values
+//! tree → text. Before timing, decode checks that Primateria reads the same values
 //! as the crate, and encode checks that both outputs read back (with the
-//! crate) as the input; the Midas row's note says which.
+//! crate) as the input; the Primateria row's note says which.
 
-use midas::{EncodeOptions, FormatId, Limits, Object, Value};
+use primateria::{EncodeOptions, FormatId, Limits, Object, Value};
 use quick_xml::events::{BytesDecl, BytesStart, BytesText, Event};
 use quick_xml::Writer;
 use serde_json::Value as Json;
@@ -102,7 +102,7 @@ pub fn run(quick: bool) -> Vec<Row> {
     rows
 }
 
-/// Decode and encode rows for one format and input: the crate's, then Midas's.
+/// Decode and encode rows for one format and input: the crate's, then Primateria's.
 /// `lib` is (name, decode note, encode note); `read` decodes with the crate
 /// and gives a value to compare, `None` when the crate refuses the text.
 #[allow(clippy::too_many_arguments)]
@@ -151,13 +151,13 @@ fn case<'a, T>(
         )
         .note(encode_note),
     ];
-    let fail = |what: &str, e: midas::Error| {
-        let note = format!("midas {what} failed: {e}");
+    let fail = |what: &str, e: primateria::Error| {
+        let note = format!("primateria {what} failed: {e}");
         eprintln!("{id} {input}: {note}");
         note
     };
 
-    let reg = midas::registry();
+    let reg = primateria::registry();
     let limits = Limits::default();
     let obj = match reg.decode_from(bytes, id, &limits) {
         Ok(obj) => obj,
@@ -172,11 +172,11 @@ fn case<'a, T>(
     let same = if to_json(value) == want {
         "same values"
     } else {
-        eprintln!("{id} {input}: midas and {name} read different values");
+        eprintln!("{id} {input}: primateria and {name} read different values");
         "values differ"
     };
     let m = measure(quick, || reg.decode_from(bytes, id, &limits).unwrap());
-    rows.push(row("decode", bytes.len(), "midas", &m).note(same));
+    rows.push(row("decode", bytes.len(), "primateria", &m).note(same));
 
     let encoder = reg.encoder(id).expect("encoder");
     let opts = EncodeOptions::default();
@@ -187,28 +187,28 @@ fn case<'a, T>(
             return rows;
         }
     };
-    let midas_same = read(&out).as_ref() == Some(&want);
-    let note = if midas_same && lib_same {
+    let primateria_same = read(&out).as_ref() == Some(&want);
+    let note = if primateria_same && lib_same {
         "round trip same".to_string()
     } else {
         let word = |same| if same { "same" } else { "differs" };
         eprintln!(
-            "{id} {input}: round trip midas {} {name} {}",
-            word(midas_same),
+            "{id} {input}: round trip primateria {} {name} {}",
+            word(primateria_same),
             word(lib_same)
         );
         format!(
-            "round trip midas {} {name} {}",
-            word(midas_same),
+            "round trip primateria {} {name} {}",
+            word(primateria_same),
             word(lib_same)
         )
     };
     let m = measure(quick, || encoder.encode(&obj, &opts).unwrap());
-    rows.push(row("encode", out.len(), "midas", &m).note(note));
+    rows.push(row("encode", out.len(), "primateria", &m).note(note));
     rows
 }
 
-/// A Midas value as serde_json's, to compare with the other crates' trees.
+/// A Primateria value as serde_json's, to compare with the other crates' trees.
 /// Map order is lost: serde_json compares maps by key.
 fn to_json(v: &Value) -> Json {
     match v {
@@ -219,7 +219,7 @@ fn to_json(v: &Value) -> Json {
         Value::String(s) | Value::DateTime(s) => Json::String(s.to_string()),
         Value::Array(a) => Json::Array(a.iter().map(to_json).collect()),
         Value::Map(m) => Json::Object(m.iter().map(|(k, v)| (k.to_string(), to_json(v))).collect()),
-        other => panic!("unknown Midas value {other:?}"),
+        other => panic!("unknown Primateria value {other:?}"),
     }
 }
 
@@ -242,7 +242,7 @@ fn csv_write((header, records): &CsvTable) -> Vec<u8> {
     writer.into_inner().unwrap()
 }
 
-/// Records as maps keyed by the header, every cell a string: Midas's CSV shape.
+/// Records as maps keyed by the header, every cell a string: Primateria's CSV shape.
 fn csv_json((header, records): &CsvTable) -> Json {
     let row = |r: &csv::StringRecord| {
         Json::Object(
@@ -256,7 +256,7 @@ fn csv_json((header, records): &CsvTable) -> Json {
     Json::Array(records.iter().map(row).collect())
 }
 
-/// The document as Midas reads XML (`{root: content}`, see `formats/xml`).
+/// The document as Primateria reads XML (`{root: content}`, see `formats/xml`).
 fn xml_json(doc: &roxmltree::Document) -> Json {
     let root = doc.root_element();
     Json::Object(
@@ -303,7 +303,7 @@ fn xml_content(e: roxmltree::Node) -> Json {
     Json::Object(map)
 }
 
-/// Writes the roxmltree document back, indented by 2 like Midas.
+/// Writes the roxmltree document back, indented by 2 like Primateria.
 fn xml_write(doc: &roxmltree::Document) -> Vec<u8> {
     let mut writer = Writer::new_with_indent(Vec::new(), b' ', 2);
     writer
@@ -338,8 +338,8 @@ fn xml_write_node(w: &mut Writer<Vec<u8>>, n: roxmltree::Node) -> std::io::Resul
 mod tests {
     use super::*;
 
-    fn midas_json(id: FormatId, text: &str) -> Json {
-        let obj = midas::registry()
+    fn primateria_json(id: FormatId, text: &str) -> Json {
+        let obj = primateria::registry()
             .decode_from(text.as_bytes(), id, &Limits::default())
             .unwrap();
         let Object::Data(v) = obj else {
@@ -349,17 +349,17 @@ mod tests {
     }
 
     #[test]
-    fn midas_values_convert_like_serde_json_reads_them() {
+    fn primateria_values_convert_like_serde_json_reads_them() {
         let text = r#"{"a": [1, -2, 2.5, true, null, "s"], "m": {"k": "v"}}"#;
         let want: Json = serde_json::from_str(text).unwrap();
-        assert_eq!(midas_json(FormatId::Json, text), want);
+        assert_eq!(primateria_json(FormatId::Json, text), want);
     }
 
     #[test]
-    fn xml_json_follows_the_midas_convention() {
+    fn xml_json_follows_the_primateria_convention() {
         let text = r#"<r a="1"><b>x</b><b>y</b><c/><d k="v">t</d> tail </r>"#;
         let doc = roxmltree::Document::parse(text).unwrap();
-        assert_eq!(xml_json(&doc), midas_json(FormatId::Xml, text));
+        assert_eq!(xml_json(&doc), primateria_json(FormatId::Xml, text));
         assert_eq!(xml_json(&doc)["r"]["b"], serde_json::json!(["x", "y"]));
     }
 }

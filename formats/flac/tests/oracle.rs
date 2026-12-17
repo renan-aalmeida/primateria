@@ -4,7 +4,7 @@
 //! s24le or s32le). The commands are in `formats/flac/fixtures.sh`.
 //!
 //! Our encoder against ffmpeg's decoder, run by hand on 2026-12-15 with
-//! ffmpeg 6.0. `MIDAS_FLAC_DUMP=<dir> cargo test -p midas-format-flac --
+//! ffmpeg 6.0. `PRIMATERIA_FLAC_DUMP=<dir> cargo test -p primateria-format-flac --
 //! --ignored dump` writes our encoding of every fixture, and the synthetic
 //! streams of `src/encoder.rs` (depths 4 to 32 in steps of 4, wasted bits,
 //! and a variable-block-size stream of every subframe type and escapes),
@@ -20,11 +20,11 @@
 //! `ffmpeg -v warning` printed nothing for any of them. The outputs are not
 //! committed: together they are about as large as the fixtures.
 
-use midas_core::{
+use primateria_core::{
     Audio, AudioBuffer, Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error,
     Image, ImageBuffer, Limits, Object, Probe, Result, Samples, Value,
 };
-use midas_format_flac::{FlacDecoder, FlacEncoder, FlacProbe};
+use primateria_format_flac::{FlacDecoder, FlacEncoder, FlacProbe};
 
 /// (stem, sample rate, channels, bytes per sample in the `.raw`).
 const FIXTURES: [(&str, u32, u16, usize); 12] = [
@@ -108,12 +108,12 @@ fn encoding_then_decoding_gives_the_same_samples() {
     }
 }
 
-/// Writes our encoding of every fixture to `$MIDAS_FLAC_DUMP` for the ffmpeg
+/// Writes our encoding of every fixture to `$PRIMATERIA_FLAC_DUMP` for the ffmpeg
 /// cross-check described at the top of this file.
 #[test]
 #[ignore]
 fn dump_our_encodings_for_ffmpeg() {
-    let dir = std::env::var("MIDAS_FLAC_DUMP").expect("set MIDAS_FLAC_DUMP");
+    let dir = std::env::var("PRIMATERIA_FLAC_DUMP").expect("set PRIMATERIA_FLAC_DUMP");
     for (stem, _, _, width) in FIXTURES {
         let audio = decode(&fixture(&format!("{stem}.flac"))).unwrap();
         std::fs::write(format!("{dir}/{stem}.ours.flac"), encode(audio).unwrap()).unwrap();

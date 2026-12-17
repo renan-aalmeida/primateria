@@ -1,7 +1,7 @@
 """Regenerates the CSV fixtures and their Python 3.13 oracle files.
 
     python formats/csv/fixtures.py              # writes tests/fixtures/csv-*
-    python formats/csv/fixtures.py check DIR    # reads DIR/csv-<name>.csv.midas back
+    python formats/csv/fixtures.py check DIR    # reads DIR/csv-<name>.csv.primateria back
 
 For each fixture:
 - csv-<name>.csv is the source, written byte for byte from this script.
@@ -13,7 +13,7 @@ For each fixture:
   must produce. It is skipped where the encoder differs on purpose (it also
   quotes fields with leading or trailing whitespace).
 
-`check DIR` is the reverse oracle: `cargo test -p midas-format-csv -- --ignored
+`check DIR` is the reverse oracle: `cargo test -p primateria-format-csv -- --ignored
 write_encoded_fixtures` writes the encoder's output for every fixture to DIR,
 and csv.reader must read each one back to the rows in the .csv.json.
 """
@@ -162,7 +162,7 @@ def generate():
 
 def check(directory):
     for name in SOURCES:
-        ours = (Path(directory) / f"csv-{name}.csv.midas").read_bytes()
+        ours = (Path(directory) / f"csv-{name}.csv.primateria").read_bytes()
         back = list(csv.reader(io.StringIO(ours.decode("utf-8"), newline="")))
         expected = json.loads((FIXTURES / f"csv-{name}.csv.json").read_text("utf-8"))
         want = [list(expected[0])] + [list(row.values()) for row in expected]

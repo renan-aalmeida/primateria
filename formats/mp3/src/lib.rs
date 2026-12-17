@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas MP3 format crate: decodes MPEG-1, MPEG-2 (LSF) and MPEG-2.5 Layer
+//! Primateria MP3 format crate: decodes MPEG-1, MPEG-2 (LSF) and MPEG-2.5 Layer
 //! III audio, per ISO/IEC 11172-3 and 13818-3, and encodes MPEG-1 Layer III
 //! at a constant bitrate (see `Mp3Encoder` for what it leaves out).
 //!

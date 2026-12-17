@@ -45,7 +45,7 @@ mp3 mp3-short-blocks-44k.mp3 "$(clicks 44100 0.25)" -b:a 160k -id3v2_version 0
 mp3 mp3-stereo-plain-32k.mp3 "$(wide 32000 0.3)" -b:a 96k -joint_stereo 0 -id3v2_version 0
 mp3 mp3-mono-forced-44k.mp3 "$(wide 44100 0.3)" -b:a 96k -ac 1 -joint_stereo 0 -id3v2_version 0
 mp3 mp3-id3v2-44k.mp3 "$(mono 44100 0.2)" -b:a 64k -id3v2_version 3 -write_id3v1 1 \
-    -metadata title="Midas MP3 fixture"
+    -metadata title="Primateria MP3 fixture"
 mp3 mp3-noxing-44k.mp3 "$(mono 44100 0.2)" -b:a 64k -write_xing 0 -id3v2_version 0
 
 # LAME never uses intensity stereo; the Windows Media Foundation encoder

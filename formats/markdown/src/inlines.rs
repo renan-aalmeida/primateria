@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use midas_core::{Inline, Limits, Result};
+use primateria_core::{Inline, Limits, Result};
 
 use crate::entities;
 
@@ -955,7 +955,7 @@ mod tests {
         let err = parse(deep, &RefMap::new(), 0, &limits).unwrap_err();
         assert!(matches!(
             err,
-            midas_core::Error::LimitExceeded("data depth")
+            primateria_core::Error::LimitExceeded("data depth")
         ));
     }
 }

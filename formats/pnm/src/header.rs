@@ -1,7 +1,7 @@
 //! Header parsing shared by the probe and the decoder, and the tokenizer the
 //! decoder reuses for plain (ASCII) rasters.
 
-use midas_core::{Error, PixelFormat, Result};
+use primateria_core::{Error, PixelFormat, Result};
 
 pub(crate) const TRUNCATED: Error = Error::Corrupt("pnm: truncated");
 const BAD_SIGNATURE: Error = Error::Corrupt("pnm: bad signature");

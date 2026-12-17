@@ -1,5 +1,5 @@
-use midas_core::text::decode_text_head;
-use midas_core::{Confidence, Error, Probe};
+use primateria_core::text::decode_text_head;
+use primateria_core::{Confidence, Error, Probe};
 
 use crate::reader::{detect, Reader, UNTERMINATED};
 

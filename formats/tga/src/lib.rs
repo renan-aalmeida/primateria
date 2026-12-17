@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas TGA format crate: Truevision Targa decode, uncompressed encode.
+//! Primateria TGA format crate: Truevision Targa decode, uncompressed encode.
 //!
 //! TGA has no magic number. `TgaProbe` answers `Weak` for a header the decoder
 //! accepts on an input long enough to hold it, and `Certain` only when the

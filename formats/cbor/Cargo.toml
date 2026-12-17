@@ -1,6 +1,6 @@
 [package]
-name = "midas-format-cbor"
-description = "Midas CBOR format crate"
+name = "primateria-format-cbor"
+description = "Primateria CBOR format crate"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,4 +8,4 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true

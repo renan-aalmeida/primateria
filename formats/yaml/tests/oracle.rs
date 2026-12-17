@@ -5,14 +5,14 @@
 
 mod support;
 
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
     Probe, Result,
 };
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
-use midas_format_yaml::{YamlDecoder, YamlEncoder, YamlProbe};
+type Value = primateria_core::Value<'static>;
+use primateria_format_yaml::{YamlDecoder, YamlEncoder, YamlProbe};
 use support::parse_json;
 
 fn fixtures() -> Vec<(String, Vec<u8>, String)> {
@@ -202,7 +202,7 @@ fn tricky_strings_stay_strings() {
 #[test]
 fn encoder_writes_block_style() {
     let value = map(&[
-        ("name", s("midas")),
+        ("name", s("primateria")),
         (
             "list",
             Value::Array(vec![Value::Int(1), s("two"), Value::Null]),
@@ -238,7 +238,7 @@ fn encoder_writes_block_style() {
         ("text", s("two\nlines")),
     ]);
     let expected = "\
-name: midas
+name: primateria
 list:
   - 1
   - two
@@ -576,14 +576,17 @@ fn nesting_past_the_depth_limit_is_refused() {
 #[test]
 fn probe_is_weak_on_text_and_no_otherwise() {
     for (_, yaml, json) in fixtures() {
-        assert_eq!(YamlProbe.probe(&yaml), midas_core::Confidence::Weak);
+        assert_eq!(YamlProbe.probe(&yaml), primateria_core::Confidence::Weak);
         assert_eq!(
             YamlProbe.probe(json.as_bytes()),
-            midas_core::Confidence::Weak
+            primateria_core::Confidence::Weak
         );
     }
-    assert_eq!(YamlProbe.probe(b"a: 1\0"), midas_core::Confidence::No);
-    assert_eq!(YamlProbe.probe(b"a: \xFF\n"), midas_core::Confidence::No);
+    assert_eq!(YamlProbe.probe(b"a: 1\0"), primateria_core::Confidence::No);
+    assert_eq!(
+        YamlProbe.probe(b"a: \xFF\n"),
+        primateria_core::Confidence::No
+    );
 }
 
 #[test]

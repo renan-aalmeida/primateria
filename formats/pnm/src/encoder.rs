@@ -1,6 +1,6 @@
 //! Encoder: P5 or P6 when the image is opaque, else P7; always maxval 255.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, PixelFormat, Result};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, PixelFormat, Result};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PnmEncoder;
@@ -56,7 +56,7 @@ fn pam(width: u32, height: u32, depth: u8, tupltype: &str) -> String {
 mod tests {
     use super::*;
     use crate::decoder::PnmDecoder;
-    use midas_core::{DecodeContext, Decoder, Image, ImageBuffer, Limits};
+    use primateria_core::{DecodeContext, Decoder, Image, ImageBuffer, Limits};
 
     fn encode(format: PixelFormat, width: u32, data: &[u8]) -> Vec<u8> {
         let height = (data.len() / format.bytes_per_pixel()) as u32 / width;

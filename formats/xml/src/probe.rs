@@ -1,5 +1,5 @@
-use midas_core::text::decode_text_head;
-use midas_core::{Confidence, Probe};
+use primateria_core::text::decode_text_head;
+use primateria_core::{Confidence, Probe};
 
 use crate::chars::{is_name_start, is_space};
 

@@ -1,5 +1,5 @@
 [package]
-name = "midas-format-png"
+name = "primateria-format-png"
 description = "decoder: all colour types, bit depths and Adam7; encoder: 8-bit, smallest colour type, non-interlaced, adaptive filters"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true
 miniz_oxide.workspace = true
 
 [dev-dependencies]

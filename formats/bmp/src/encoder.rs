@@ -1,6 +1,6 @@
 //! Encoder: one deterministic shape — 32-bpp `BITMAPV4HEADER` `BI_BITFIELDS`.
 
-use midas_core::{
+use primateria_core::{
     EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
 };
 
@@ -131,7 +131,7 @@ fn push_i32(out: &mut Vec<u8>, value: i32) {
 mod tests {
     use super::*;
     use crate::decoder::BmpDecoder;
-    use midas_core::{DecodeContext, Decoder, Image, Limits};
+    use primateria_core::{DecodeContext, Decoder, Image, Limits};
 
     fn encode(width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
         let buffer = ImageBuffer::rgba8(width, height, data).unwrap();

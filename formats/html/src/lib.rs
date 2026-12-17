@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas HTML format crate: encode a `Document` as an HTML5 page.
+//! Primateria HTML format crate: encode a `Document` as an HTML5 page.
 //!
 //! The page holds `<meta charset="utf-8">`, the text of the first heading as
 //! its `<title>`, and a body written byte for byte as the CommonMark reference
@@ -11,7 +11,7 @@
 
 use std::fmt::Write;
 
-use midas_core::{Block, EncodeOptions, Encoder, Inline, Object, Result};
+use primateria_core::{Block, EncodeOptions, Encoder, Inline, Object, Result};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct HtmlEncoder;
@@ -270,7 +270,7 @@ impl Html {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{Class, Document, Error, Value};
+    use primateria_core::{Class, Document, Error, Value};
 
     fn encode(blocks: Vec<Block>) -> String {
         let bytes = HtmlEncoder

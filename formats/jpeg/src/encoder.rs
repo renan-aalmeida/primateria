@@ -9,7 +9,7 @@
 //! final byte. Right and bottom edges are replicated so partial blocks hold
 //! real edge pixels. The result is deterministic.
 
-use midas_core::{
+use primateria_core::{
     EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result, Subsampling,
 };
 
@@ -531,7 +531,7 @@ impl BitWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{Decoder, Image, ImageBuffer};
+    use primateria_core::{Decoder, Image, ImageBuffer};
 
     fn gradient(width: u32, height: u32) -> Vec<u8> {
         let mut data = Vec::with_capacity((width * height * 4) as usize);
@@ -656,7 +656,7 @@ mod tests {
         let object = crate::decoder::JpegDecoder
             .decode(
                 &jpeg,
-                &midas_core::DecodeContext::new(&midas_core::Limits::default()),
+                &primateria_core::DecodeContext::new(&primateria_core::Limits::default()),
             )
             .unwrap();
         let decoded = object.as_image().unwrap();

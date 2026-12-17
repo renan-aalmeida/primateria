@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 pub(crate) const UNTERMINATED: &str = "csv: unterminated quoted field";
 

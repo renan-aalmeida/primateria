@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas Markdown format crate: decode CommonMark 0.31.2
+//! Primateria Markdown format crate: decode CommonMark 0.31.2
 //! (<https://spec.commonmark.org/0.31.2/>) into a `Document`.
 //!
 //! The parser follows the reference implementation commonmark.js. Raw HTML
@@ -12,7 +12,7 @@ mod blocks;
 mod entities;
 mod inlines;
 
-use midas_core::{Confidence, DecodeContext, Decoder, Error, Object, Probe, Result};
+use primateria_core::{Confidence, DecodeContext, Decoder, Error, Object, Probe, Result};
 
 const BOM: &[u8] = b"\xEF\xBB\xBF";
 
@@ -58,7 +58,7 @@ impl Probe for MarkdownProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{Block, Document, Inline, Limits};
+    use primateria_core::{Block, Document, Inline, Limits};
 
     fn decode(input: &str) -> Document {
         match MarkdownDecoder.decode(input.as_bytes(), &DecodeContext::new(&Limits::default())) {

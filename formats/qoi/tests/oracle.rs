@@ -12,11 +12,11 @@
 //! ffmpeg -i qoi-<name>.qoi -f rawvideo -pix_fmt rgba qoi-<name>.qoi.rgba
 //! ```
 
-use midas_core::{
+use primateria_core::{
     ColorSpace, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image,
     ImageBuffer, Limits, Object, PixelFormat, Probe, Result,
 };
-use midas_format_qoi::{QoiDecoder, QoiEncoder, QoiProbe};
+use primateria_format_qoi::{QoiDecoder, QoiEncoder, QoiProbe};
 
 const FIXTURES: [&str; 3] = ["qoi-rgb.qoi", "qoi-rgba.qoi", "qoi-bars.qoi"];
 const END_MARKER: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];

@@ -1,6 +1,6 @@
 [package]
-name = "midas-benches"
-description = "Criterion throughput benchmarks for the Midas codecs"
+name = "primateria-benches"
+description = "Criterion throughput benchmarks for the Primateria codecs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,13 +19,13 @@ name = "encode"
 harness = false
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true
 
 [dev-dependencies]
-midas-format-png.workspace = true
-midas-format-webp.workspace = true
-midas-format-jpeg.workspace = true
-midas-format-bmp.workspace = true
-midas-format-gif.workspace = true
-midas-format-tiff.workspace = true
+primateria-format-png.workspace = true
+primateria-format-webp.workspace = true
+primateria-format-jpeg.workspace = true
+primateria-format-bmp.workspace = true
+primateria-format-gif.workspace = true
+primateria-format-tiff.workspace = true
 criterion.workspace = true

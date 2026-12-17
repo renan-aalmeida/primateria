@@ -10,7 +10,7 @@
     feature = "bmp"
 ))]
 
-use midas::{registry, EncodeOptions, FormatId, Image, ImageBuffer, Limits, Object};
+use primateria::{registry, EncodeOptions, FormatId, Image, ImageBuffer, Limits, Object};
 
 /// A stand-in RGB profile: only the header fields the encoders look at are real.
 fn profile(len: usize) -> Vec<u8> {

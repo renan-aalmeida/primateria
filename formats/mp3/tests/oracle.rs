@@ -11,10 +11,10 @@
 
 use std::panic::catch_unwind;
 
-use midas_core::{
+use primateria_core::{
     Audio, Confidence, DecodeContext, Decoder, Error, Limits, Probe, Result, Samples,
 };
-use midas_format_mp3::{Mp3Decoder, Mp3Probe};
+use primateria_format_mp3::{Mp3Decoder, Mp3Probe};
 
 /// Each fixture with its sample rate and channel count. The comment is the
 /// SNR this decoder measured against ffmpeg's decode, `10 log10(sum ref^2

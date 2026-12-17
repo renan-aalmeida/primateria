@@ -1,6 +1,6 @@
 //! AIFF / AIFF-C decoder: walk the FORM's chunks, read COMM and SSND.
 
-use midas_core::{Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples};
+use primateria_core::{Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples};
 
 use crate::probe::is_aifc;
 
@@ -161,7 +161,7 @@ fn sample_rate(bytes: &[u8]) -> Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::Limits;
+    use primateria_core::Limits;
 
     fn extended(exponent: u16, mantissa: u64) -> [u8; 10] {
         let mut bytes = [0; 10];

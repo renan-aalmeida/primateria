@@ -6,7 +6,7 @@ Run from the repo root: python formats/xml/fixtures.py
    attribute normalization) and xml-catalog.xml (~50 KB, a UTF-8 BOM and CRLF
    line endings, as a Windows export would have).
 2. For every tests/fixtures/xml-*.xml, writes <name>.json: the document mapped
-   by the Midas XML convention (see formats/xml/src/lib.rs), as
+   by the Primateria XML convention (see formats/xml/src/lib.rs), as
    json.dumps(indent=2, ensure_ascii=False) plus a newline.
 
 Where Python is not an independent check:
@@ -53,7 +53,7 @@ def parse(data: bytes) -> ET.Element:
 
 
 def content(element: ET.Element):
-    """The Midas XML convention for one element."""
+    """The Primateria XML convention for one element."""
     children = list(element)
     if not element.attrib and not children:
         return element.text or ""

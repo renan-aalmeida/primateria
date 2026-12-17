@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas AIFF and AIFF-C audio format crate, per Apple's "Audio Interchange
+//! Primateria AIFF and AIFF-C audio format crate, per Apple's "Audio Interchange
 //! File Format" 1.3 and the AIFF-C draft of 1991.
 //!
 //! Decoding reads integer PCM of 1 to 32 bits. Samples are stored

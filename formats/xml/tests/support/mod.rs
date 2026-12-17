@@ -1,10 +1,10 @@
 //! A test-only JSON reader for the oracle files. It reads objects, arrays and
-//! strings, all the Midas XML convention produces, and panics on anything
+//! strings, all the Primateria XML convention produces, and panics on anything
 //! else. Format crates never depend on each other, so this is not
-//! `midas-format-json`.
+//! `primateria-format-json`.
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 pub fn parse(text: &str) -> Value {
     let mut reader = Reader { text, pos: 0 };

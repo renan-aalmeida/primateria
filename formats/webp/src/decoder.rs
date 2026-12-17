@@ -1,4 +1,4 @@
-use midas_core::{
+use primateria_core::{
     exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
 };
 

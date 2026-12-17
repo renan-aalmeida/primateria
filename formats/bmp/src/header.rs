@@ -1,6 +1,6 @@
 //! File header and DIB header parsing, including where the palette starts.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// Length of `BITMAPFILEHEADER`; the DIB header follows immediately.
 pub(crate) const FILE_HEADER_LEN: usize = 14;

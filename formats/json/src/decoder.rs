@@ -3,13 +3,13 @@
 
 use std::borrow::Cow;
 
-use midas_core::text::{decode_text, InvalidText};
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
+use primateria_core::text::{decode_text, InvalidText};
+use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
 
 use crate::is_whitespace;
 
 /// Every value this module builds owns its strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 const END: Error = Error::Corrupt("json: unexpected end of input");
 const UNEXPECTED: Error = Error::Corrupt("json: unexpected character");

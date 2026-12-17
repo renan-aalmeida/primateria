@@ -1,10 +1,10 @@
 //! MessagePack decoder: one value, read recursively. Recursion depth is the
 //! value's own depth, checked against `max_data_depth` before each container.
 
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
+use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
 
 /// Every value this module builds owns its strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 const END: Error = Error::Corrupt("msgpack: unexpected end of input");
 

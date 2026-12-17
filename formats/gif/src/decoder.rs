@@ -1,6 +1,6 @@
 //! GIF container parser and first-frame compositor.
 
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
 };
 
@@ -165,7 +165,7 @@ fn table_from_bytes(bytes: &[u8]) -> Vec<[u8; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{ColorSpace, DecodeContext, Decoder, Limits, PixelFormat};
+    use primateria_core::{ColorSpace, DecodeContext, Decoder, Limits, PixelFormat};
 
     struct GifBuilder {
         width: u16,

@@ -1,7 +1,7 @@
 //! Floor type 1 (spec section 7): a piecewise-linear spectral envelope in a dB
 //! scale. Floor type 0 is refused at setup.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::bits::{ilog, BitReader};
 use crate::codebook::{get, Codebook};

@@ -1,6 +1,6 @@
 //! The 14-byte header, the op tags and the index hash, shared by both directions.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 pub(crate) const MAGIC: &[u8; 4] = b"qoif";
 pub(crate) const HEADER_LEN: usize = 14;

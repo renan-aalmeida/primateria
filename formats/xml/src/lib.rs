@@ -1,6 +1,6 @@
 #![deny(unsafe_code)]
-//! Midas XML data format crate: decode and encode well-formed XML 1.0 as
-//! `Value`, by the Midas XML convention below.
+//! Primateria XML data format crate: decode and encode well-formed XML 1.0 as
+//! `Value`, by the Primateria XML convention below.
 //!
 //! # Decoding
 //!
@@ -21,7 +21,7 @@
 //!   normalized as CDATA attributes (§3.3.3): a literal tab or newline is a
 //!   space, a character reference is kept.
 //!
-//! # The Midas XML convention
+//! # The Primateria XML convention
 //!
 //! - The document is `Map[(root name, root content)]`.
 //! - An element with no attributes and no child elements is a `String` of

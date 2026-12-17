@@ -1,6 +1,6 @@
 //! The MP3 decoder: tags, frames, gapless trim and 16-bit output.
 
-use midas_core::{
+use primateria_core::{
     Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
 

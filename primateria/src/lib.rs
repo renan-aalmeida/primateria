@@ -1,0 +1,315 @@
+#![deny(unsafe_code)]
+//! Primateria facade: the `primateria-core` API plus a registry with the default format set.
+
+pub use primateria_core::{
+    apply_orientation, exif, Audio, AudioBuffer, AudioMeta, Block, Class, ColorSpace, Confidence,
+    DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer,
+    Inline, Limits, Metadata, Object, PixelFormat, Probe, Registry, Result, Samples, Subsampling,
+    Value,
+};
+
+/// Builds a `Registry` containing every format compiled into this build.
+///
+/// With default features that is every format:
+/// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
+/// - audio: WAV, AIFF, FLAC, MP3, and Ogg Vorbis (decode only);
+/// - data: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack and CBOR;
+/// - documents: Markdown (decode only) and HTML (encode only).
+///
+/// With no format features it is empty and every `convert` returns
+/// `Error::UnsupportedFormat`.
+pub fn registry() -> Registry {
+    // Unused when no format feature is enabled.
+    #[allow(unused_mut)]
+    let mut registry = Registry::new();
+
+    #[cfg(feature = "png")]
+    {
+        registry
+            .register_probe(FormatId::Png, Box::new(primateria_format_png::PngProbe))
+            .register_decoder(FormatId::Png, Box::new(primateria_format_png::PngDecoder))
+            .register_encoder(FormatId::Png, Box::new(primateria_format_png::PngEncoder));
+    }
+
+    #[cfg(feature = "webp")]
+    {
+        registry
+            .register_probe(FormatId::Webp, Box::new(primateria_format_webp::WebpProbe))
+            .register_decoder(
+                FormatId::Webp,
+                Box::new(primateria_format_webp::WebpDecoder),
+            )
+            .register_encoder(
+                FormatId::Webp,
+                Box::new(primateria_format_webp::WebpEncoder),
+            );
+    }
+
+    #[cfg(feature = "jpeg")]
+    {
+        registry
+            .register_probe(FormatId::Jpeg, Box::new(primateria_format_jpeg::JpegProbe))
+            .register_decoder(
+                FormatId::Jpeg,
+                Box::new(primateria_format_jpeg::JpegDecoder),
+            )
+            .register_encoder(
+                FormatId::Jpeg,
+                Box::new(primateria_format_jpeg::JpegEncoder),
+            );
+    }
+
+    #[cfg(feature = "bmp")]
+    {
+        registry
+            .register_probe(FormatId::Bmp, Box::new(primateria_format_bmp::BmpProbe))
+            .register_decoder(FormatId::Bmp, Box::new(primateria_format_bmp::BmpDecoder))
+            .register_encoder(FormatId::Bmp, Box::new(primateria_format_bmp::BmpEncoder));
+    }
+
+    #[cfg(feature = "gif")]
+    {
+        registry
+            .register_probe(FormatId::Gif, Box::new(primateria_format_gif::GifProbe))
+            .register_decoder(FormatId::Gif, Box::new(primateria_format_gif::GifDecoder))
+            .register_encoder(FormatId::Gif, Box::new(primateria_format_gif::GifEncoder));
+    }
+
+    #[cfg(feature = "tiff")]
+    {
+        registry
+            .register_probe(FormatId::Tiff, Box::new(primateria_format_tiff::TiffProbe))
+            .register_decoder(
+                FormatId::Tiff,
+                Box::new(primateria_format_tiff::TiffDecoder),
+            )
+            .register_encoder(
+                FormatId::Tiff,
+                Box::new(primateria_format_tiff::TiffEncoder),
+            );
+    }
+
+    #[cfg(feature = "ico")]
+    {
+        registry
+            .register_probe(FormatId::Ico, Box::new(primateria_format_ico::IcoProbe))
+            .register_decoder(FormatId::Ico, Box::new(primateria_format_ico::IcoDecoder))
+            .register_encoder(FormatId::Ico, Box::new(primateria_format_ico::IcoEncoder));
+    }
+
+    #[cfg(feature = "pnm")]
+    {
+        registry
+            .register_probe(FormatId::Pnm, Box::new(primateria_format_pnm::PnmProbe))
+            .register_decoder(FormatId::Pnm, Box::new(primateria_format_pnm::PnmDecoder))
+            .register_encoder(FormatId::Pnm, Box::new(primateria_format_pnm::PnmEncoder));
+    }
+
+    #[cfg(feature = "qoi")]
+    {
+        registry
+            .register_probe(FormatId::Qoi, Box::new(primateria_format_qoi::QoiProbe))
+            .register_decoder(FormatId::Qoi, Box::new(primateria_format_qoi::QoiDecoder))
+            .register_encoder(FormatId::Qoi, Box::new(primateria_format_qoi::QoiEncoder));
+    }
+
+    // TGA has no magic number, so its probe answers at most `Weak` without the
+    // 2.0 footer. Registered last: on a tie the first registered probe wins.
+    #[cfg(feature = "tga")]
+    {
+        registry
+            .register_probe(FormatId::Tga, Box::new(primateria_format_tga::TgaProbe))
+            .register_decoder(FormatId::Tga, Box::new(primateria_format_tga::TgaDecoder))
+            .register_encoder(FormatId::Tga, Box::new(primateria_format_tga::TgaEncoder));
+    }
+
+    #[cfg(feature = "wav")]
+    {
+        registry
+            .register_probe(FormatId::Wav, Box::new(primateria_format_wav::WavProbe))
+            .register_decoder(FormatId::Wav, Box::new(primateria_format_wav::WavDecoder))
+            .register_encoder(FormatId::Wav, Box::new(primateria_format_wav::WavEncoder));
+    }
+
+    #[cfg(feature = "aiff")]
+    {
+        registry
+            .register_probe(FormatId::Aiff, Box::new(primateria_format_aiff::AiffProbe))
+            .register_decoder(
+                FormatId::Aiff,
+                Box::new(primateria_format_aiff::AiffDecoder),
+            )
+            .register_encoder(
+                FormatId::Aiff,
+                Box::new(primateria_format_aiff::AiffEncoder),
+            );
+    }
+
+    #[cfg(feature = "flac")]
+    {
+        registry
+            .register_probe(FormatId::Flac, Box::new(primateria_format_flac::FlacProbe))
+            .register_decoder(
+                FormatId::Flac,
+                Box::new(primateria_format_flac::FlacDecoder),
+            )
+            .register_encoder(
+                FormatId::Flac,
+                Box::new(primateria_format_flac::FlacEncoder),
+            );
+    }
+
+    #[cfg(feature = "mp3")]
+    {
+        registry
+            .register_probe(FormatId::Mp3, Box::new(primateria_format_mp3::Mp3Probe))
+            .register_decoder(FormatId::Mp3, Box::new(primateria_format_mp3::Mp3Decoder))
+            .register_encoder(FormatId::Mp3, Box::new(primateria_format_mp3::Mp3Encoder));
+    }
+
+    #[cfg(feature = "vorbis")]
+    {
+        registry
+            .register_probe(
+                FormatId::Vorbis,
+                Box::new(primateria_format_vorbis::VorbisProbe),
+            )
+            .register_decoder(
+                FormatId::Vorbis,
+                Box::new(primateria_format_vorbis::VorbisDecoder),
+            );
+    }
+
+    #[cfg(feature = "json")]
+    {
+        registry
+            .register_probe(FormatId::Json, Box::new(primateria_format_json::JsonProbe))
+            .register_decoder(
+                FormatId::Json,
+                Box::new(primateria_format_json::JsonDecoder),
+            )
+            .register_encoder(
+                FormatId::Json,
+                Box::new(primateria_format_json::JsonEncoder),
+            );
+    }
+
+    // JSON Lines answers as JSON does, so JSON wins without a hint.
+    #[cfg(feature = "jsonl")]
+    {
+        registry
+            .register_probe(
+                FormatId::Jsonl,
+                Box::new(primateria_format_json::JsonlProbe),
+            )
+            .register_decoder(
+                FormatId::Jsonl,
+                Box::new(primateria_format_json::JsonlDecoder),
+            )
+            .register_encoder(
+                FormatId::Jsonl,
+                Box::new(primateria_format_json::JsonlEncoder),
+            );
+    }
+
+    #[cfg(feature = "xml")]
+    {
+        registry
+            .register_probe(FormatId::Xml, Box::new(primateria_format_xml::XmlProbe))
+            .register_decoder(FormatId::Xml, Box::new(primateria_format_xml::XmlDecoder))
+            .register_encoder(FormatId::Xml, Box::new(primateria_format_xml::XmlEncoder));
+    }
+
+    #[cfg(feature = "toml")]
+    {
+        registry
+            .register_probe(FormatId::Toml, Box::new(primateria_format_toml::TomlProbe))
+            .register_decoder(
+                FormatId::Toml,
+                Box::new(primateria_format_toml::TomlDecoder),
+            )
+            .register_encoder(
+                FormatId::Toml,
+                Box::new(primateria_format_toml::TomlEncoder),
+            );
+    }
+
+    #[cfg(feature = "csv")]
+    {
+        registry
+            .register_probe(FormatId::Csv, Box::new(primateria_format_csv::CsvProbe))
+            .register_decoder(FormatId::Csv, Box::new(primateria_format_csv::CsvDecoder))
+            .register_encoder(FormatId::Csv, Box::new(primateria_format_csv::CsvEncoder));
+    }
+
+    #[cfg(feature = "yaml")]
+    {
+        registry
+            .register_probe(FormatId::Yaml, Box::new(primateria_format_yaml::YamlProbe))
+            .register_decoder(
+                FormatId::Yaml,
+                Box::new(primateria_format_yaml::YamlDecoder),
+            )
+            .register_encoder(
+                FormatId::Yaml,
+                Box::new(primateria_format_yaml::YamlEncoder),
+            );
+    }
+
+    // Binary formats with no magic: the text data formats above claim short text first.
+    #[cfg(feature = "msgpack")]
+    {
+        registry
+            .register_probe(
+                FormatId::Msgpack,
+                Box::new(primateria_format_msgpack::MsgpackProbe),
+            )
+            .register_decoder(
+                FormatId::Msgpack,
+                Box::new(primateria_format_msgpack::MsgpackDecoder),
+            )
+            .register_encoder(
+                FormatId::Msgpack,
+                Box::new(primateria_format_msgpack::MsgpackEncoder),
+            );
+    }
+
+    #[cfg(feature = "cbor")]
+    {
+        registry
+            .register_probe(FormatId::Cbor, Box::new(primateria_format_cbor::CborProbe))
+            .register_decoder(
+                FormatId::Cbor,
+                Box::new(primateria_format_cbor::CborDecoder),
+            )
+            .register_encoder(
+                FormatId::Cbor,
+                Box::new(primateria_format_cbor::CborEncoder),
+            );
+    }
+
+    // Any text is Markdown, so its `Weak` probe goes last: it decides only for
+    // a `.md` name or text no other format claims.
+    #[cfg(feature = "markdown")]
+    {
+        registry
+            .register_probe(
+                FormatId::Markdown,
+                Box::new(primateria_format_markdown::MarkdownProbe),
+            )
+            .register_decoder(
+                FormatId::Markdown,
+                Box::new(primateria_format_markdown::MarkdownDecoder),
+            );
+    }
+
+    #[cfg(feature = "html")]
+    {
+        registry.register_encoder(
+            FormatId::Html,
+            Box::new(primateria_format_html::HtmlEncoder),
+        );
+    }
+
+    registry
+}

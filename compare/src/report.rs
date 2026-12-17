@@ -1,6 +1,6 @@
 //! Markdown tables from `results/*.csv`.
 //!
-//! Lib names: "midas"; a C library reached through Python is prefixed "c:"
+//! Lib names: "primateria"; a C library reached through Python is prefixed "c:"
 //! ("c:pillow", "c:libsndfile"); anything else is a popular Rust crate.
 
 use std::collections::BTreeMap;
@@ -52,9 +52,9 @@ fn fmt_speed(row: &Row) -> String {
     format!("{t:.1} {unit}")
 }
 
-/// Midas speed divided by the other's: above 1 Midas is faster.
-fn ratio(midas: &Row, other: &Row) -> f64 {
-    other.median_ns as f64 / midas.median_ns.max(1) as f64
+/// Primateria speed divided by the other's: above 1 Primateria is faster.
+fn ratio(primateria: &Row, other: &Row) -> f64 {
+    other.median_ns as f64 / primateria.median_ns.max(1) as f64
 }
 
 fn fmt_ratio(r: f64) -> String {
@@ -98,19 +98,19 @@ fn speed_table(class: &str, rows: &[&Row]) -> String {
 
     let mut out = format!(
         "\n### Speed: {class}\n\n\
-         | Format | Op | Input | Midas | Rust crate | Midas ÷ Rust | C via Python | Midas ÷ C | Peak Midas | Peak Rust | Note |\n\
+         | Format | Op | Input | Primateria | Rust crate | Primateria ÷ Rust | C via Python | Primateria ÷ C | Peak Primateria | Peak Rust | Note |\n\
          |---|---|---|---:|---|---:|---|---:|---:|---:|---|\n"
     );
     let mut vs_rust: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     let mut vs_c: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     for key in order {
         let group = &groups[&key];
-        // No midas row: Midas failed on this input; the others' notes say how.
-        let midas = group.iter().copied().find(|r| r.lib == "midas");
+        // No primateria row: Primateria failed on this input; the others' notes say how.
+        let primateria = group.iter().copied().find(|r| r.lib == "primateria");
         let rust: Vec<&Row> = group
             .iter()
             .copied()
-            .filter(|r| r.lib != "midas" && !r.lib.starts_with("c:"))
+            .filter(|r| r.lib != "primateria" && !r.lib.starts_with("c:"))
             .collect();
         let c: Vec<&Row> = group
             .iter()
@@ -122,16 +122,16 @@ fn speed_table(class: &str, rows: &[&Row]) -> String {
         let cell = |other: Option<&Row>| match other {
             Some(o) => (
                 format!("{} ({})", fmt_speed(o), o.lib),
-                midas.map_or("–".into(), |m| fmt_ratio(ratio(m, o))),
+                primateria.map_or("–".into(), |m| fmt_ratio(ratio(m, o))),
             ),
             None => ("–".into(), "–".into()),
         };
         let (rust_cell, rust_ratio) = cell(rust);
         let (c_cell, c_ratio) = cell(c);
-        if let (Some(m), Some(o)) = (midas, rust) {
+        if let (Some(m), Some(o)) = (primateria, rust) {
             vs_rust.entry(key.1.clone()).or_default().push(ratio(m, o));
         }
-        if let (Some(m), Some(o)) = (midas, c) {
+        if let (Some(m), Some(o)) = (primateria, c) {
             vs_c.entry(key.1.clone()).or_default().push(ratio(m, o));
         }
         let notes: Vec<&str> = group
@@ -144,12 +144,12 @@ fn speed_table(class: &str, rows: &[&Row]) -> String {
             key.0,
             key.1,
             key.2,
-            midas.map_or("**fails**".into(), fmt_speed),
+            primateria.map_or("**fails**".into(), fmt_speed),
             rust_cell,
             rust_ratio,
             c_cell,
             c_ratio,
-            fmt_peak(midas),
+            fmt_peak(primateria),
             fmt_peak(rust),
             notes.join("; ")
         ));
@@ -159,7 +159,7 @@ fn speed_table(class: &str, rows: &[&Row]) -> String {
         for (op, xs) in map {
             if let Some(g) = geomean(xs) {
                 out.push_str(&format!(
-                    "- {class} {op}, Midas ÷ {name}: **{g:.2}×** (geometric mean of {} cases; above 1 Midas is faster)\n",
+                    "- {class} {op}, Primateria ÷ {name}: **{g:.2}×** (geometric mean of {} cases; above 1 Primateria is faster)\n",
                     xs.len()
                 ));
             }
@@ -190,9 +190,9 @@ mod tests {
     }
 
     #[test]
-    fn table_compares_midas_with_the_fastest_of_each_kind() {
+    fn table_compares_primateria_with_the_fastest_of_each_kind() {
         let rows = [
-            row("midas", 20_000_000),
+            row("primateria", 20_000_000),
             row("image", 10_000_000),
             row("zune", 5_000_000),
             row("c:pillow", 40_000_000),
@@ -207,13 +207,13 @@ mod tests {
             table.contains("| 25.0 MP/s (c:pillow) | **2.00×** |"),
             "{table}"
         );
-        assert!(table.contains("Midas ÷ Rust crates: **0.25×**"), "{table}");
+        assert!(table.contains("Primateria ÷ Rust crates: **0.25×**"), "{table}");
     }
 
     #[test]
-    fn a_group_without_midas_shows_that_midas_fails() {
+    fn a_group_without_primateria_shows_that_primateria_fails() {
         let rows = [Row {
-            note: "midas error: corrupt".into(),
+            note: "primateria error: corrupt".into(),
             ..row("image", 10_000_000)
         }];
         let refs: Vec<&Row> = rows.iter().collect();
@@ -222,7 +222,7 @@ mod tests {
             table.contains("| **fails** | 100.0 MP/s (image) | – |"),
             "{table}"
         );
-        assert!(table.contains("midas error: corrupt"), "{table}");
+        assert!(table.contains("primateria error: corrupt"), "{table}");
         assert!(!table.contains("geometric mean"), "{table}");
     }
 

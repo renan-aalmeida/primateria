@@ -4,11 +4,11 @@
 //! little-endian raw PCM (`u8` for the 8-bit file). The commands are in
 //! `formats/aiff/fixtures.sh`.
 
-use midas_core::{
+use primateria_core::{
     Audio, AudioBuffer, Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error,
     Image, ImageBuffer, Limits, Object, Probe, Result, Samples, Value,
 };
-use midas_format_aiff::{AiffDecoder, AiffEncoder, AiffProbe};
+use primateria_format_aiff::{AiffDecoder, AiffEncoder, AiffProbe};
 
 #[derive(Clone, Copy)]
 enum Raw {

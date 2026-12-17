@@ -1,11 +1,11 @@
 //! Conformance suites: PngSuite, JSONTestSuite, toml-test (TOML 1.0 list) and
-//! yaml-test-suite, each run in-process against Midas and the popular crate.
+//! yaml-test-suite, each run in-process against Primateria and the popular crate.
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
-use midas::{Error, FormatId, Limits, Object, PixelFormat, Registry, Value};
+use primateria::{Error, FormatId, Limits, Object, PixelFormat, Registry, Value};
 use serde_json::Value as Json;
 
 pub const HEADER: &str =
@@ -125,7 +125,7 @@ impl Tally {
 pub fn suites(quick: bool) {
     let _ = quick;
     let dir = crate::suites_dir();
-    let registry = midas::registry();
+    let registry = primateria::registry();
     // Panics are counted per case; the default hook would flood stderr.
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
@@ -192,8 +192,8 @@ fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(f)).ok()
 }
 
-/// Midas's answer; `check` looks at the decoded object.
-fn midas_got(
+/// Primateria's answer; `check` looks at the decoded object.
+fn primateria_got(
     registry: &Registry,
     bytes: &[u8],
     id: FormatId,
@@ -222,8 +222,8 @@ fn other_got<T, E: std::fmt::Display>(
 }
 
 fn png_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
-    let (mut midas, mut other) = (
-        Tally::new("PngSuite", "midas"),
+    let (mut primateria, mut other) = (
+        Tally::new("PngSuite", "primateria"),
         Tally::new("PngSuite", "image"),
     );
     let (mut compared, mut same) = (0, 0);
@@ -231,45 +231,45 @@ fn png_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
         let bytes = std::fs::read(&path).expect("read suite file");
         let corrupt = path.file_name().unwrap().to_string_lossy().starts_with('x');
         let want = if corrupt { Want::Reject } else { Want::Accept };
-        let mut midas_rgba = None;
-        let got = midas_got(registry, &bytes, FormatId::Png, |o| {
-            midas_rgba = o
+        let mut primateria_rgba = None;
+        let got = primateria_got(registry, &bytes, FormatId::Png, |o| {
+            primateria_rgba = o
                 .as_image()
                 .and_then(|i| i.buffer.to_format(PixelFormat::Rgba8).ok())
                 .map(|b| b.data.clone());
             None
         });
-        midas.add(&path, want, got);
+        primateria.add(&path, want, got);
         let mut image_rgba = None;
         let got = other_got(
             || image::load_from_memory_with_format(&bytes, image::ImageFormat::Png),
             |i| {
-                // to_rgba8 rounds 16-bit samples with (v + 128) / 257, as Midas does.
+                // to_rgba8 rounds 16-bit samples with (v + 128) / 257, as Primateria does.
                 image_rgba = Some(i.to_rgba8().into_raw());
                 None
             },
         );
         other.add(&path, want, got);
-        if let (false, Some(a), Some(b)) = (corrupt, &midas_rgba, &image_rgba) {
+        if let (false, Some(a), Some(b)) = (corrupt, &primateria_rgba, &image_rgba) {
             compared += 1;
             if a == b {
                 same += 1;
             } else {
-                midas.failures.push(format!(
-                    "PngSuite midas {}: RGBA8 differs from image",
+                primateria.failures.push(format!(
+                    "PngSuite primateria {}: RGBA8 differs from image",
                     path.display()
                 ));
             }
         }
     }
-    midas.note = format!("RGBA8 equal to image on {same} of {compared} valid files both decode");
+    primateria.note = format!("RGBA8 equal to image on {same} of {compared} valid files both decode");
     other.note = "accept/reject only".into();
-    vec![midas, other]
+    vec![primateria, other]
 }
 
 fn json_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
-    let (mut midas, mut other) = (
-        Tally::new("JSONTestSuite", "midas"),
+    let (mut primateria, mut other) = (
+        Tally::new("JSONTestSuite", "primateria"),
         Tally::new("JSONTestSuite", "serde_json"),
     );
     for path in files(dir, "json") {
@@ -280,25 +280,25 @@ fn json_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
             "n_" => Want::Reject,
             _ => Want::Either,
         };
-        midas.add(
+        primateria.add(
             &path,
             want,
-            midas_got(registry, &bytes, FormatId::Json, |_| None),
+            primateria_got(registry, &bytes, FormatId::Json, |_| None),
         );
         let got = other_got(|| serde_json::from_slice::<Json>(&bytes), |_| None);
         other.add(&path, want, got);
     }
-    for t in [&mut midas, &mut other] {
+    for t in [&mut primateria, &mut other] {
         t.note = "accept/reject only (the suite has no expected values); i_ cases count as correct"
             .into();
     }
-    midas.note += "; duplicate keys are refused by design";
-    vec![midas, other]
+    primateria.note += "; duplicate keys are refused by design";
+    vec![primateria, other]
 }
 
 fn toml_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
-    let (mut midas, mut other) = (
-        Tally::new("toml-test 1.0", "midas"),
+    let (mut primateria, mut other) = (
+        Tally::new("toml-test 1.0", "primateria"),
         Tally::new("toml-test 1.0", "toml"),
     );
     let Ok(list) = std::fs::read_to_string(dir.join("files-toml-1.0.0")) else {
@@ -315,10 +315,10 @@ fn toml_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
         } else {
             Want::Reject
         };
-        midas.add(
+        primateria.add(
             &path,
             want,
-            midas_got(registry, &bytes, FormatId::Toml, |_| None),
+            primateria_got(registry, &bytes, FormatId::Toml, |_| None),
         );
         let before = other.wrong_accept;
         let got = other_got(
@@ -333,11 +333,11 @@ fn toml_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
             valid_in_v11 += 1;
         }
     }
-    midas.note = "accept/reject only".into();
+    primateria.note = "accept/reject only".into();
     other.note = format!(
         "accept/reject only; toml 1.x implements TOML 1.1: {valid_in_v11} of its wrong accepts are not invalid in 1.1"
     );
-    vec![midas, other]
+    vec![primateria, other]
 }
 
 /// Every `in.yaml` under `<id>/` or `<id>/<nn>/`, sorted.
@@ -366,8 +366,8 @@ fn yaml_cases(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn yaml_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
-    let (mut midas, mut other) = (
-        Tally::new("yaml-test-suite", "midas"),
+    let (mut primateria, mut other) = (
+        Tally::new("yaml-test-suite", "primateria"),
         Tally::new("yaml-test-suite", "serde_yaml"),
     );
     let (mut checked, mut cases) = (0, 0);
@@ -388,15 +388,15 @@ fn yaml_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
         });
         cases += 1;
         checked += usize::from(expected.is_some() && matches!(want, Want::Accept));
-        let got = midas_got(registry, &bytes, FormatId::Yaml, |o| {
+        let got = primateria_got(registry, &bytes, FormatId::Yaml, |o| {
             let docs = expected.as_ref()?;
             Some(match (o.as_data(), docs.as_slice()) {
                 (Some(v), []) => *v == Value::Null,
-                (Some(v), [doc]) => midas_eq(v, doc),
+                (Some(v), [doc]) => primateria_eq(v, doc),
                 _ => false,
             })
         });
-        midas.add(&path, want, got);
+        primateria.add(&path, want, got);
         let got = other_got(
             || serde_yaml::from_slice::<serde_yaml::Value>(&bytes),
             |v| {
@@ -413,17 +413,17 @@ fn yaml_suite(registry: &Registry, dir: &Path) -> Vec<Tally> {
     let note = format!(
         "values checked against in.json on {checked} of {cases} cases; the rest accept/reject only"
     );
-    midas.note = note.clone();
+    primateria.note = note.clone();
     other.note = format!("{note}; a multi-document stream is an error in serde_yaml::from_slice");
-    vec![midas, other]
+    vec![primateria, other]
 }
 
 fn number_eq(n: &serde_json::Number, int: Option<i64>, float: f64) -> bool {
     (int.is_some() && n.as_i64() == int) || n.as_f64() == Some(float)
 }
 
-/// Midas value equals the suite's expected JSON value.
-fn midas_eq(v: &Value, j: &Json) -> bool {
+/// Primateria value equals the suite's expected JSON value.
+fn primateria_eq(v: &Value, j: &Json) -> bool {
     match (v, j) {
         (Value::Null, Json::Null) => true,
         (Value::Bool(a), Json::Bool(b)) => a == b,
@@ -431,12 +431,12 @@ fn midas_eq(v: &Value, j: &Json) -> bool {
         (Value::Float(a), Json::Number(n)) => number_eq(n, None, *a),
         (Value::String(a) | Value::DateTime(a), Json::String(b)) => a == b,
         (Value::Array(a), Json::Array(b)) => {
-            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| midas_eq(x, y))
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| primateria_eq(x, y))
         }
         (Value::Map(a), Json::Object(b)) => {
             a.len() == b.len()
                 && a.iter()
-                    .all(|(k, x)| b.get(&**k).is_some_and(|y| midas_eq(x, y)))
+                    .all(|(k, x)| b.get(&**k).is_some_and(|y| primateria_eq(x, y)))
         }
         _ => false,
     }
@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn tally_sorts_answers() {
-        let mut t = Tally::new("s", "midas");
+        let mut t = Tally::new("s", "primateria");
         let p = Path::new("p");
         t.add(p, Want::Accept, Got::Accept(None));
         t.add(p, Want::Accept, Got::Accept(Some(false)));
@@ -500,7 +500,7 @@ mod tests {
         assert_eq!(t.failures.len(), 5);
         assert_eq!(
             t.csv(),
-            "s,midas,8,3,1,1,1,1,1 accepted with a wrong value; unsupported: 1 tags"
+            "s,primateria,8,3,1,1,1,1,1 accepted with a wrong value; unsupported: 1 tags"
         );
     }
 
@@ -517,8 +517,8 @@ mod tests {
                 Value::Bool(true),
             ]),
         )]);
-        assert!(midas_eq(&v, &j));
-        assert!(!midas_eq(&Value::Int(2), &serde_json::json!(1)));
+        assert!(primateria_eq(&v, &j));
+        assert!(!primateria_eq(&Value::Int(2), &serde_json::json!(1)));
         let y: serde_yaml::Value = serde_yaml::from_str("a: [1, 2.5, x, null, true]").unwrap();
         assert!(yaml_eq(&y, &j));
         let y: serde_yaml::Value = serde_yaml::from_str("1: a").unwrap();

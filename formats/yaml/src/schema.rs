@@ -1,9 +1,9 @@
 //! The YAML 1.2 core schema for untagged plain scalars.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// Every value this module builds owns its strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 /// The value of an untagged plain scalar: null, bool, int (decimal with an
 /// optional sign, `0o` octal, `0x` hex), float (`.inf`, `.nan`, decimals with

@@ -1,6 +1,6 @@
 //! WAV encoder: the header ffmpeg 6.0's `wav` muxer writes with `-bitexact`.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
 
 use crate::{EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
 
@@ -113,7 +113,7 @@ fn channel_mask(channels: u16) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{
+    use primateria_core::{
         Audio, AudioBuffer, Class, DecodeContext, Decoder, Image, ImageBuffer, Limits, Value,
     };
 

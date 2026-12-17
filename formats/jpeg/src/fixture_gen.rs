@@ -1,7 +1,7 @@
 //! Test-only fixture regeneration and a multi-scan JPEG writer. Run with:
 //!
 //! ```text
-//! cargo test -p midas-format-jpeg --lib -- --ignored regenerate_fixtures
+//! cargo test -p primateria-format-jpeg --lib -- --ignored regenerate_fixtures
 //! ```
 //!
 //! `write_scans` writes sequential or progressive Huffman JPEG from any scan
@@ -13,7 +13,7 @@
 
 use std::path::PathBuf;
 
-use midas_core::{DecodeContext, Decoder, Limits};
+use primateria_core::{DecodeContext, Decoder, Limits};
 
 use crate::colour;
 use crate::encoder::{
@@ -668,13 +668,14 @@ fn regenerate_fixtures() {
     std::fs::write(dir.join("gray.jpg"), &buffer).expect("write grayscale fixture");
 
     // 4:2:0 through the encoder's own option.
-    let image = midas_core::Image::new(
-        midas_core::ImageBuffer::rgba8(64, 64, gradient_rgba(64, 64)).unwrap(),
+    let image = primateria_core::Image::new(
+        primateria_core::ImageBuffer::rgba8(64, 64, gradient_rgba(64, 64)).unwrap(),
     );
-    let opts = midas_core::EncodeOptions::default().with_subsampling(midas_core::Subsampling::Y420);
-    let buffer = midas_core::Encoder::encode(
+    let opts = primateria_core::EncodeOptions::default()
+        .with_subsampling(primateria_core::Subsampling::Y420);
+    let buffer = primateria_core::Encoder::encode(
         &crate::JpegEncoder,
-        &midas_core::Object::Image(image),
+        &primateria_core::Object::Image(image),
         &opts,
     )
     .expect("encode 4:2:0 fixture");

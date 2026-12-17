@@ -1,7 +1,7 @@
 //! MessagePack encoder: every value in its smallest form, as Python's
 //! `msgpack.packb(value, use_bin_type=True)` writes it.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MsgpackEncoder;
@@ -140,7 +140,7 @@ fn container_header(out: &mut Vec<u8>, len: usize, fix: u8, wide: u8) -> Result<
 mod tests {
     use super::*;
     use crate::MsgpackDecoder;
-    use midas_core::{DecodeContext, Decoder, Limits};
+    use primateria_core::{DecodeContext, Decoder, Limits};
 
     fn encode(value: &Value) -> Vec<u8> {
         MsgpackEncoder

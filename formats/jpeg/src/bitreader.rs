@@ -1,6 +1,6 @@
 //! MSB-first entropy bit reader with `0xFF00` unstuffing and marker handling.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// Reads bits most-significant-bit first from an entropy-coded segment.
 ///

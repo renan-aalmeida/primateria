@@ -17,7 +17,7 @@ fn main() -> ExitCode {
             eprintln!("{}", args::USAGE);
             ExitCode::from(2)
         }
-        args::ParseOutcome::Run(command) => match commands::run(command, &midas::registry()) {
+        args::ParseOutcome::Run(command) => match commands::run(command, &primateria::registry()) {
             Ok(code) => ExitCode::from(code),
             Err(error) => {
                 eprintln!("error: {error}");

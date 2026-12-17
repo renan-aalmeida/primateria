@@ -1,6 +1,6 @@
 //! RLE8 / RLE4 expansion onto an opaque black canvas.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::palette::Palette;
 

@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas GIF format crate: first-frame GIF87a/GIF89a decode, single-frame
+//! Primateria GIF format crate: first-frame GIF87a/GIF89a decode, single-frame
 //! GIF89a encode.
 //!
 //! Decoding accepts `GIF87a` and `GIF89a`, reads the logical screen, a global

@@ -8,7 +8,7 @@ mod predict;
 mod tables;
 mod yuv;
 
-use midas_core::{Error, Limits, Result};
+use primateria_core::{Error, Limits, Result};
 
 use bool_decoder::BoolDecoder;
 use header::{read_frame_header, FrameHeader, Quant};

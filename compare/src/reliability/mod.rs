@@ -1,4 +1,4 @@
-//! Reliability: conformance suites and hostile inputs, Midas against the popular crate.
+//! Reliability: conformance suites and hostile inputs, Primateria against the popular crate.
 
 mod hostile;
 mod suites;
@@ -6,9 +6,9 @@ mod suites;
 pub use hostile::hostile;
 pub use suites::suites;
 
-use midas::{FormatId, Limits};
+use primateria::{FormatId, Limits};
 
-/// The popular crate compared with Midas for `format`: "image",
+/// The popular crate compared with Primateria for `format`: "image",
 /// "symphonia", "serde_json", "serde_yaml", "toml", "csv" or "roxmltree".
 pub fn competitor(format: &str) -> Option<&'static str> {
     Some(match format {
@@ -34,9 +34,9 @@ pub fn one(lib: &str, format: &str, path: &str) -> Result<(), String> {
 
 /// Decodes `bytes` as `format` with `lib` and drops the result.
 fn decode(lib: &str, format: &str, bytes: &[u8]) -> Result<(), String> {
-    if lib == "midas" {
+    if lib == "primateria" {
         let id = FormatId::from_name(format).ok_or_else(|| format!("unknown format {format}"))?;
-        return midas::registry()
+        return primateria::registry()
             .decode_from(bytes, id, &Limits::default())
             .map(drop)
             .map_err(|e| e.to_string());
@@ -136,7 +136,7 @@ pub fn markdown() -> String {
         out.push_str(
             "\n### Conformance suites\n\n\
              Correct: valid input accepted (with the expected value where the suite has one), \
-             invalid input rejected. Unsupported: Midas refuses a valid input with \
+             invalid input rejected. Unsupported: Primateria refuses a valid input with \
              `UnsupportedFeature`.\n\n\
              | Suite | Lib | Cases | Correct | Wrong accept | Wrong reject | Unsupported | Panics | Note |\n\
              |---|---|---:|---:|---:|---:|---:|---:|---|\n",

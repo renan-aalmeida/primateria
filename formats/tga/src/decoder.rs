@@ -2,7 +2,9 @@
 
 use std::borrow::Cow;
 
-use midas_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, PixelFormat, Result};
+use primateria_core::{
+    DecodeContext, Decoder, Error, Image, ImageBuffer, Object, PixelFormat, Result,
+};
 
 use crate::header::{attributes_type, parse, Header, Kind};
 
@@ -225,7 +227,7 @@ fn decode_rle(data: &[u8], pixels: usize, bpp: usize) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::fixture_gen::TgaFile;
-    use midas_core::{ColorSpace, Limits};
+    use primateria_core::{ColorSpace, Limits};
 
     fn decode_with(bytes: &[u8], limits: &Limits) -> Result<Image> {
         let object = TgaDecoder.decode(bytes, &DecodeContext::new(limits))?;

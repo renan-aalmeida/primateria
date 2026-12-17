@@ -1,14 +1,14 @@
 //! Handwritten cases: malformed input, DOCTYPE and encodings, limits, the
 //! encoder's exact output and its `WouldLoseData` cases.
 
-use midas_core::{
+use primateria_core::{
     Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer,
     Limits, Object, Probe, Result,
 };
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
-use midas_format_xml::{XmlDecoder, XmlEncoder, XmlProbe};
+type Value = primateria_core::Value<'static>;
+use primateria_format_xml::{XmlDecoder, XmlEncoder, XmlProbe};
 
 fn decode_with(input: &[u8], limits: &Limits) -> Result<Value> {
     let object = XmlDecoder.decode(input, &DecodeContext::new(limits))?;

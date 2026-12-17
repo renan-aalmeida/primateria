@@ -34,7 +34,7 @@
     feature = "cbor"
 ))]
 
-use midas::{
+use primateria::{
     apply_orientation, registry, Class, EncodeOptions, Error, FormatId, Limits, Object, Registry,
 };
 use std::path::{Path, PathBuf};
@@ -102,7 +102,7 @@ fn survives(
     match (original, &decoded) {
         (Object::Image(original), Object::Image(decoded)) => {
             let upright = apply_orientation(original.clone()).map_err(|e| format!("{e:?}"))?;
-            let size = |b: &midas::ImageBuffer| (b.width, b.height);
+            let size = |b: &primateria::ImageBuffer| (b.width, b.height);
             if size(&upright.buffer) != size(&decoded.buffer) {
                 return Err(format!(
                     "size changed from {:?} to {:?}",
@@ -114,8 +114,9 @@ fn survives(
         // The lossless encoders give the samples back exactly; MP3 gives back
         // the shape, its gapless tag keeping the sample count.
         (Object::Audio(original), Object::Audio(decoded)) => {
-            let shape =
-                |a: &midas::Audio| (a.buffer.sample_rate, a.buffer.channels, a.buffer.frames());
+            let shape = |a: &primateria::Audio| {
+                (a.buffer.sample_rate, a.buffer.channels, a.buffer.frames())
+            };
             let kept = if to == FormatId::Mp3 {
                 shape(original) == shape(decoded)
             } else {

@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use midas_core::text::{decode_text, InvalidText};
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
+use primateria_core::text::{decode_text, InvalidText};
+use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
 use crate::reader::{detect, Reader};
 

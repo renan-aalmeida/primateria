@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use midas_wasm::{convert_bytes, probe_bytes};
+use primateria_wasm::{convert_bytes, probe_bytes};
 
 #[cfg(all(
     feature = "png",
@@ -34,7 +34,7 @@ use midas_wasm::{convert_bytes, probe_bytes};
     feature = "msgpack",
     feature = "cbor"
 ))]
-use midas_wasm::formats;
+use primateria_wasm::formats;
 
 const PNG_SIGNATURE: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];

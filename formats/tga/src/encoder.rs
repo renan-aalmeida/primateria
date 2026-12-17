@@ -1,6 +1,6 @@
 //! Encoder: uncompressed, top-left origin, with a TGA 2.0 footer.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, PixelFormat, Result};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, PixelFormat, Result};
 
 use crate::header::{HEADER_LEN, SIGNATURE};
 
@@ -60,7 +60,7 @@ impl Encoder for TgaEncoder {
 mod tests {
     use super::*;
     use crate::{TgaDecoder, TgaProbe};
-    use midas_core::{Confidence, DecodeContext, Decoder, Image, ImageBuffer, Limits, Probe};
+    use primateria_core::{Confidence, DecodeContext, Decoder, Image, ImageBuffer, Limits, Probe};
 
     fn encode(format: PixelFormat, width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
         let buffer = ImageBuffer::new(width, height, format, data).unwrap();

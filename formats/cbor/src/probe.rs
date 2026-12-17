@@ -1,4 +1,4 @@
-use midas_core::{Confidence, Limits, Probe};
+use primateria_core::{Confidence, Limits, Probe};
 
 /// The self-describe tag 55799 (RFC 8949 section 3.4.6).
 const SELF_DESCRIBE: &[u8] = b"\xd9\xd9\xf7";

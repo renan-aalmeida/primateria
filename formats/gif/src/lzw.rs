@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 const MAX_CODES: usize = 4096;
 

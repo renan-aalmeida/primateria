@@ -1,4 +1,4 @@
-use midas_core::{Confidence, Probe};
+use primateria_core::{Confidence, Probe};
 
 use crate::header::{HeaderKind, FILE_HEADER_LEN};
 

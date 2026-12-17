@@ -1,9 +1,9 @@
 //! Differential tests against the `image` crate (zune-jpeg) oracle.
 
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
 };
-use midas_format_jpeg::{JpegDecoder, JpegEncoder};
+use primateria_format_jpeg::{JpegDecoder, JpegEncoder};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = format!(

@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas WAV (RIFF WAVE) audio format crate.
+//! Primateria WAV (RIFF WAVE) audio format crate.
 //!
 //! Decoding reads PCM 8/16/24/32-bit and IEEE float 32-bit, from plain
 //! `WAVEFORMATEX` or `WAVE_FORMAT_EXTENSIBLE` headers, into the matching

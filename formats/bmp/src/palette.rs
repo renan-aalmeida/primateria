@@ -1,6 +1,6 @@
 //! Palette sizing, BGR/BGRA entry reading and index lookup.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Palette {

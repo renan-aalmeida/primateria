@@ -12,11 +12,11 @@
 //!
 //! Its 5-bit scaling table and its four origins match ours exactly.
 
-use midas_core::{
+use primateria_core::{
     Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object,
     PixelFormat, Probe,
 };
-use midas_format_tga::{TgaDecoder, TgaEncoder, TgaProbe};
+use primateria_format_tga::{TgaDecoder, TgaEncoder, TgaProbe};
 
 fn fixtures_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures"))
@@ -386,7 +386,7 @@ fn rle_overflow_in_a_fixture_is_corrupt() {
         .expect_err("overflow must fail");
     assert!(matches!(
         error,
-        midas_core::Error::Corrupt("tga: RLE packet overflows the image")
+        primateria_core::Error::Corrupt("tga: RLE packet overflows the image")
     ));
 }
 
@@ -400,7 +400,7 @@ fn huge_declared_dimensions_are_rejected_before_allocating() {
             .expect_err("over the default limits");
         assert!(matches!(
             error,
-            midas_core::Error::LimitExceeded("dimension")
+            primateria_core::Error::LimitExceeded("dimension")
         ));
         // Without limits the input is far too short for 17 GB of pixels.
         let open = Limits {
@@ -413,7 +413,7 @@ fn huge_declared_dimensions_are_rejected_before_allocating() {
             .expect_err("too short");
         assert!(matches!(
             error,
-            midas_core::Error::Corrupt("tga: truncated pixel data")
+            primateria_core::Error::Corrupt("tga: truncated pixel data")
         ));
     }
 }

@@ -1,4 +1,4 @@
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::bitreader::BitReader;
 

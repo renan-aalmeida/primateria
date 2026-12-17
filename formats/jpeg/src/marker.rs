@@ -3,7 +3,7 @@
 //! Tables, the restart interval and the frame header persist across scans;
 //! `Parser::next_scan` reads segments up to the next `SOS` (or `EOI`).
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::huffman::DecodeTable;
 use crate::quant::ZIGZAG;

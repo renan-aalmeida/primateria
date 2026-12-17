@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates the synthetic corpus in tests/corpus/{ok,unsupported}.
 # Needs ffmpeg with libwebp on PATH and a Rust toolchain (files are classified
-# by running `midas convert`). Not run in CI: the files are committed.
+# by running `prima convert`). Not run in CI: the files are committed.
 # Every image comes from ffmpeg's lavfi testsrc2, so there are no licensing concerns.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -194,8 +194,8 @@ DATA
 # audio, to YAML for data, to HTML for documents), unsupported/ if the error
 # is UnsupportedFeature.
 # Anything else is a bug: stop and report it.
-cargo build -q -p midas-cli
-bin=../../target/debug/midas
+cargo build -q -p primateria-cli
+bin=../../target/debug/prima
 rm -rf ok unsupported
 mkdir ok unsupported
 for f in "$stage"/*; do

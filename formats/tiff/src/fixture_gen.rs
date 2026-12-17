@@ -1,7 +1,7 @@
 //! Test-only fixture regeneration. Run with:
 //!
 //! ```text
-//! cargo test -p midas-format-tiff --lib -- --ignored regenerate_fixtures
+//! cargo test -p primateria-format-tiff --lib -- --ignored regenerate_fixtures
 //! ```
 //!
 //! This is the only place in the crate that touches the filesystem. The pixel
@@ -12,7 +12,7 @@
 //! rebuilt separately:
 //!
 //! ```text
-//! cargo test -p midas-format-tiff --lib -- --ignored regenerate_ffmpeg_fixtures
+//! cargo test -p primateria-format-tiff --lib -- --ignored regenerate_ffmpeg_fixtures
 //! ```
 
 use std::path::PathBuf;
@@ -966,7 +966,7 @@ fn regenerate_ffmpeg_fixtures() {
     // TIFF decoder ignores ReferenceBlackWhite and YCbCrCoefficients and
     // needs YCbCrSubSampling, so range and matrix go to its scaler, and the
     // defaults fixture is decoded from a twin that names 2x2.
-    let twin = std::env::temp_dir().join("midas-tiff-ycbcr-defaults-twin.tif");
+    let twin = std::env::temp_dir().join("primateria-tiff-ycbcr-defaults-twin.tif");
     let twin_tags = vec![Tag::short(YCBCR_SUBSAMPLING, &[2, 2])];
     std::fs::write(&twin, ycbcr_defaults_fixture(twin_tags)).expect("write twin");
     let twin = twin.to_str().expect("utf-8 path").to_string();

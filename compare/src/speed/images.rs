@@ -1,4 +1,4 @@
-//! Speed rows for the images class: Midas against `image` 0.25. Pillow, the C
+//! Speed rows for the images class: Primateria against `image` 0.25. Pillow, the C
 //! reference, is `py/pillow_bench.py` with the same cases.
 //!
 //! Decode: every file in `inputs/images/`. Encode: kodim23 and large, each
@@ -10,7 +10,7 @@ use std::io::Cursor;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageFormat, ImageResult, RgbaImage};
-use midas::{EncodeOptions, FormatId, Limits, Object, PixelFormat, Registry};
+use primateria::{EncodeOptions, FormatId, Limits, Object, PixelFormat, Registry};
 
 use crate::{measure, read_input, Measurement, Row};
 
@@ -30,7 +30,7 @@ const FILES: [(&str, bool); 10] = [
     ("ppm", true),
 ];
 
-/// Format, lossless, then what Midas's and `image`'s defaults do where they differ.
+/// Format, lossless, then what Primateria's and `image`'s defaults do where they differ.
 const ENCODES: [(&str, bool, &str, &str); 8] = [
     (
         "png",
@@ -49,7 +49,7 @@ const ENCODES: [(&str, bool, &str, &str); 8] = [
 
 /// Measures every images case; `quick` only checks that the code runs.
 pub fn run(quick: bool) -> Vec<Row> {
-    let reg = midas::registry();
+    let reg = primateria::registry();
     let mut rows = Vec::new();
     for name in INPUTS {
         for (suffix, lossless) in FILES {
@@ -62,9 +62,9 @@ pub fn run(quick: bool) -> Vec<Row> {
     rows
 }
 
-/// Midas and `image` ids for an extension such as "jpg" or "jpeg".
+/// Primateria and `image` ids for an extension such as "jpg" or "jpeg".
 fn ids(ext: &str) -> (FormatId, ImageFormat) {
-    let id = FormatId::from_name(ext).expect("midas format");
+    let id = FormatId::from_name(ext).expect("primateria format");
     (id, ImageFormat::from_extension(ext).expect("image format"))
 }
 
@@ -77,11 +77,11 @@ fn decode(reg: &Registry, name: &str, suffix: &str, lossless: bool, quick: bool)
     };
     let (id, fmt) = ids(ext);
     let limits = Limits::default();
-    let midas = reg.decode_from(&bytes, id, &limits);
+    let primateria = reg.decode_from(&bytes, id, &limits);
     let theirs = image::load_from_memory_with_format(&bytes, fmt);
-    let note = match (&midas, &theirs) {
-        (Ok(obj), Ok(img)) => equality(&midas_rgba(obj), &img.to_rgba8(), lossless),
-        (Err(e), _) => format!("midas error: {e}"),
+    let note = match (&primateria, &theirs) {
+        (Ok(obj), Ok(img)) => equality(&primateria_rgba(obj), &img.to_rgba8(), lossless),
+        (Err(e), _) => format!("primateria error: {e}"),
         (_, Err(e)) => format!("image error: {e}"),
     };
     if note != "exact" && !note.starts_with("max diff") {
@@ -101,16 +101,16 @@ fn decode(reg: &Registry, name: &str, suffix: &str, lossless: bool, quick: bool)
         )
     };
     let mut rows = Vec::new();
-    if let Ok(obj) = &midas {
+    if let Ok(obj) = &primateria {
         let px = obj.as_image().expect("image").buffer.pixel_count();
         let m = measure(quick, || reg.decode_from(&bytes, id, &limits));
-        rows.push(row("midas", px, &m).note(&note));
+        rows.push(row("primateria", px, &m).note(&note));
     }
     if let Ok(img) = &theirs {
         let px = u64::from(img.width()) * u64::from(img.height());
         let m = measure(quick, || image::load_from_memory_with_format(&bytes, fmt));
-        // The note goes on the first row of the pair: the Midas one unless Midas failed.
-        let note = if midas.is_err() { note.as_str() } else { "" };
+        // The note goes on the first row of the pair: the Primateria one unless Primateria failed.
+        let note = if primateria.is_err() { note.as_str() } else { "" };
         rows.push(row("image", px, &m).note(note));
     }
     rows
@@ -120,7 +120,7 @@ fn encode(reg: &Registry, name: &str, quick: bool) -> Vec<Row> {
     let bytes = read_input(&format!("images/{name}.png"));
     let obj = reg
         .decode_from(&bytes, FormatId::Png, &Limits::default())
-        .expect("midas decodes the png source");
+        .expect("primateria decodes the png source");
     let img = image::load_from_memory_with_format(&bytes, ImageFormat::Png)
         .expect("image decodes the png source");
     let source = img.to_rgba8();
@@ -128,14 +128,14 @@ fn encode(reg: &Registry, name: &str, quick: bool) -> Vec<Row> {
     // Only JPEG reads the quality.
     let opts = EncodeOptions::default().with_quality(90);
     let mut rows = Vec::new();
-    for (ext, lossless, midas_setting, image_setting) in ENCODES {
+    for (ext, lossless, primateria_setting, image_setting) in ENCODES {
         let (id, fmt) = ids(ext);
-        let enc = reg.encoder(id).expect("midas encoder");
+        let enc = reg.encoder(id).expect("primateria encoder");
         let outputs = [
             (
-                "midas",
+                "primateria",
                 enc.encode(&obj, &opts).map_err(|e| e.to_string()),
-                midas_setting,
+                primateria_setting,
             ),
             (
                 "image",
@@ -159,7 +159,7 @@ fn encode(reg: &Registry, name: &str, quick: bool) -> Vec<Row> {
             if lossless && check != "round trip exact" {
                 eprintln!("encode {ext} {name}: {lib} {check}");
             }
-            let m = if lib == "midas" {
+            let m = if lib == "primateria" {
                 measure(quick, || enc.encode(&obj, &opts))
             } else {
                 measure(quick, || image_encode(&img, fmt))
@@ -189,7 +189,7 @@ fn image_encode(img: &DynamicImage, fmt: ImageFormat) -> ImageResult<Vec<u8>> {
     Ok(out.into_inner())
 }
 
-fn midas_rgba(obj: &Object) -> RgbaImage {
+fn primateria_rgba(obj: &Object) -> RgbaImage {
     let buffer = &obj.as_image().expect("image").buffer;
     let rgba = buffer
         .to_format(PixelFormat::Rgba8)

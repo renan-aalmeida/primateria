@@ -7,14 +7,14 @@
 use std::time::Duration;
 
 use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
-use midas_benches::{fixture, pixel_count, synthetic_image, DECODE_SIZE, SMALL_SIZE};
-use midas_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object};
-use midas_format_bmp::{BmpDecoder, BmpEncoder};
-use midas_format_gif::{GifDecoder, GifEncoder};
-use midas_format_jpeg::{JpegDecoder, JpegEncoder};
-use midas_format_png::{PngDecoder, PngEncoder};
-use midas_format_tiff::{TiffDecoder, TiffEncoder};
-use midas_format_webp::{WebpDecoder, WebpEncoder};
+use primateria_benches::{fixture, pixel_count, synthetic_image, DECODE_SIZE, SMALL_SIZE};
+use primateria_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object};
+use primateria_format_bmp::{BmpDecoder, BmpEncoder};
+use primateria_format_gif::{GifDecoder, GifEncoder};
+use primateria_format_jpeg::{JpegDecoder, JpegEncoder};
+use primateria_format_png::{PngDecoder, PngEncoder};
+use primateria_format_tiff::{TiffDecoder, TiffEncoder};
+use primateria_format_webp::{WebpDecoder, WebpEncoder};
 
 /// Fixture benches: 50 samples, 1 s warm-up, 5 s measurement.
 fn fixtures(

@@ -3,7 +3,7 @@
 //! is left goes to the deepest open block. Paragraph text is kept raw until
 //! every line is read, so a link defined at the end can be used at the start.
 
-use midas_core::{Block, Document, Error, Limits, Result};
+use primateria_core::{Block, Document, Error, Limits, Result};
 
 use crate::inlines::{self, RefMap};
 

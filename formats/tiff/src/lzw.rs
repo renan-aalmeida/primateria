@@ -1,6 +1,6 @@
 //! TIFF new-style LZW: MSB-first codes with the early-change width rule.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 const CLEAR: u16 = 256;
 const EOI: u16 = 257;

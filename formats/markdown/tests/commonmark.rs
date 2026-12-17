@@ -4,10 +4,10 @@
 
 use std::borrow::Cow;
 
-use midas_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object, Value};
-use midas_format_html::HtmlEncoder;
-use midas_format_json::JsonDecoder;
-use midas_format_markdown::MarkdownDecoder;
+use primateria_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object, Value};
+use primateria_format_html::HtmlEncoder;
+use primateria_format_json::JsonDecoder;
+use primateria_format_markdown::MarkdownDecoder;
 
 /// Examples that pass today; raise it when the parser improves.
 const FLOOR: usize = 580;

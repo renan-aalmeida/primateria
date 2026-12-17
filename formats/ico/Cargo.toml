@@ -1,6 +1,6 @@
 [package]
-name = "midas-format-ico"
-description = "Midas ICO/CUR format crate"
+name = "primateria-format-ico"
+description = "Primateria ICO/CUR format crate"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true
 
 [dev-dependencies]
 image.workspace = true
-midas-format-png.workspace = true
+primateria-format-png.workspace = true

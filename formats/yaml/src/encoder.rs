@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
 
 use crate::schema::resolve_plain;
 

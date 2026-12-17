@@ -12,7 +12,7 @@
 //! delay and the end padding, so gapless decoders (ffmpeg and this crate's)
 //! give back exactly the input's sample count.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
 
 use crate::analysis::Analysis;
 use crate::bits::BitWriter;
@@ -31,7 +31,7 @@ const ENCODER_DELAY: usize = PIPELINE_DELAY - 529;
 
 /// The tag's 9-byte encoder field. Readers (ffmpeg, this crate) only take
 /// the delay and padding when it starts with `LAME`, the tag format's name.
-const ENCODER_NAME: &[u8; 9] = b"LAMEMidas";
+const ENCODER_NAME: &[u8; 9] = b"LAMEPrima";
 
 /// Largest `part2_3_length`, a 12-bit field.
 const MAX_GRANULE_BITS: u32 = 4095;
@@ -294,7 +294,7 @@ fn planar(samples: &Samples, channels: usize, len: usize) -> Vec<Vec<f32>> {
 mod tests {
     use super::*;
     use crate::Mp3Decoder;
-    use midas_core::{Audio, AudioBuffer, DecodeContext, Decoder, Limits};
+    use primateria_core::{Audio, AudioBuffer, DecodeContext, Decoder, Limits};
 
     fn tone(sample_rate: u32, channels: u16, frames: usize) -> Object<'static> {
         let samples = (0..frames * usize::from(channels))

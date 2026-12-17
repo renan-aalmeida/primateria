@@ -1,6 +1,6 @@
 //! Encoder: one deterministic shape, baseline little-endian uncompressed TIFF.
 
-use midas_core::{
+use primateria_core::{
     EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
 };
 
@@ -221,7 +221,7 @@ fn push_u32(out: &mut Vec<u8>, value: u32) {
 mod tests {
     use super::*;
     use crate::decoder::TiffDecoder;
-    use midas_core::{DecodeContext, Decoder, Image, Limits};
+    use primateria_core::{DecodeContext, Decoder, Image, Limits};
 
     fn encode_object(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Vec<u8> {
         let buffer = ImageBuffer::new(width, height, format, data).expect("buffer");

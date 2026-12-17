@@ -1,6 +1,6 @@
 //! WAV decoder: walk the RIFF chunks to `fmt ` and `data`, then read the PCM.
 
-use midas_core::{Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples};
+use primateria_core::{Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples};
 
 use crate::{EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
 
@@ -162,7 +162,7 @@ fn parse_fmt(body: &[u8]) -> Result<Format> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::Limits;
+    use primateria_core::Limits;
 
     fn chunk(id: &[u8; 4], body: &[u8]) -> Vec<u8> {
         let mut out = id.to_vec();

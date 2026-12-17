@@ -1,4 +1,4 @@
-use midas_core::{Confidence, Probe};
+use primateria_core::{Confidence, Probe};
 
 use crate::header::{parse, Header};
 use crate::tags::id3v2_len;

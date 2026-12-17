@@ -1,6 +1,6 @@
 //! Encoder: one deterministic shape, a single-image ICO holding a 32-bpp DIB.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, PixelFormat, Result};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, PixelFormat, Result};
 
 /// `ICONDIR` + one `ICONDIRENTRY`: where the DIB starts.
 const DIB_OFFSET: u32 = 22;
@@ -77,7 +77,7 @@ impl Encoder for IcoEncoder {
 mod tests {
     use super::*;
     use crate::decoder::IcoDecoder;
-    use midas_core::{DecodeContext, Decoder, Image, ImageBuffer, Limits};
+    use primateria_core::{DecodeContext, Decoder, Image, ImageBuffer, Limits};
 
     fn encode_buffer(buffer: ImageBuffer) -> Result<Vec<u8>> {
         IcoEncoder.encode(

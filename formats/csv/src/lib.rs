@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas CSV data format crate: decode and encode RFC 4180 CSV
+//! Primateria CSV data format crate: decode and encode RFC 4180 CSV
 //! (<https://www.rfc-editor.org/rfc/rfc4180>).
 //!
 //! The delimiter is detected from the header line: the most frequent of `,`
