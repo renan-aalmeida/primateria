@@ -1,5 +1,18 @@
 use crate::{Error, Result};
 
+/// Chroma subsampling of a lossy image encoder: how many luma samples share
+/// one pair of chroma samples.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Subsampling {
+    /// 4:4:4, chroma at full resolution.
+    Y444,
+    /// 4:2:2, chroma halved horizontally.
+    Y422,
+    /// 4:2:0, chroma halved horizontally and vertically.
+    Y420,
+}
+
 /// Settings for `Encoder::encode`. Encoders ignore the ones they have no use for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -7,6 +20,7 @@ pub struct EncodeOptions {
     quality: Option<u8>,
     background: [u8; 3],
     bitrate: Option<u16>,
+    subsampling: Option<Subsampling>,
 }
 
 impl Default for EncodeOptions {
@@ -15,6 +29,7 @@ impl Default for EncodeOptions {
             quality: None,
             background: [255, 255, 255],
             bitrate: None,
+            subsampling: None,
         }
     }
 }
@@ -60,6 +75,19 @@ impl EncodeOptions {
         self.bitrate
     }
 
+    /// Chroma subsampling of lossy image encoders.
+    pub fn with_subsampling(self, subsampling: Subsampling) -> Self {
+        EncodeOptions {
+            subsampling: Some(subsampling),
+            ..self
+        }
+    }
+
+    /// `None` means the encoder's own default.
+    pub fn subsampling(&self) -> Option<Subsampling> {
+        self.subsampling
+    }
+
     /// `InvalidOption("quality must be 1..=100")` for a quality of 0 or above 100.
     pub fn validate(&self) -> Result<()> {
         match self.quality {
@@ -78,6 +106,7 @@ mod tests {
         let opts = EncodeOptions::default();
         assert_eq!(opts.quality(), None);
         assert_eq!(opts.background(), [255, 255, 255]);
+        assert_eq!(opts.subsampling(), None);
         assert!(opts.validate().is_ok());
     }
 
@@ -85,9 +114,11 @@ mod tests {
     fn builders_set_each_field() {
         let opts = EncodeOptions::default()
             .with_quality(42)
-            .with_background([1, 2, 3]);
+            .with_background([1, 2, 3])
+            .with_subsampling(Subsampling::Y420);
         assert_eq!(opts.quality(), Some(42));
         assert_eq!(opts.background(), [1, 2, 3]);
+        assert_eq!(opts.subsampling(), Some(Subsampling::Y420));
     }
 
     #[test]

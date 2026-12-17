@@ -96,7 +96,7 @@ Ten image formats decode into the IR and encode from it. Every encoder accepts e
 | Format | Decode | Encode |
 |---|---|---|
 | PNG | every colour type at bit depth 1/2/4/8/16, `tRNS`, Adam7; 16-bit reduced to 8 | 8-bit gray, gray+alpha, RGB or RGBA, non-interlaced, per-row filters |
-| JPEG | baseline and extended (`SOF1`) sequential, interleaved or not; progressive (`SOF2`); restart markers | baseline 4:4:4, quality 1–100 (default 90), alpha composited onto a background (default white) |
+| JPEG | baseline and extended (`SOF1`) sequential, interleaved or not; progressive (`SOF2`); restart markers | baseline, chroma 4:4:4, 4:2:2 or 4:2:0 (default 4:4:4), quality 1–100 (default 90), alpha composited onto a background (default white) |
 | WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; still images | lossless `VP8L` |
 | BMP | 1/4/8/16/24/32 bpp, RLE4/RLE8, bitfields; `BI_JPEG`/`BI_PNG` payloads | 32-bpp `BITMAPV4HEADER` |
 | GIF | GIF87a/GIF89a, first frame | one GIF89a frame, ≤ 256 colours |
@@ -252,6 +252,8 @@ cargo run -p midas-cli -- convert tests/fixtures/lossless.webp out.png
 
 # PNG → JPEG at quality 80, transparent pixels over black
 cargo run -p midas-cli -- convert photo.png photo.jpg --quality 80 --background 000000
+# smaller JPEG: chroma at a quarter of the resolution, as phones and Pillow write it
+cargo run -p midas-cli -- convert photo.png photo.jpg --quality 75 --subsampling 420
 
 # lossy WebP → QOI
 cargo run -p midas-cli -- convert tests/corpus/ok/webp-lossy.webp out.qoi
@@ -288,7 +290,7 @@ cargo run -p midas-cli -- formats   # png image, …, wav audio, …, json data,
 ### CLI shape
 
 ```text
-midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--background <RRGGBB>] [--bitrate <kbps>]
+midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
 midas probe <input>
 midas formats
 midas help

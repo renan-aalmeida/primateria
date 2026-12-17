@@ -4,7 +4,8 @@
 pub use midas_core::{
     apply_orientation, exif, Audio, AudioBuffer, AudioMeta, Block, Class, ColorSpace, Confidence,
     DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer,
-    Inline, Limits, Metadata, Object, PixelFormat, Probe, Registry, Result, Samples, Value,
+    Inline, Limits, Metadata, Object, PixelFormat, Probe, Registry, Result, Samples, Subsampling,
+    Value,
 };
 
 /// Builds a `Registry` containing every format compiled into this build.
