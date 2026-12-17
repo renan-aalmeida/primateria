@@ -31,6 +31,7 @@ use primateria_wasm::{convert_bytes, probe_bytes};
     feature = "json",
     feature = "yaml",
     feature = "toml",
+    feature = "ini",
     feature = "csv",
     feature = "tsv",
     feature = "xml",
@@ -111,6 +112,7 @@ fn convert_target_is_case_insensitive() {
     feature = "json",
     feature = "yaml",
     feature = "toml",
+    feature = "ini",
     feature = "csv",
     feature = "tsv",
     feature = "xml",
@@ -133,9 +135,9 @@ fn formats_contains_all_default_formats() {
         names,
         [
             "aiff", "au", "bmp", "bson", "cbor", "csv", "docx", "flac", "gif", "html", "ico",
-            "jpeg", "json", "jsonl", "markdown", "mp3", "msgpack", "pcx", "plist", "png", "pnm",
-            "psd", "qoi", "text", "tga", "tiff", "toml", "tsv", "vorbis", "wav", "webp", "xlsx",
-            "xml", "yaml"
+            "ini", "jpeg", "json", "jsonl", "markdown", "mp3", "msgpack", "pcx", "plist", "png",
+            "pnm", "psd", "qoi", "text", "tga", "tiff", "toml", "tsv", "vorbis", "wav", "webp",
+            "xlsx", "xml", "yaml"
         ]
     );
 }
