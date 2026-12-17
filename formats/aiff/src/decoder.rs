@@ -1,10 +1,13 @@
 //! AIFF / AIFF-C decoder: walk the FORM's chunks, read COMM and SSND.
 
-use primateria_core::{Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples};
+use primateria_core::{
+    g711, Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples,
+};
 
 use crate::probe::is_aifc;
 
-/// Decodes AIFF and AIFF-C (`NONE`, `sowt`, `fl32`, `FL32`) into `Samples`;
+/// Decodes AIFF and AIFF-C (`NONE`, `twos`, `sowt`, `fl32`, `FL32`) into
+/// `Samples`, and AIFF-C `ulaw`/`alaw` (either case) into `I16`;
 /// see the crate docs for the depth mapping. Chunks other than COMM and SSND
 /// are skipped, pad bytes included, and so is anything after the FORM.
 ///
@@ -16,8 +19,8 @@ use crate::probe::is_aifc;
 ///   negative, NaN or infinite), "aiff: no SSND chunk", "aiff: short SSND
 ///   chunk", "aiff: truncated sound data";
 /// - `UnsupportedFeature`: "aiff: fractional sample rate", "aiff: sample rate
-///   out of range", and for AIFF-C compression types "aiff: AIFF-C ulaw",
-///   "aiff: AIFF-C alaw", "aiff: AIFF-C ima4", "aiff: AIFF-C fl64" or
+///   out of range", and for AIFF-C compression types "aiff: AIFF-C ima4",
+///   "aiff: AIFF-C fl64" or
 ///   "aiff: compressed AIFF-C".
 #[derive(Debug, Default, Clone, Copy)]
 pub struct AiffDecoder;
@@ -60,19 +63,26 @@ impl Decoder for AiffDecoder {
         let bits = u16::from_be_bytes([comm[6], comm[7]]);
         let rate = sample_rate(&comm[8..18])?;
         let compression = if aifc { &comm[18..22] } else { b"NONE" };
+        // G.711 is one byte a sample whatever the size field says (ffmpeg
+        // writes 16 there).
+        let law: Option<fn(u8) -> i16> = match compression {
+            b"ulaw" | b"ULAW" => Some(g711::mulaw_to_i16),
+            b"alaw" | b"ALAW" => Some(g711::alaw_to_i16),
+            _ => None,
+        };
         // `Some(little_endian)` for integers, `None` for fl32.
         let integer = match compression {
-            b"NONE" => Some(false),
+            _ if law.is_some() => Some(false),
+            b"NONE" | b"twos" => Some(false),
             b"sowt" => Some(true),
             b"fl32" | b"FL32" => None,
-            b"ulaw" | b"ULAW" => return Err(Error::UnsupportedFeature("aiff: AIFF-C ulaw")),
-            b"alaw" | b"ALAW" => return Err(Error::UnsupportedFeature("aiff: AIFF-C alaw")),
             b"ima4" => return Err(Error::UnsupportedFeature("aiff: AIFF-C ima4")),
             b"fl64" | b"FL64" => return Err(Error::UnsupportedFeature("aiff: AIFF-C fl64")),
             _ => return Err(Error::UnsupportedFeature("aiff: compressed AIFF-C")),
         };
         // fl32 is always 4 bytes; like ffmpeg, its sample size field is not checked.
         let bytes = match integer {
+            _ if law.is_some() => 1,
             Some(_) if bits == 0 || bits > 32 => {
                 return Err(Error::Corrupt("aiff: bad sample size"));
             }
@@ -92,13 +102,14 @@ impl Decoder for AiffDecoder {
             .and_then(|len| ssnd[8..].get(offset..)?.get(..len))
             .ok_or(Error::Corrupt("aiff: truncated sound data"))?;
 
-        let samples = match integer {
-            None => Samples::F32(
+        let samples = match (law, integer) {
+            (Some(expand), _) => Samples::I16(data.iter().map(|&b| expand(b)).collect()),
+            (None, None) => Samples::F32(
                 data.chunks_exact(4)
                     .map(|c| f32::from_bits(u32::from_be_bytes([c[0], c[1], c[2], c[3]])))
                     .collect(),
             ),
-            Some(little) => {
+            (None, Some(little)) => {
                 let read = |chunk: &[u8]| {
                     let push = |word: u32, &byte: &u8| word << 8 | u32::from(byte);
                     let word = if little {
@@ -328,14 +339,42 @@ mod tests {
     }
 
     #[test]
+    fn g711_and_twos_decode() {
+        for (kind, expected) in [
+            (b"ulaw", vec![32124, 0]),
+            (b"ULAW", vec![32124, 0]),
+            (b"alaw", vec![32256, 8]),
+        ] {
+            let bytes = if kind[0] | 0x20 == b'u' {
+                [0x80, 0xFF]
+            } else {
+                [0xAA, 0xD5]
+            };
+            let file = form(
+                true,
+                &[
+                    (b"COMM", comm(1, 2, 16, Some(kind))),
+                    (b"SSND", ssnd(&bytes)),
+                ],
+            );
+            assert_eq!(decode(&file).unwrap().samples, Samples::I16(expected));
+        }
+        let file = form(
+            true,
+            &[
+                (b"COMM", comm(1, 1, 16, Some(b"twos"))),
+                (b"SSND", ssnd(&[0x80, 0x01])),
+            ],
+        );
+        assert_eq!(decode(&file).unwrap().samples, Samples::I16(vec![-32767]));
+    }
+
+    #[test]
     fn other_compression_types_are_unsupported() {
         for (kind, message) in [
-            (b"ulaw", "aiff: AIFF-C ulaw"),
-            (b"ALAW", "aiff: AIFF-C alaw"),
             (b"ima4", "aiff: AIFF-C ima4"),
             (b"fl64", "aiff: AIFF-C fl64"),
             (b"MAC3", "aiff: compressed AIFF-C"),
-            (b"twos", "aiff: compressed AIFF-C"),
         ] {
             let file = form(
                 true,

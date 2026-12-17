@@ -1,11 +1,14 @@
 //! WAV decoder: walk the RIFF chunks to `fmt ` and `data`, then read the PCM.
 
-use primateria_core::{Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples};
+use primateria_core::{
+    g711, Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples,
+};
 
-use crate::{EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
+use crate::{adpcm, EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
 
 /// Decodes PCM 8/16/24/32 into `U8`/`I16`/`I24`/`I32` and IEEE float 32 into
-/// `F32`, from plain or `WAVE_FORMAT_EXTENSIBLE` headers. Integer depths that
+/// `F32`, from plain or `WAVE_FORMAT_EXTENSIBLE` headers. A-law, μ-law,
+/// Microsoft ADPCM and 4-bit IMA ADPCM decode into `I16`. Integer depths that
 /// are not whole bytes keep their container: WAV left-justifies them, as it
 /// does when the extensible valid-bits field is below the container.
 ///
@@ -20,10 +23,13 @@ use crate::{EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
 /// `AudioBuffer::new`'s (zero rate or channels); `Corrupt` with `"wav: not a
 /// RIFF WAVE file"`, `"wav: truncated chunk"`, `"wav: no data chunk"`, `"wav:
 /// data chunk before fmt chunk"`, `"wav: data chunk overruns file"`, `"wav:
-/// fmt chunk too short"`, `"wav: zero bits per sample"` or `"wav: float bits
-/// not 32 or 64"`; `UnsupportedFeature` with `"wav: RF64/BW64"`, `"wav:
-/// 64-bit float"`, `"wav: PCM deeper than 32 bits"`, `"wav: A-law"`, `"wav:
-/// mu-law"`, `"wav: ADPCM"` or `"wav: codec other than PCM or float"`.
+/// fmt chunk too short"`, `"wav: zero bits per sample"`, `"wav: float bits
+/// not 32 or 64"`, `"wav: G.711 bits not 8"` or the ADPCM ones (`"wav: ADPCM
+/// block smaller than its header"`, `"wav: ADPCM predictor index out of
+/// range"`, `"wav: ADPCM step index out of range"`); `UnsupportedFeature` with
+/// `"wav: RF64/BW64"`, `"wav: 64-bit float"`, `"wav: PCM deeper than 32
+/// bits"`, `"wav: ADPCM other than 4 bits"` or `"wav: codec other than PCM,
+/// float, G.711 or ADPCM"`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WavDecoder;
 
@@ -67,52 +73,95 @@ impl Decoder for WavDecoder {
         let Format {
             channels,
             sample_rate,
-            bytes,
-            float,
+            codec,
         } = format;
-        // Zero channels leave no frames; AudioBuffer::new then names the error.
-        let frames = data
-            .len()
-            .checked_div(usize::from(channels) * bytes)
-            .unwrap_or(0);
-        let count = frames * usize::from(channels);
-        limits.check_audio_samples(count as u64)?;
-        let data = &data[..count * bytes];
-        let samples = match (bytes, float) {
-            (1, _) => Samples::U8(data.to_vec()),
-            (2, _) => Samples::I16(
-                data.chunks_exact(2)
-                    .map(|b| i16::from_le_bytes([b[0], b[1]]))
-                    .collect(),
-            ),
-            (3, _) => Samples::I24(
-                data.chunks_exact(3)
-                    .map(|b| i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8)
-                    .collect(),
-            ),
-            (_, false) => Samples::I32(
-                data.chunks_exact(4)
-                    .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                    .collect(),
-            ),
-            (_, true) => Samples::F32(
-                data.chunks_exact(4)
-                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                    .collect(),
-            ),
+        let per_frame = usize::from(channels);
+        let samples = match codec {
+            Codec::Pcm { bytes, float } => {
+                // Zero channels leave no frames; AudioBuffer::new then names the error.
+                let frames = data.len().checked_div(per_frame * bytes).unwrap_or(0);
+                let count = frames * per_frame;
+                limits.check_audio_samples(count as u64)?;
+                pcm(&data[..count * bytes], bytes, float)
+            }
+            Codec::Alaw | Codec::Mulaw => {
+                let expand = if matches!(codec, Codec::Alaw) {
+                    g711::alaw_to_i16
+                } else {
+                    g711::mulaw_to_i16
+                };
+                let count = data.len().checked_div(per_frame).unwrap_or(0) * per_frame;
+                limits.check_audio_samples(count as u64)?;
+                Samples::I16(data[..count].iter().map(|&b| expand(b)).collect())
+            }
+            _ if per_frame == 0 => Samples::I16(Vec::new()),
+            // ADPCM yields at most two samples a byte: check that bound first.
+            Codec::MsAdpcm {
+                block_align,
+                coefficients,
+            } => {
+                limits.check_audio_samples(data.len() as u64 * 2)?;
+                Samples::I16(adpcm::ms(data, per_frame, block_align, &coefficients)?)
+            }
+            Codec::ImaAdpcm { block_align } => {
+                limits.check_audio_samples(data.len() as u64 * 2)?;
+                Samples::I16(adpcm::ima(data, per_frame, block_align)?)
+            }
         };
         let buffer = AudioBuffer::new(sample_rate, channels, samples)?;
         Ok(Object::Audio(Audio::new(buffer)))
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+fn pcm(data: &[u8], bytes: usize, float: bool) -> Samples {
+    match (bytes, float) {
+        (1, _) => Samples::U8(data.to_vec()),
+        (2, _) => Samples::I16(
+            data.chunks_exact(2)
+                .map(|b| i16::from_le_bytes([b[0], b[1]]))
+                .collect(),
+        ),
+        (3, _) => Samples::I24(
+            data.chunks_exact(3)
+                .map(|b| i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8)
+                .collect(),
+        ),
+        (_, false) => Samples::I32(
+            data.chunks_exact(4)
+                .map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect(),
+        ),
+        (_, true) => Samples::F32(
+            data.chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect(),
+        ),
+    }
+}
+
+#[derive(Debug, Clone)]
 struct Format {
     channels: u16,
     sample_rate: u32,
-    /// Container bytes per sample, 1..=4.
-    bytes: usize,
-    float: bool,
+    codec: Codec,
+}
+
+#[derive(Debug, Clone)]
+enum Codec {
+    /// `bytes` is the container size of a sample, 1..=4.
+    Pcm {
+        bytes: usize,
+        float: bool,
+    },
+    Alaw,
+    Mulaw,
+    MsAdpcm {
+        block_align: usize,
+        coefficients: Vec<(i32, i32)>,
+    },
+    ImaAdpcm {
+        block_align: usize,
+    },
 }
 
 /// The `fmt ` chunk body, with an extensible header resolved to its
@@ -135,28 +184,68 @@ fn parse_fmt(body: &[u8]) -> Result<Format> {
         };
     }
     let bits = le16(14);
-    let (bytes, float) = match tag {
+    let block_align = usize::from(le16(12));
+    let codec = match tag {
         PCM if bits == 0 => return Err(Error::Corrupt("wav: zero bits per sample")),
-        PCM if bits <= 32 => (usize::from(bits).div_ceil(8), false),
+        PCM if bits <= 32 => Codec::Pcm {
+            bytes: usize::from(bits).div_ceil(8),
+            float: false,
+        },
         PCM => return Err(Error::UnsupportedFeature("wav: PCM deeper than 32 bits")),
-        FLOAT if bits == 32 => (4, true),
+        FLOAT if bits == 32 => Codec::Pcm {
+            bytes: 4,
+            float: true,
+        },
         FLOAT if bits == 64 => return Err(Error::UnsupportedFeature("wav: 64-bit float")),
         FLOAT => return Err(Error::Corrupt("wav: float bits not 32 or 64")),
-        6 => return Err(Error::UnsupportedFeature("wav: A-law")),
-        7 => return Err(Error::UnsupportedFeature("wav: mu-law")),
-        2 | 0x11 => return Err(Error::UnsupportedFeature("wav: ADPCM")),
+        ALAW | MULAW if bits != 8 => return Err(Error::Corrupt("wav: G.711 bits not 8")),
+        ALAW => Codec::Alaw,
+        MULAW => Codec::Mulaw,
+        MS_ADPCM | IMA_ADPCM if bits != 4 => {
+            return Err(Error::UnsupportedFeature("wav: ADPCM other than 4 bits"))
+        }
+        MS_ADPCM => Codec::MsAdpcm {
+            block_align,
+            coefficients: ms_coefficients(body),
+        },
+        IMA_ADPCM => Codec::ImaAdpcm { block_align },
         _ => {
             return Err(Error::UnsupportedFeature(
-                "wav: codec other than PCM or float",
+                "wav: codec other than PCM, float, G.711 or ADPCM",
             ))
         }
     };
     Ok(Format {
         channels: le16(2),
         sample_rate: u32::from_le_bytes([body[4], body[5], body[6], body[7]]),
-        bytes,
-        float,
+        codec,
     })
+}
+
+const ALAW: u16 = 6;
+const MULAW: u16 = 7;
+const MS_ADPCM: u16 = 2;
+const IMA_ADPCM: u16 = 0x11;
+
+/// The coefficient table after `wSamplesPerBlock`, or the standard seven
+/// pairs when the extra bytes stop short of it.
+fn ms_coefficients(body: &[u8]) -> Vec<(i32, i32)> {
+    let count = body
+        .get(20..22)
+        .map_or(0, |n| usize::from(u16::from_le_bytes([n[0], n[1]])));
+    let table = body.get(22..22 + 4 * count).unwrap_or_default();
+    if table.is_empty() {
+        return adpcm::MS_COEFFICIENTS.to_vec();
+    }
+    table
+        .chunks_exact(4)
+        .map(|c| {
+            (
+                i32::from(i16::from_le_bytes([c[0], c[1]])),
+                i32::from(i16::from_le_bytes([c[2], c[3]])),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -183,6 +272,13 @@ mod tests {
         body.extend_from_slice(&align.to_le_bytes());
         body.extend_from_slice(&bits.to_le_bytes());
         chunk(b"fmt ", &body)
+    }
+
+    /// A `fmt ` chunk with an explicit block alignment, as ADPCM needs.
+    fn fmt_align(tag: u16, channels: u16, bits: u16, align: u16) -> Vec<u8> {
+        let mut out = fmt(tag, channels, bits);
+        out[8 + 12..8 + 14].copy_from_slice(&align.to_le_bytes());
+        out
     }
 
     fn extensible(sub: u16, tail: [u8; 12], bits: u16, valid: u16) -> Vec<u8> {
@@ -277,8 +373,74 @@ mod tests {
         assert!(matches!(
             decode(&wav),
             Err(Error::UnsupportedFeature(
-                "wav: codec other than PCM or float"
+                "wav: codec other than PCM, float, G.711 or ADPCM"
             ))
+        ));
+    }
+
+    #[test]
+    fn g711_expands_to_i16() {
+        for (tag, expected) in [(ALAW, [8, -8, 32256]), (MULAW, [0, 0, 32124])] {
+            let bytes: [u8; 3] = if tag == ALAW {
+                [0xD5, 0x55, 0xAA]
+            } else {
+                [0xFF, 0x7F, 0x80]
+            };
+            let wav = riff(&[fmt(tag, 1, 8), chunk(b"data", &bytes)]);
+            assert_eq!(
+                decode(&wav).unwrap().samples,
+                Samples::I16(expected.to_vec())
+            );
+        }
+        let wav = riff(&[extensible(MULAW, GUID_TAIL, 8, 8), chunk(b"data", &[0x80])]);
+        assert_eq!(decode(&wav).unwrap().samples, Samples::I16(vec![32124]));
+        let wav = riff(&[fmt(ALAW, 1, 16), chunk(b"data", &[0; 2])]);
+        assert!(matches!(
+            decode(&wav),
+            Err(Error::Corrupt("wav: G.711 bits not 8"))
+        ));
+    }
+
+    #[test]
+    fn ms_adpcm_block_seeds_then_nibbles() {
+        // Mono, predictor 0 (256, 0), delta 16, sample1 100, sample2 50,
+        // then nibbles 1 and -1 (0x1F).
+        let mut block = vec![0];
+        for v in [16i16, 100, 50] {
+            block.extend_from_slice(&v.to_le_bytes());
+        }
+        block.push(0x1F);
+        let wav = riff(&[fmt_align(MS_ADPCM, 1, 4, 8), chunk(b"data", &block)]);
+        // 100 + 1*16 = 116, delta stays 16 (230*16/256 = 14, floor 16); 116 - 16 = 100.
+        assert_eq!(
+            decode(&wav).unwrap().samples,
+            Samples::I16(vec![50, 100, 116, 100])
+        );
+        block[0] = 7;
+        let wav = riff(&[fmt_align(MS_ADPCM, 1, 4, 8), chunk(b"data", &block)]);
+        assert!(matches!(
+            decode(&wav),
+            Err(Error::Corrupt("wav: ADPCM predictor index out of range"))
+        ));
+    }
+
+    #[test]
+    fn ima_adpcm_block_seed_then_eight_nibbles() {
+        // Mono, seed 0, step index 0 (step 7), nibbles 7,0,0,0,0,0,0,0 low first.
+        let block = [0, 0, 0, 0, 0x07, 0, 0, 0];
+        let wav = riff(&[fmt_align(IMA_ADPCM, 1, 4, 8), chunk(b"data", &block)]);
+        // 7: diff = 15 * 7 / 8 = 13, index 0 -> 8 (step 16).
+        // Each 0 then adds step / 8 and lowers the index: 2, 1, 1, ...
+        assert_eq!(
+            decode(&wav).unwrap().samples,
+            Samples::I16(vec![0, 13, 15, 16, 17, 18, 19, 20, 21])
+        );
+        let mut bad = block;
+        bad[2] = 89;
+        let wav = riff(&[fmt_align(IMA_ADPCM, 1, 4, 8), chunk(b"data", &bad)]);
+        assert!(matches!(
+            decode(&wav),
+            Err(Error::Corrupt("wav: ADPCM step index out of range"))
         ));
     }
 
@@ -288,12 +450,12 @@ mod tests {
             (fmt(FLOAT, 1, 64), "wav: 64-bit float"),
             (extensible(FLOAT, GUID_TAIL, 64, 64), "wav: 64-bit float"),
             (fmt(PCM, 1, 64), "wav: PCM deeper than 32 bits"),
-            (fmt(6, 1, 8), "wav: A-law"),
-            (fmt(7, 1, 8), "wav: mu-law"),
-            (extensible(7, GUID_TAIL, 8, 8), "wav: mu-law"),
-            (fmt(2, 1, 4), "wav: ADPCM"),
-            (fmt(0x11, 1, 4), "wav: ADPCM"),
-            (fmt(0x55, 1, 0), "wav: codec other than PCM or float"),
+            (fmt(MS_ADPCM, 1, 3), "wav: ADPCM other than 4 bits"),
+            (fmt(IMA_ADPCM, 1, 3), "wav: ADPCM other than 4 bits"),
+            (
+                fmt(0x55, 1, 0),
+                "wav: codec other than PCM, float, G.711 or ADPCM",
+            ),
         ];
         for (fmt, message) in cases {
             let wav = riff(&[fmt, chunk(b"data", &[0; 8])]);
