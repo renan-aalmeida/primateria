@@ -1,13 +1,17 @@
-//! Baseline JPEG encoder: any pixel format in, 4:4:4 `SOF0` out at
-//! `EncodeOptions::quality` (default 90).
+//! Baseline JPEG encoder: any pixel format in, `SOF0` out at
+//! `EncodeOptions::quality` (default 90) and `EncodeOptions::subsampling`
+//! (default 4:4:4).
 //!
 //! The pipeline is alpha compositing onto `EncodeOptions::background`,
-//! RGB -> YCbCr, level shift, integer FDCT, Annex K quantisation, zig-zag,
+//! RGB -> YCbCr, chroma averaged over each 2x1 (4:2:2) or 2x2 (4:2:0) box,
+//! level shift, integer FDCT, Annex K quantisation, zig-zag,
 //! Annex K Huffman coding, `0xFF00` stuffing, and one-bit padding of the
 //! final byte. Right and bottom edges are replicated so partial blocks hold
 //! real edge pixels. The result is deterministic.
 
-use midas_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
+use midas_core::{
+    EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result, Subsampling,
+};
 
 use crate::colour;
 use crate::fdct::fdct_islow;
@@ -29,7 +33,9 @@ impl Encoder for JpegEncoder {
     /// when the buffer length does not match its dimensions;
     /// `Corrupt("jpeg: pixel data size mismatch")` for a zero dimension;
     /// `LimitExceeded("dimension")` when width or height exceeds 65535, the
-    /// largest value the 16-bit `SOF0` fields can hold.
+    /// largest value the 16-bit `SOF0` fields can hold;
+    /// `UnsupportedFeature("jpeg: subsampling")` for a subsampling other than
+    /// 4:4:4, 4:2:2 and 4:2:0.
     fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>> {
         opts.validate()?;
         let image = obj.image()?;
@@ -42,12 +48,20 @@ impl Encoder for JpegEncoder {
         let width = u16::try_from(buffer.width).map_err(|_| Error::LimitExceeded("dimension"))?;
         let height = u16::try_from(buffer.height).map_err(|_| Error::LimitExceeded("dimension"))?;
         let quality = opts.quality().map_or(QUALITY, u32::from);
+        // Luma blocks per chroma block, across and down.
+        let factors = match opts.subsampling().unwrap_or(Subsampling::Y444) {
+            Subsampling::Y444 => (1, 1),
+            Subsampling::Y422 => (2, 1),
+            Subsampling::Y420 => (2, 2),
+            _ => return Err(Error::UnsupportedFeature("jpeg: subsampling")),
+        };
         Ok(encode_rgba8(
             width,
             height,
             &buffer.data,
             quality,
             opts.background(),
+            factors,
         ))
     }
 }
@@ -74,13 +88,15 @@ fn composite([r, g, b, a]: [u8; 4], background: [u8; 3]) -> [u8; 3] {
     ]
 }
 
-/// `rgba.len()` is `4 * width * height`; `quality` is `1..=100`.
+/// `rgba.len()` is `4 * width * height`; `quality` is `1..=100`; `(h, v)`
+/// are the luma sampling factors, `(1, 1)`, `(2, 1)` or `(2, 2)`.
 fn encode_rgba8(
     width: u16,
     height: u16,
     rgba: &[u8],
     quality: u32,
     background: [u8; 3],
+    (h, v): (u8, u8),
 ) -> Vec<u8> {
     let pixels = usize::from(width) * usize::from(height);
     let mut y = vec![0u8; pixels];
@@ -96,33 +112,56 @@ fn encode_rgba8(
 
     let sample_width = usize::from(width);
     let sample_height = usize::from(height);
+    let (fx, fy) = (usize::from(h), usize::from(v));
+    let (cb, cr) = if (fx, fy) == (1, 1) {
+        (cb, cr)
+    } else {
+        (
+            downsample(&cb, sample_width, sample_height, fx, fy),
+            downsample(&cr, sample_width, sample_height, fx, fy),
+        )
+    };
+    let chroma = |samples| EncComponent {
+        h: 1,
+        v: 1,
+        samples,
+        sample_width: sample_width.div_ceil(fx),
+        sample_height: sample_height.div_ceil(fy),
+        quant_table: 1,
+    };
     let components = [
         EncComponent {
-            h: 1,
-            v: 1,
+            h,
+            v,
             samples: &y,
             sample_width,
             sample_height,
             quant_table: 0,
         },
-        EncComponent {
-            h: 1,
-            v: 1,
-            samples: &cb,
-            sample_width,
-            sample_height,
-            quant_table: 1,
-        },
-        EncComponent {
-            h: 1,
-            v: 1,
-            samples: &cr,
-            sample_width,
-            sample_height,
-            quant_table: 1,
-        },
+        chroma(&cb),
+        chroma(&cr),
     ];
     write_jpeg_at(width, height, &components, quality)
+}
+
+/// The rounded mean of each `fx` x `fy` box of `plane`; boxes cut by the
+/// right or bottom edge average the samples they hold.
+fn downsample(plane: &[u8], width: usize, height: usize, fx: usize, fy: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(width.div_ceil(fx) * height.div_ceil(fy));
+    for top in (0..height).step_by(fy) {
+        let rows = top..(top + fy).min(height);
+        for left in (0..width).step_by(fx) {
+            let columns = left..(left + fx).min(width);
+            let count = (rows.len() * columns.len()) as u32;
+            let sum: u32 = rows
+                .clone()
+                .flat_map(|row| &plane[row * width + columns.start..row * width + columns.end])
+                .map(|&sample| u32::from(sample))
+                .sum();
+            out.push(((sum + count / 2) / count) as u8);
+        }
+    }
+    out
 }
 
 /// `write_jpeg_at` with the default quality.
@@ -436,70 +475,6 @@ impl BitWriter {
         }
         self.out
     }
-}
-
-/// Test-only 4:2:0 encoder used to generate `baseline-420.jpg`.
-#[cfg(test)]
-pub(crate) fn encode_420_fixture(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
-    let w = width as usize;
-    let h = height as usize;
-    let mut y = vec![0u8; w * h];
-    let chroma_w = w.div_ceil(2);
-    let chroma_h = h.div_ceil(2);
-    let mut cb_sum = vec![0u32; chroma_w * chroma_h];
-    let mut cr_sum = vec![0u32; chroma_w * chroma_h];
-    let mut samples = vec![0u32; chroma_w * chroma_h];
-    for row in 0..h {
-        for column in 0..w {
-            let offset = (row * w + column) * 4;
-            let (luma, cb, cr) =
-                colour::rgb_to_ycbcr(rgba[offset], rgba[offset + 1], rgba[offset + 2]);
-            y[row * w + column] = luma;
-            let index = (row / 2) * chroma_w + column / 2;
-            cb_sum[index] += u32::from(cb);
-            cr_sum[index] += u32::from(cr);
-            samples[index] += 1;
-        }
-    }
-    let round = |sum: u32, count: u32| ((sum + count / 2) / count) as u8;
-    let cb: Vec<u8> = cb_sum
-        .iter()
-        .zip(samples.iter())
-        .map(|(&sum, &count)| round(sum, count))
-        .collect();
-    let cr: Vec<u8> = cr_sum
-        .iter()
-        .zip(samples.iter())
-        .map(|(&sum, &count)| round(sum, count))
-        .collect();
-
-    let components = [
-        EncComponent {
-            h: 2,
-            v: 2,
-            samples: &y,
-            sample_width: w,
-            sample_height: h,
-            quant_table: 0,
-        },
-        EncComponent {
-            h: 1,
-            v: 1,
-            samples: &cb,
-            sample_width: chroma_w,
-            sample_height: chroma_h,
-            quant_table: 1,
-        },
-        EncComponent {
-            h: 1,
-            v: 1,
-            samples: &cr,
-            sample_width: chroma_w,
-            sample_height: chroma_h,
-            quant_table: 1,
-        },
-    ];
-    write_jpeg(width as u16, height as u16, &components)
 }
 
 #[cfg(test)]

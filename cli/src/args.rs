@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use midas::{EncodeOptions, FormatId};
+use midas::{EncodeOptions, FormatId, Subsampling};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -27,7 +27,7 @@ pub(crate) enum ParseOutcome {
 pub(crate) const USAGE: &str = "\
 usage:
   midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>]
-                [--background <RRGGBB>] [--bitrate <kbps>]
+                [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
   midas probe <input>
   midas formats
   midas help
@@ -39,6 +39,9 @@ convert options:
   --from <format>        source format; skips detection
   --to <format>          target format; default: the output file's extension
   --quality <1-100>      JPEG quality; default 90
+  --subsampling <444|422|420>
+                         JPEG chroma subsampling; 420 makes the smallest files;
+                         default 444
   --background <RRGGBB>  hex colour behind transparent pixels in formats
                          without alpha (JPEG); default ffffff
   --bitrate <kbps>       MP3 bitrate: 32, 40, 48, 56, 64, 80, 96, 112, 128, 160,
@@ -80,7 +83,7 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
         let arg = args[index].as_str();
         if !matches!(
             arg,
-            "--from" | "--to" | "--quality" | "--background" | "--bitrate"
+            "--from" | "--to" | "--quality" | "--subsampling" | "--background" | "--bitrate"
         ) {
             operands.push(PathBuf::from(arg));
             index += 1;
@@ -107,6 +110,16 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
                 _ => {
                     return ParseOutcome::UsageError(format!(
                         "invalid --quality {value:?}: expected a whole number from 1 to 100"
+                    ))
+                }
+            },
+            "--subsampling" => match value.as_str() {
+                "444" => options = options.with_subsampling(Subsampling::Y444),
+                "422" => options = options.with_subsampling(Subsampling::Y422),
+                "420" => options = options.with_subsampling(Subsampling::Y420),
+                _ => {
+                    return ParseOutcome::UsageError(format!(
+                        "invalid --subsampling {value:?}: expected 444, 422 or 420"
                     ))
                 }
             },
@@ -241,6 +254,26 @@ mod tests {
         ));
         let message = usage_error(&["convert", "a.wav", "b.mp3", "--bitrate", "fast"]);
         assert!(message.contains("invalid --bitrate"), "{message}");
+    }
+
+    #[test]
+    fn parses_subsampling_and_rejects_other_values() {
+        for (value, subsampling) in [
+            ("444", Subsampling::Y444),
+            ("422", Subsampling::Y422),
+            ("420", Subsampling::Y420),
+        ] {
+            let outcome = parse(&argv(&["convert", "a", "b.jpg", "--subsampling", value]));
+            assert!(matches!(
+                outcome,
+                ParseOutcome::Run(Command::Convert { options, .. })
+                    if options.subsampling() == Some(subsampling)
+            ));
+        }
+        for value in ["411", "4:2:0", "yuv420", ""] {
+            let message = usage_error(&["convert", "a", "b.jpg", "--subsampling", value]);
+            assert!(message.contains("invalid --subsampling"), "{message}");
+        }
     }
 
     #[test]

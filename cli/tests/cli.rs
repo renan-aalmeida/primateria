@@ -844,6 +844,47 @@ fn convert_quality_shrinks_jpeg() {
 }
 
 #[test]
+fn convert_subsampling_420_shrinks_jpeg_and_bad_values_exit_2() {
+    let photo = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/photo-like.png"
+    ));
+    let full_path = TempPath::new("subsampling-444.jpg");
+    let half_path = TempPath::new("subsampling-420.jpg");
+    for (path, subsampling) in [(&full_path, "444"), (&half_path, "420")] {
+        let output = run(&[
+            "convert",
+            photo.to_str().unwrap(),
+            path.as_str(),
+            "--quality",
+            "75",
+            "--subsampling",
+            subsampling,
+        ]);
+        assert_eq!(code(&output), 0, "{}", stderr(&output));
+    }
+    let full = std::fs::metadata(full_path.path()).unwrap().len();
+    let half = std::fs::metadata(half_path.path()).unwrap().len();
+    assert!(half < full, "4:2:0 {half}, 4:4:4 {full}");
+
+    let bad_path = TempPath::new("bad-subsampling.jpg");
+    let output = run(&[
+        "convert",
+        photo.to_str().unwrap(),
+        bad_path.as_str(),
+        "--subsampling",
+        "411",
+    ]);
+    assert_eq!(code(&output), 2);
+    assert!(
+        stderr(&output).contains("invalid --subsampling"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!bad_path.path().exists());
+}
+
+#[test]
 fn convert_background_fills_transparent_pixels() {
     let input = TempPath::new("transparent.png");
     std::fs::write(input.path(), png_bytes(16, 16, &[0u8; 16 * 16 * 4])).unwrap();

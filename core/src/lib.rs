@@ -25,7 +25,7 @@ pub use error::{Error, Result};
 pub use format::{Class, FormatId};
 pub use ir::{ColorSpace, Image, ImageBuffer, Metadata, Object, PixelFormat};
 pub use limits::Limits;
-pub use options::EncodeOptions;
+pub use options::{EncodeOptions, Subsampling};
 pub use registry::Registry;
 pub use traits::{Confidence, Decoder, Encoder, Probe};
 pub use transform::apply_orientation;

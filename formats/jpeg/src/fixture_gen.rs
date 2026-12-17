@@ -667,9 +667,17 @@ fn regenerate_fixtures() {
         .expect("encode grayscale fixture");
     std::fs::write(dir.join("gray.jpg"), &buffer).expect("write grayscale fixture");
 
-    // 4:2:0 uses the crate's test-only encoder path.
-    let rgba = gradient_rgba(64, 64);
-    let buffer = crate::encoder::encode_420_fixture(64, 64, &rgba);
+    // 4:2:0 through the encoder's own option.
+    let image = midas_core::Image::new(
+        midas_core::ImageBuffer::rgba8(64, 64, gradient_rgba(64, 64)).unwrap(),
+    );
+    let opts = midas_core::EncodeOptions::default().with_subsampling(midas_core::Subsampling::Y420);
+    let buffer = midas_core::Encoder::encode(
+        &crate::JpegEncoder,
+        &midas_core::Object::Image(image),
+        &opts,
+    )
+    .expect("encode 4:2:0 fixture");
     std::fs::write(dir.join("baseline-420.jpg"), &buffer).expect("write 4:2:0 fixture");
 
     for (name, width, height, factors, marker, script, restart) in MULTI_SCAN_FIXTURES {

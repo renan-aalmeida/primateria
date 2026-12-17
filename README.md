@@ -130,6 +130,7 @@ The binary is `midas`. From a clone, run it with `cargo run -p midas-cli --`.
 ```bash
 midas convert photo.webp photo.png                           # target from the extension
 midas convert photo.png photo.jpg --quality 80 --background 000000
+midas convert photo.png photo.jpg --subsampling 420          # smaller JPEG, as phones write it
 midas convert track.wav track.flac                           # lossless
 midas convert config.json config.yaml
 midas convert notes.md notes.html
@@ -141,7 +142,7 @@ midas formats                                                # name and class, o
 ```
 
 ```text
-midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--background <RRGGBB>] [--bitrate <kbps>]
+midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
 midas probe <input>
 midas formats
 midas help

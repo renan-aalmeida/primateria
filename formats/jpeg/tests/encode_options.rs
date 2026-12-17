@@ -1,4 +1,5 @@
-//! `EncodeOptions` quality and background, checked through the `image` crate oracle.
+//! `EncodeOptions` quality, background and subsampling, checked through the
+//! `image` crate oracle.
 //!
 //! `photo-like.png` (128x96) comes from
 //! `ffmpeg -f lavfi -i "testsrc2=size=128x96:rate=1" -vf "gblur=sigma=0.6,noise=alls=10:all_seed=7,format=rgb24" -frames:v 1 -pix_fmt rgb24`.
@@ -7,6 +8,7 @@
 
 use midas_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
+    Subsampling,
 };
 use midas_format_jpeg::{JpegDecoder, JpegEncoder};
 
@@ -158,4 +160,105 @@ fn transparent_pixels_take_the_background() {
         flat_decoded([200, 100, 50, 128], &EncodeOptions::default()),
         [227, 177, 152],
     );
+}
+
+const SUBSAMPLINGS: [(Subsampling, u8); 3] = [
+    (Subsampling::Y444, 0x11),
+    (Subsampling::Y422, 0x21),
+    (Subsampling::Y420, 0x22),
+];
+
+fn subsampled(width: u32, height: u32, rgba: Vec<u8>, subsampling: Subsampling) -> Vec<u8> {
+    let opts = EncodeOptions::default().with_subsampling(subsampling);
+    encode(width, height, rgba, &opts).unwrap()
+}
+
+/// The `SOF0` component specs: id, sampling factors, quantisation table.
+fn sof0_components(jpeg: &[u8]) -> &[u8] {
+    let sof = jpeg
+        .windows(2)
+        .position(|window| window == [0xFF, 0xC0])
+        .expect("SOF0");
+    &jpeg[sof + 10..sof + 19]
+}
+
+#[test]
+fn sof0_carries_the_subsampling_factors() {
+    let (width, height, rgba) = photo();
+    for (subsampling, luma) in SUBSAMPLINGS {
+        let jpeg = subsampled(width, height, rgba.clone(), subsampling);
+        assert_eq!(
+            sof0_components(&jpeg),
+            [1, luma, 0, 2, 0x11, 1, 3, 0x11, 1],
+            "{subsampling:?}"
+        );
+    }
+    let default = encode(width, height, rgba, &EncodeOptions::default()).unwrap();
+    assert_eq!(sof0_components(&default)[1], 0x11, "default is 4:4:4");
+}
+
+/// Pillow 13 (libjpeg-turbo) at q90 on `photo-like.png`: 8787, 7081 and
+/// 5999 bytes, mean abs error 3.616, 6.132 and 7.311 for 4:4:4, 4:2:2 and
+/// 4:2:0. Midas writes within 0.2% of those sizes and errors.
+#[test]
+fn subsampling_shrinks_the_file_and_stays_close() {
+    let (width, height, rgba) = photo();
+    let mut previous = usize::MAX;
+    for ((subsampling, _), max_error) in SUBSAMPLINGS.into_iter().zip([3.7, 6.3, 7.5]) {
+        let jpeg = subsampled(width, height, rgba.clone(), subsampling);
+        let theirs = oracle_rgba(&jpeg);
+        let error = mean_error(&rgba, &theirs);
+        let ours = JpegDecoder
+            .decode(&jpeg, &DecodeContext::new(&Limits::default()))
+            .expect("our decoder reads it back");
+        let ours = ours
+            .as_image()
+            .unwrap()
+            .buffer
+            .to_format(midas_core::PixelFormat::Rgba8)
+            .unwrap();
+        let agreement = mean_error(&theirs, &ours.data);
+        println!(
+            "{subsampling:?}: {} bytes, mean abs error {error:.3}, ours vs image {agreement:.3}",
+            jpeg.len()
+        );
+        assert!(
+            jpeg.len() < previous,
+            "{subsampling:?}: {} bytes",
+            jpeg.len()
+        );
+        assert!(
+            error < max_error,
+            "{subsampling:?}: mean abs error {error:.3}"
+        );
+        // The decoders upsample chroma differently.
+        assert!(
+            agreement < 6.0,
+            "{subsampling:?}: ours vs image {agreement:.3}"
+        );
+        previous = jpeg.len();
+    }
+}
+
+#[test]
+fn odd_sizes_subsample_the_edge_boxes() {
+    for (width, height) in [(1u32, 1u32), (7, 5), (37, 21), (17, 2)] {
+        let mut rgba = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                rgba.extend_from_slice(&[(x * 7) as u8, (y * 11) as u8, ((x + y) * 5) as u8, 255]);
+            }
+        }
+        for subsampling in [Subsampling::Y422, Subsampling::Y420] {
+            let jpeg = subsampled(width, height, rgba.clone(), subsampling);
+            let decoded = oracle_rgba(&jpeg);
+            let error = mean_error(&rgba, &decoded);
+            assert!(error < 2.5, "{width}x{height} {subsampling:?}: {error:.3}");
+            assert!(
+                jpeg == subsampled(width, height, rgba.clone(), subsampling),
+                "deterministic"
+            );
+            println!("{width}x{height} {subsampling:?}: mean abs error {error:.3}");
+        }
+    }
 }
