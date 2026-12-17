@@ -552,3 +552,9 @@ fn convert_with_accepts_quality_bounds() {
         assert_eq!(converted, b"png".to_vec());
     }
 }
+
+#[test]
+fn registry_is_send_and_sync() {
+    fn shareable<T: Send + Sync>() {}
+    shareable::<Registry>();
+}
