@@ -12,14 +12,23 @@ use std::borrow::Cow;
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Value<'a> {
+    /// No value: JSON and YAML `null`, MessagePack and CBOR nil.
     Null,
+    /// A boolean.
     Bool(bool),
+    /// A whole number that fits in an `i64`.
     Int(i64),
+    /// A floating-point number.
     Float(f64),
+    /// Text.
     String(Cow<'a, str>),
+    /// An RFC 3339 date, time or datetime, as written.
     DateTime(Cow<'a, str>),
+    /// An ordered list.
     Array(Vec<Value<'a>>),
+    /// Key-value pairs in source order, keys unique.
     Map(Vec<(Cow<'a, str>, Value<'a>)>),
+    /// Binary data.
     Bytes(Vec<u8>),
 }
 

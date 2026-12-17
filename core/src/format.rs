@@ -1,30 +1,56 @@
+/// A format. [`FormatId::ALL`] lists them; [`FormatId::from_name`] reads names and extensions such as `"jpg"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum FormatId {
+    /// PNG.
     Png,
+    /// WebP.
     Webp,
+    /// JPEG.
     Jpeg,
+    /// Windows BMP.
     Bmp,
+    /// GIF.
     Gif,
+    /// TIFF.
     Tiff,
+    /// ICO and CUR icons.
     Ico,
+    /// Netpbm: PBM, PGM, PPM and PAM.
     Pnm,
+    /// QOI.
     Qoi,
+    /// Truevision TGA.
     Tga,
+    /// WAV.
     Wav,
+    /// AIFF and AIFF-C.
     Aiff,
+    /// FLAC.
     Flac,
+    /// MP3 (MPEG audio Layer III).
     Mp3,
+    /// Ogg Vorbis.
     Vorbis,
+    /// JSON.
     Json,
+    /// YAML.
     Yaml,
+    /// TOML.
     Toml,
+    /// CSV.
     Csv,
+    /// XML.
     Xml,
+    /// JSON Lines: one JSON value per line.
     Jsonl,
+    /// MessagePack.
     Msgpack,
+    /// CBOR.
     Cbor,
+    /// Markdown (CommonMark).
     Markdown,
+    /// HTML.
     Html,
 }
 
@@ -32,8 +58,11 @@ pub enum FormatId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum Class {
+    /// Still images.
     Image,
+    /// Sampled audio.
     Audio,
+    /// Structured data: values, arrays and maps.
     Data,
     /// Text with structure: headings, lists, links. Markdown and HTML.
     Document,
@@ -58,6 +87,7 @@ impl std::fmt::Display for Class {
 }
 
 impl FormatId {
+    /// Every format, in declaration order.
     pub const ALL: &'static [FormatId] = &[
         FormatId::Png,
         FormatId::Webp,
@@ -155,6 +185,7 @@ impl FormatId {
 }
 
 impl FormatId {
+    /// The class of this format's objects.
     pub const fn class(self) -> Class {
         match self {
             FormatId::Png
