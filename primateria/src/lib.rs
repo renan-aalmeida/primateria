@@ -46,8 +46,8 @@ pub use primateria_core::{
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA, PCX and PSD;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
 /// - data: JSON, JSON Lines, property lists, XML, TOML, TSV, CSV, YAML, MessagePack,
-///   CBOR, BSON and XLSX (decode only);
-/// - documents: Markdown, HTML, plain text and DOCX (decode only).
+///   CBOR, BSON and XLSX;
+/// - documents: Markdown, HTML, plain text and DOCX.
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -293,6 +293,10 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Xlsx,
                 Box::new(primateria_format_ooxml::XlsxDecoder),
+            )
+            .register_encoder(
+                FormatId::Xlsx,
+                Box::new(primateria_format_ooxml::XlsxEncoder),
             );
     }
 
@@ -450,6 +454,10 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Docx,
                 Box::new(primateria_format_ooxml::DocxDecoder),
+            )
+            .register_encoder(
+                FormatId::Docx,
+                Box::new(primateria_format_ooxml::DocxEncoder),
             );
     }
 

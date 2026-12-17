@@ -7,7 +7,10 @@ use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Probe,
     Value,
 };
-use primateria_format_ooxml::{DocxDecoder, DocxProbe, XlsxDecoder, XlsxProbe};
+use primateria_core::{EncodeOptions, Encoder};
+use primateria_format_ooxml::{
+    DocxDecoder, DocxEncoder, DocxProbe, XlsxDecoder, XlsxEncoder, XlsxProbe,
+};
 
 const PEOPLE: &[u8] = include_bytes!("fixtures/xlsx-people.xlsx");
 const TWO_SHEETS: &[u8] = include_bytes!("fixtures/xlsx-two-sheets.xlsx");
@@ -268,4 +271,166 @@ fn a_libreoffice_workbook_keeps_types_dates_and_times() {
     assert_eq!(third[1].1, s(""));
     assert_eq!(third[2].1, Value::Float(0.001));
     assert_eq!(rows.len(), 3);
+}
+
+fn encode(encoder: &dyn Encoder, object: Object<'_>) -> Result<Vec<u8>, Error> {
+    encoder.encode(&object, &EncodeOptions::default())
+}
+
+#[test]
+fn workbooks_round_trip() {
+    // The people sheet minus its error cell and big float, which come back as text.
+    let Value::Array(mut rows) = data(PEOPLE).unwrap() else {
+        panic!()
+    };
+    rows.truncate(3);
+    for row in &mut rows {
+        let Value::Map(cells) = row else { panic!() };
+        cells.retain(|(key, _)| key != "E");
+    }
+    let original = Value::Array(rows);
+    let xlsx = encode(&XlsxEncoder, Object::Data(original.clone())).unwrap();
+    assert_eq!(XlsxProbe.probe(&xlsx), Confidence::Certain);
+    assert_eq!(data(&xlsx).unwrap(), original);
+    // Several sheets stay a map; the same input writes the same bytes.
+    let Value::Map(sheets) = data(TWO_SHEETS).unwrap() else {
+        panic!()
+    };
+    let two = Value::Map(sheets);
+    let first = encode(&XlsxEncoder, Object::Data(two.clone())).unwrap();
+    assert_eq!(data(&first).unwrap(), two);
+    assert_eq!(encode(&XlsxEncoder, Object::Data(two)).unwrap(), first);
+}
+
+#[test]
+fn workbook_cells_excel_cannot_type_come_back_as_text() {
+    let row = |cells: Vec<(&str, Value<'static>)>| {
+        Value::Array(vec![Value::Map(
+            cells
+                .into_iter()
+                .map(|(k, v)| (k.to_owned().into(), v))
+                .collect(),
+        )])
+    };
+    let input = row(vec![
+        ("big", Value::Int(9_007_199_254_740_993)),
+        ("zoned", date("2024-05-01T18:30:00Z")),
+        ("old", date("1899-01-01")),
+        ("control", s("a\u{1}_x0041_")),
+        ("null", Value::Null),
+    ]);
+    let xlsx = encode(&XlsxEncoder, Object::Data(input)).unwrap();
+    let back = data(&xlsx).unwrap();
+    assert_eq!(
+        back,
+        row(vec![
+            ("big", s("9007199254740993")),
+            ("zoned", s("2024-05-01T18:30:00Z")),
+            ("old", s("1899-01-01")),
+            ("control", s("a\u{1}_x0041_")),
+            ("null", s("")),
+        ])
+    );
+}
+
+#[test]
+fn workbook_refusals() {
+    let lose = |value: Value<'static>| {
+        matches!(
+            encode(&XlsxEncoder, Object::Data(value)),
+            Err(Error::WouldLoseData(_))
+        )
+    };
+    let one = |k: &str, v: Value<'static>| Value::Map(vec![(k.to_owned().into(), v)]);
+    assert!(lose(s("not rows")));
+    assert!(lose(Value::Array(vec![s("not a map")])));
+    assert!(lose(Value::Array(vec![one("a", Value::Float(f64::NAN))])));
+    assert!(lose(Value::Array(vec![one("a", Value::Array(vec![]))])));
+    assert!(lose(Value::Array(vec![
+        one("a", Value::Int(1)),
+        one("b", Value::Int(1))
+    ])));
+    assert!(lose(Value::Map(vec![(
+        "bad/name".into(),
+        Value::Array(vec![])
+    )])));
+    assert!(lose(Value::Map(vec![
+        ("S".into(), Value::Array(vec![])),
+        ("s".into(), Value::Array(vec![]))
+    ])));
+    assert!(matches!(
+        encode(&XlsxEncoder, Object::Document(Document::default())),
+        Err(Error::ClassMismatch { .. })
+    ));
+}
+
+#[test]
+fn documents_round_trip() {
+    for fixture in [
+        REPORT,
+        include_bytes!("fixtures/docx-pandoc.docx").as_slice(),
+    ] {
+        let original = document(fixture);
+        let docx = encode(&DocxEncoder, Object::Document(original.clone())).unwrap();
+        assert_eq!(DocxProbe.probe(&docx), Confidence::Certain);
+        assert_eq!(document(&docx), original);
+    }
+    // Titles, images, empty items and an empty document.
+    let text = |t: &str| Inline::Text(t.to_owned());
+    let original = Document {
+        blocks: vec![Block::Paragraph(vec![
+            Inline::Link {
+                url: "https://a.example/".into(),
+                title: "A title".into(),
+                content: vec![text("a")],
+            },
+            text(" "),
+            Inline::Image {
+                url: "https://a.example/i.png".into(),
+                title: String::new(),
+                alt: vec![text("alt")],
+            },
+        ])],
+    };
+    let back = document(&encode(&DocxEncoder, Object::Document(original)).unwrap());
+    assert_eq!(
+        back.blocks,
+        [Block::Paragraph(vec![
+            Inline::Link {
+                url: "https://a.example/".into(),
+                title: "A title".into(),
+                content: vec![text("a")]
+            },
+            text(" "),
+            Inline::Link {
+                url: "https://a.example/i.png".into(),
+                title: String::new(),
+                content: vec![text("alt")]
+            },
+        ])]
+    );
+    let empty = encode(&DocxEncoder, Object::Document(Document::default())).unwrap();
+    assert_eq!(document(&empty), Document::default());
+}
+
+#[test]
+fn document_refusals() {
+    let lose = |blocks: Vec<Block>| {
+        matches!(
+            encode(&DocxEncoder, Object::Document(Document { blocks })),
+            Err(Error::WouldLoseData(_))
+        )
+    };
+    assert!(lose(vec![Block::Paragraph(vec![Inline::Text(
+        "bell \u{7}".into()
+    )])]));
+    let mut deep = Block::Paragraph(vec![Inline::Text("deep".into())]);
+    for _ in 0..10 {
+        deep = Block::List {
+            start: None,
+            tight: true,
+            items: vec![vec![deep]],
+        };
+    }
+    assert!(lose(vec![deep]));
 }

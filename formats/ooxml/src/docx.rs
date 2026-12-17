@@ -157,16 +157,18 @@ const MONOSPACE: [&str; 10] = [
 struct Numbering {
     nums: HashMap<String, String>,
     levels: HashMap<(String, String), (bool, u64)>,
+    /// A numbering's own first number for a level (`w:startOverride`).
+    overrides: HashMap<(String, String), u64>,
 }
 
 impl Numbering {
     /// `None` for a bullet level, else the first number.
     fn start(&self, num: &str, level: &str) -> Option<u64> {
         let abstract_id = self.nums.get(num)?;
+        let key = (num.to_owned(), level.to_owned());
         match self.levels.get(&(abstract_id.clone(), level.to_owned())) {
-            Some(&(false, start)) => Some(start),
-            Some(&(true, _)) => None,
-            None => None,
+            Some(&(false, start)) => Some(self.overrides.get(&key).copied().unwrap_or(start)),
+            _ => None,
         }
     }
 }
@@ -175,6 +177,7 @@ fn numbering(bytes: &[u8]) -> Result<Numbering> {
     let mut tokens = Tokens::new(bytes)?;
     let mut numbering = Numbering::default();
     let (mut abstract_id, mut level, mut num) = (None::<String>, None::<String>, None::<String>);
+    let mut override_level = None::<String>;
     let mut format = (false, 1u64);
     while let Some(token) = tokens.next_token()? {
         match token {
@@ -218,6 +221,21 @@ fn numbering(bytes: &[u8]) -> Result<Numbering> {
                 ..
             } => num = attr(attrs, "w:numId").map(|v| v.into_owned()),
             Token::Start {
+                name: "w:lvlOverride",
+                attrs,
+                ..
+            } => override_level = attr(attrs, "w:ilvl").map(|v| v.into_owned()),
+            Token::Start {
+                name: "w:startOverride",
+                attrs,
+                ..
+            } => {
+                let start = attr(attrs, "w:val").and_then(|v| v.parse().ok());
+                if let (Some(n), Some(l), Some(start)) = (&num, &override_level, start) {
+                    numbering.overrides.insert((n.clone(), l.clone()), start);
+                }
+            }
+            Token::Start {
                 name: "w:abstractNumId",
                 attrs,
                 ..
@@ -232,6 +250,9 @@ fn numbering(bytes: &[u8]) -> Result<Numbering> {
     Ok(numbering)
 }
 
+/// A hyperlink's target and tooltip.
+type Link = (String, String);
+
 /// A piece of paragraph text with its formatting.
 enum Piece {
     Text {
@@ -239,10 +260,10 @@ enum Piece {
         bold: bool,
         italic: bool,
         code: bool,
-        link: Option<String>,
+        link: Option<Link>,
     },
     Break {
-        link: Option<String>,
+        link: Option<Link>,
     },
 }
 
@@ -387,7 +408,7 @@ fn walk(
     let mut paragraph: Option<Paragraph> = None;
     let (mut bold, mut italic, mut code) = (false, false, false);
     let (mut in_run_props, mut in_text, mut in_borders) = (false, false, false);
-    let mut link: Option<String> = None;
+    let mut link: Option<Link> = None;
     let mut skip_depth = 0u32;
     // Table nesting, and the current row's cells while in a table.
     let (mut table_depth, mut row, mut cell): (u32, Vec<Vec<Piece>>, Vec<Piece>) =
@@ -531,7 +552,10 @@ fn walk(
                 attrs,
                 self_closing: false,
             } => {
-                link = attr(attrs, "r:id").and_then(|id| links.get(id.as_ref()).cloned());
+                let tooltip = attr(attrs, "w:tooltip").unwrap_or_default().into_owned();
+                link = attr(attrs, "r:id")
+                    .and_then(|id| links.get(id.as_ref()).cloned())
+                    .map(|url| (url, tooltip));
             }
             Token::End("w:hyperlink") => link = None,
             Token::Start { name: "w:r", .. } => (bold, italic, code) = (false, false, false),
@@ -633,7 +657,7 @@ fn walk(
 /// Pieces into inlines: adjacent pieces with the same formatting merge, bold
 /// wraps italic, a link wraps its pieces; trailing breaks and spaces go.
 fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
-    let mut out: Vec<(Option<String>, Vec<Inline>)> = Vec::new();
+    let mut out: Vec<(Option<Link>, Vec<Inline>)> = Vec::new();
     let mut last_format = None;
     for piece in pieces {
         let (link, inline, format) = match piece {
@@ -685,9 +709,9 @@ fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
     let mut inlines: Vec<Inline> = out
         .into_iter()
         .flat_map(|(link, content)| match link {
-            Some(url) => vec![Inline::Link {
+            Some((url, title)) => vec![Inline::Link {
                 url,
-                title: String::new(),
+                title,
                 content,
             }],
             None => content,

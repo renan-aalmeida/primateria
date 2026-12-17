@@ -130,3 +130,95 @@ impl<'a> Archive<'a> {
         Ok(Some(bytes))
     }
 }
+
+/// A ZIP archive of `parts` in order, each deflated, dated 1980-01-01 so the
+/// same parts give the same bytes. `UnsupportedFeature` past 4 GiB, which
+/// needs ZIP64.
+pub(crate) fn write<N: AsRef<str>>(parts: &[(N, Vec<u8>)]) -> Result<Vec<u8>> {
+    const TOO_BIG: Error = Error::UnsupportedFeature("zip: archive over 4 GiB (ZIP64)");
+    const DOS_DATE: u16 = (1 << 5) | 1;
+    let fit = |n: usize| u32::try_from(n).map_err(|_| TOO_BIG);
+    let (mut out, mut central) = (Vec::new(), Vec::new());
+    for (name, data) in parts {
+        let name = name.as_ref();
+        let packed = miniz_oxide::deflate::compress_to_vec(data, 6);
+        let (crc, size, packed_size, offset) = (
+            crc32(data),
+            fit(data.len())?,
+            fit(packed.len())?,
+            fit(out.len())?,
+        );
+        // Fields from "version needed" to the extra field's length, shared
+        // by the local and the central header.
+        let mut common = Vec::with_capacity(26);
+        common.extend_from_slice(&20u16.to_le_bytes()); // version needed: 2.0
+        common.extend_from_slice(&0u16.to_le_bytes()); // flags
+        common.extend_from_slice(&8u16.to_le_bytes()); // deflate
+        common.extend_from_slice(&0u16.to_le_bytes()); // time
+        common.extend_from_slice(&DOS_DATE.to_le_bytes());
+        common.extend_from_slice(&crc.to_le_bytes());
+        common.extend_from_slice(&packed_size.to_le_bytes());
+        common.extend_from_slice(&size.to_le_bytes());
+        common.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        common.extend_from_slice(&0u16.to_le_bytes()); // extra field
+        out.extend_from_slice(&LOCAL.to_le_bytes());
+        out.extend_from_slice(&common);
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(&packed);
+        central.extend_from_slice(&CENTRAL.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes()); // version made by
+        central.extend_from_slice(&common);
+        central.extend_from_slice(&[0; 6]); // comment length, disk, internal attributes
+        central.extend_from_slice(&0u32.to_le_bytes()); // external attributes
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let (central_at, central_len, count) =
+        (fit(out.len())?, fit(central.len())?, parts.len() as u16);
+    out.extend_from_slice(&central);
+    out.extend_from_slice(&EOCD.to_le_bytes());
+    out.extend_from_slice(&[0; 4]); // disk numbers
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&central_len.to_le_bytes());
+    out.extend_from_slice(&central_at.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // comment
+    fit(out.len())?;
+    Ok(out)
+}
+
+/// CRC-32 (ISO 3309), as ZIP stores it.
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & (crc & 1).wrapping_neg());
+        }
+    }
+    !crc
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+
+    #[test]
+    fn crc_of_the_check_string() {
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+    }
+
+    #[test]
+    fn written_archives_read_back() {
+        let parts = [("a.xml", b"<a/>".to_vec()), ("dir/b.txt", vec![7; 5000])];
+        let zip = write(&parts).unwrap();
+        let archive = Archive::open(&zip).unwrap();
+        for (name, data) in &parts {
+            assert_eq!(
+                archive.read(name, &Limits::default()).unwrap().as_ref(),
+                Some(data)
+            );
+        }
+        assert_eq!(write(&parts).unwrap(), zip);
+    }
+}

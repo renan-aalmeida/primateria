@@ -2,22 +2,28 @@
 //! Primateria Office Open XML crate: Excel workbooks (`.xlsx`) as data and
 //! Word documents (`.docx`) as documents, per ECMA-376. Both are ZIP
 //! packages of XML parts; this crate reads stored and deflated members and
-//! the parts it needs. Decoding only: there are no encoders yet.
+//! the parts it needs, and writes deflated packages.
 //!
 //! `XlsxDecoder` reads the values Excel saved (formula results, not formulas)
 //! into the shape CSV decodes to, so a sheet converts straight to CSV, JSON
-//! or YAML. `DocxDecoder` reads the text structure: headings, paragraphs,
-//! lists, bold, italic, links; see each decoder for what is left out.
+//! or YAML; `XlsxEncoder` writes that shape back as typed cells.
+//! `DocxDecoder` reads the text structure: headings, paragraphs, lists,
+//! quotes, code, bold, italic, links; `DocxEncoder` writes it with the same
+//! style names. See each for what is left out.
 
 mod docx;
+mod docx_write;
 mod xlsx;
+mod xlsx_write;
 mod xml;
 mod zip;
 
 use primateria_core::{Confidence, Probe};
 
 pub use docx::DocxDecoder;
+pub use docx_write::DocxEncoder;
 pub use xlsx::XlsxDecoder;
+pub use xlsx_write::XlsxEncoder;
 
 /// `Certain` for a ZIP package holding `main`; `No` otherwise.
 fn package_holds(input: &[u8], main: &str) -> Confidence {

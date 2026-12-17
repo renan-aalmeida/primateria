@@ -135,7 +135,7 @@ fn default_features_register_every_format() {
     assert_eq!(registry.formats(), FormatId::ALL);
     for &id in FormatId::ALL {
         assert!(registry.decoder(id).is_some(), "decoder for {id}");
-        let decode_only = matches!(id, FormatId::Vorbis | FormatId::Xlsx | FormatId::Docx);
+        let decode_only = id == FormatId::Vorbis;
         assert_eq!(
             registry.encoder(id).is_some(),
             !decode_only,
