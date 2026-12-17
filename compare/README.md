@@ -1,8 +1,9 @@
 # primateria-compare
 
 Primateria against the libraries people already use: speed, reliability and
-footprint. Manual only: not part of the workspace, never run by CI. Results
-are published in [docs/benchmarks.md](../docs/benchmarks.md).
+footprint. Manual only: not part of the workspace, and CI never runs it on a
+push or a pull request. Results are published in
+[docs/benchmarks.md](../docs/benchmarks.md).
 
 ## Set up (once)
 
@@ -35,6 +36,18 @@ cargo run --release -- report               # markdown from every results/*.csv
 
 Add `--quick` to check that the code runs. Never publish `--quick` numbers,
 and never publish numbers measured while anything else was running.
+
+## On GitHub Actions
+
+The `Compare` workflow (Actions → Compare → Run workflow) runs `fetch.sh`,
+`inputs.sh` and `run.sh` on `ubuntu-24.04`, in about an hour. The report is in
+the run summary, and `results/` is the `compare-results` artifact. Shared
+runners are noisy too: run it twice on the same commit and compare the two
+artifacts before publishing a number:
+
+```bash
+python py/stability.py run1/ run2/ 10   # groups whose ratio moved more than 10%
+```
 
 ## Rules
 

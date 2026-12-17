@@ -107,6 +107,8 @@ compare/inputs.sh   # inputs made from them
 compare/run.sh      # about 40 minutes on an idle 2-core machine; writes compare/results/report.md
 ```
 
+Or run the `Compare` workflow on GitHub Actions: the same three scripts on `ubuntu-24.04`, with the report in the run summary.
+
 `compare/README.md` has the rules and the step-by-step commands. The tables below are `results/report.md` from the run described above.
 
 ## Full tables

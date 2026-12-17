@@ -74,8 +74,8 @@ is therefore not part of ordinary CI, and Criterion baselines are machine-specif
 and are not committed.
 The bench targets are still **compiled** by `cargo clippy --workspace
 --all-targets` and `cargo build --workspace --all-targets`, so they cannot rot.
-Run them on a quiet machine or a dedicated runner via the manual `Bench`
-workflow (`workflow_dispatch`), which saves a Criterion baseline as an artifact.
+Run them on a quiet machine. The comparison against other libraries runs on
+GitHub Actions through the manual `Compare` workflow (see `compare/README.md`).
 
 ## External libvips comparison (not a dependency)
 
