@@ -375,6 +375,7 @@ dependencies = [
  "image",
  "primateria-core",
  "primateria-format-aiff",
+ "primateria-format-au",
  "primateria-format-bmp",
  "primateria-format-cbor",
  "primateria-format-csv",
@@ -431,6 +432,13 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-aiff"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-au"
 version = "0.1.0"
 dependencies = [
  "primateria-core",

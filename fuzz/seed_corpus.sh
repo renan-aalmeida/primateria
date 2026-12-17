@@ -35,6 +35,7 @@ copy_fixtures json 'json-*.json'
 copy_fixtures jsonl 'jsonl-*.jsonl'
 copy_fixtures msgpack 'msgpack-*.msgpack'
 copy_fixtures cbor 'cbor-*.cbor'
+copy_fixtures au 'au-*.au'
 copy_fixtures vorbis 'vorbis-*.ogg'
 copy_fixtures mp3  'mp3-*.mp3'
 

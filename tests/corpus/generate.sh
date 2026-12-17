@@ -89,6 +89,8 @@ gena aiff-s24-mono.aiff 48000 1 -c:a pcm_s24be
 gena aiff-sowt.aifc 44100 2 -f aiff -c:a pcm_s16le
 gena aiff-fl32.aifc 44100 2 -f aiff -c:a pcm_f32be
 gena aiff-ulaw.aifc 8000 1 -f aiff -c:a pcm_mulaw
+gena au-s16-stereo.au 22050 2 -c:a pcm_s16be -bitexact
+gena au-mulaw.au 8000 1 -c:a pcm_mulaw -bitexact
 gena flac-s16-stereo.flac 44100 2 -c:a flac
 gena flac-s24-stereo.flac 48000 2 -c:a flac -sample_fmt s32 -bits_per_raw_sample 24
 gena vorbis-stereo.ogg 44100 2 -c:a libvorbis -q:a 3 -fflags +bitexact
@@ -200,7 +202,7 @@ rm -rf ok unsupported
 mkdir ok unsupported
 for f in "$stage"/*; do
   case $f in
-    *.wav | *.aiff | *.aifc | *.flac | *.mp3 | *.ogg) out=out.wav ;;
+    *.wav | *.aiff | *.aifc | *.au | *.flac | *.mp3 | *.ogg) out=out.wav ;;
     *.json | *.jsonl | *.yaml | *.toml | *.csv | *.xml) out=out.yaml ;;
     # Byte strings have no text form: check the binary formats on each other.
     *.msgpack) out=out.cbor ;;
