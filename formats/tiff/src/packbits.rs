@@ -1,6 +1,6 @@
 //! PackBits decode.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// `Corrupt("tiff: packbits run")` for a packet that runs past the end of the
 /// input; the output is capped at `expected`.

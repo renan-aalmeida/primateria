@@ -41,6 +41,6 @@ copy_fixtures mp3  'mp3-*.mp3'
 # No PNG fixture is committed (tests/fixtures has none), so derive three seeds
 # through the existing CLI: RGB, palette and alpha-bearing sources.
 mkdir -p fuzz/corpus/png
-cargo run --quiet -p midas-cli -- convert tests/fixtures/bmp-rgb24.bmp     fuzz/corpus/png/from-bmp-rgb24.png
-cargo run --quiet -p midas-cli -- convert tests/fixtures/bmp-palette8.bmp  fuzz/corpus/png/from-bmp-palette8.png
-cargo run --quiet -p midas-cli -- convert tests/fixtures/gif89a-transparent.gif fuzz/corpus/png/from-gif-transparent.png
+cargo run --quiet -p primateria-cli -- convert tests/fixtures/bmp-rgb24.bmp     fuzz/corpus/png/from-bmp-rgb24.png
+cargo run --quiet -p primateria-cli -- convert tests/fixtures/bmp-palette8.bmp  fuzz/corpus/png/from-bmp-palette8.png
+cargo run --quiet -p primateria-cli -- convert tests/fixtures/gif89a-transparent.gif fuzz/corpus/png/from-gif-transparent.png

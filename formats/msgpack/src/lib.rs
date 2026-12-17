@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas MessagePack data format crate, per the MessagePack specification
+//! Primateria MessagePack data format crate, per the MessagePack specification
 //! (<https://github.com/msgpack/msgpack/blob/master/spec.md>).
 //!
 //! The input is exactly one MessagePack value. `nil`, booleans, integers,

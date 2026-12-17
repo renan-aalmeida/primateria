@@ -1,6 +1,6 @@
 //! BMP decoder: orchestration, uncompressed unpacking and row order.
 
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, Error, FormatId, Image, ImageBuffer, Object, PixelFormat, Result,
 };
 
@@ -241,7 +241,7 @@ fn row_stride(width: u32, bpp: u16) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{ColorSpace, DecodeContext, Decoder, Limits, PixelFormat};
+    use primateria_core::{ColorSpace, DecodeContext, Decoder, Limits, PixelFormat};
 
     struct BmpBuilder {
         width: u32,

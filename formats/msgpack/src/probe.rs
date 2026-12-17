@@ -1,4 +1,4 @@
-use midas_core::{Confidence, Probe};
+use primateria_core::{Confidence, Probe};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MsgpackProbe;

@@ -1,6 +1,6 @@
-# midas-compare
+# primateria-compare
 
-Midas against the libraries people already use: speed, reliability and
+Primateria against the libraries people already use: speed, reliability and
 footprint. Manual only: not part of the workspace, never run by CI. Results
 are published in [docs/benchmarks.md](../docs/benchmarks.md).
 
@@ -45,7 +45,7 @@ and never publish numbers measured while anything else was running.
   1 s per run gets 1 timed run (`SLOW` in `src/lib.rs`). Passes, not one long
   window per library, because a burst of background load on a 2-core machine
   then moves one pass for every library instead of one library's result.
-- Lib names: `midas`; a popular Rust crate by its crate name; a C library
+- Lib names: `primateria`; a popular Rust crate by its crate name; a C library
   reached through Python prefixed `c:` (`c:pillow`, `c:libsndfile`).
 - The row format is `Row` in `src/lib.rs`; the Python scripts write the same
   CSV columns.

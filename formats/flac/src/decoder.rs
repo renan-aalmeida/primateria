@@ -1,6 +1,6 @@
 //! FLAC decoder (RFC 9639): STREAMINFO, then frames read back to back.
 
-use midas_core::{
+use primateria_core::{
     Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
 

@@ -1,6 +1,6 @@
 //! The five PNG scanline filters.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// Reverses the per-row filters of `raw` (`filter byte + row_len` bytes per row);
 /// `bpp` is the filter's left-neighbour distance in bytes.

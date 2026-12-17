@@ -6,11 +6,11 @@
 //! `photo-like-q90.jpg` is that image through `JpegEncoder` with default options,
 //! written before quality and background existed.
 
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
     Subsampling,
 };
-use midas_format_jpeg::{JpegDecoder, JpegEncoder};
+use primateria_format_jpeg::{JpegDecoder, JpegEncoder};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = format!(
@@ -199,7 +199,7 @@ fn sof0_carries_the_subsampling_factors() {
 
 /// Pillow 13 (libjpeg-turbo) at q90 on `photo-like.png`: 8787, 7081 and
 /// 5999 bytes, mean abs error 3.616, 6.132 and 7.311 for 4:4:4, 4:2:2 and
-/// 4:2:0. Midas writes within 0.2% of those sizes and errors.
+/// 4:2:0. Primateria writes within 0.2% of those sizes and errors.
 #[test]
 fn subsampling_shrinks_the_file_and_stays_close() {
     let (width, height, rgba) = photo();
@@ -215,7 +215,7 @@ fn subsampling_shrinks_the_file_and_stays_close() {
             .as_image()
             .unwrap()
             .buffer
-            .to_format(midas_core::PixelFormat::Rgba8)
+            .to_format(primateria_core::PixelFormat::Rgba8)
             .unwrap();
         let agreement = mean_error(&theirs, &ours.data);
         println!(

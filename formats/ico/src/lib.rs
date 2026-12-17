@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas ICO format crate: Windows icons (`.ico`) and cursors (`.cur`).
+//! Primateria ICO format crate: Windows icons (`.ico`) and cursors (`.cur`).
 //!
 //! Decoding picks one directory entry: the largest area (a stored 0 means
 //! 256), then the highest bit depth, then the first. A PNG payload is handed

@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas YAML data (a safe subset) format crate: decode one YAML 1.2
+//! Primateria YAML data (a safe subset) format crate: decode one YAML 1.2
 //! document into a `Value`, and encode a `Value` as block-style YAML.
 //!
 //! Decoding reads:

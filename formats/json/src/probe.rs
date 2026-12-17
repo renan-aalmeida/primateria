@@ -1,6 +1,6 @@
-use midas_core::{Confidence, Probe};
+use primateria_core::{Confidence, Probe};
 
-use midas_core::text::decode_text_head;
+use primateria_core::text::decode_text_head;
 
 use crate::is_whitespace;
 

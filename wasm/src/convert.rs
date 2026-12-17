@@ -1,6 +1,6 @@
-// Pure conversion logic over `midas::registry()`; native-tested, no wasm-bindgen.
+// Pure conversion logic over `primateria::registry()`; native-tested, no wasm-bindgen.
 
-use midas::{EncodeOptions, Error, FormatId, Limits};
+use primateria::{EncodeOptions, Error, FormatId, Limits};
 
 /// Converts `input` to the format named by `to`.
 ///
@@ -16,7 +16,7 @@ pub fn convert_bytes(
     quality: Option<f64>,
     background: Option<&str>,
     from: Option<&str>,
-) -> midas::Result<Vec<u8>> {
+) -> primateria::Result<Vec<u8>> {
     let to = FormatId::from_name(to).ok_or(Error::UnsupportedFormat)?;
     let from = from
         .map(|name| FormatId::from_name(name).ok_or(Error::UnsupportedFormat))
@@ -30,7 +30,7 @@ pub fn convert_bytes(
             parse_hex_rgb(hex).ok_or(Error::InvalidOption("background must be RRGGBB hex"))?;
         options = options.with_background(rgb);
     }
-    let registry = midas::registry();
+    let registry = primateria::registry();
     match from {
         Some(from) => registry.convert_from(input, from, to, &Limits::default(), &options),
         None => registry.convert_with(input, to, &Limits::default(), &options),
@@ -39,7 +39,7 @@ pub fn convert_bytes(
 
 /// Checked as the raw JS number so nothing wraps on the way in (300 must not become 44).
 /// The range check also rejects NaN and the infinities.
-fn quality_from_js(quality: f64) -> midas::Result<u8> {
+fn quality_from_js(quality: f64) -> primateria::Result<u8> {
     if (1.0..=100.0).contains(&quality) && quality.fract() == 0.0 {
         Ok(quality as u8)
     } else {
@@ -59,31 +59,31 @@ fn parse_hex_rgb(hex: &str) -> Option<[u8; 3]> {
 
 /// Returns the canonical name of the probed format, or `None` if nothing matches.
 pub fn probe_bytes(input: &[u8]) -> Option<&'static str> {
-    midas::registry().probe(input).map(FormatId::as_str)
+    primateria::registry().probe(input).map(FormatId::as_str)
 }
 
 /// Returns the canonical names of every format compiled into this build.
 pub fn format_names() -> Vec<&'static str> {
-    midas::registry()
+    primateria::registry()
         .formats()
         .iter()
         .map(|id| id.as_str())
         .collect()
 }
 
-/// Returns the stable machine-readable code for a [`midas::Error`].
+/// Returns the stable machine-readable code for a [`primateria::Error`].
 ///
 /// Variants added to the non-exhaustive `Error` later map to `"other"`.
-pub fn error_code(err: &midas::Error) -> &'static str {
+pub fn error_code(err: &primateria::Error) -> &'static str {
     match err {
-        midas::Error::UnsupportedFormat => "unsupported_format",
-        midas::Error::UnsupportedFeature(_) => "unsupported_feature",
-        midas::Error::Corrupt(_) => "corrupt",
-        midas::Error::LimitExceeded(_) => "limit_exceeded",
-        midas::Error::Io(_) => "io",
-        midas::Error::InvalidOption(_) => "invalid_option",
-        midas::Error::ClassMismatch { .. } => "class_mismatch",
-        midas::Error::WouldLoseData(_) => "would_lose_data",
+        primateria::Error::UnsupportedFormat => "unsupported_format",
+        primateria::Error::UnsupportedFeature(_) => "unsupported_feature",
+        primateria::Error::Corrupt(_) => "corrupt",
+        primateria::Error::LimitExceeded(_) => "limit_exceeded",
+        primateria::Error::Io(_) => "io",
+        primateria::Error::InvalidOption(_) => "invalid_option",
+        primateria::Error::ClassMismatch { .. } => "class_mismatch",
+        primateria::Error::WouldLoseData(_) => "would_lose_data",
         _ => "other",
     }
 }
@@ -95,47 +95,47 @@ mod tests {
     #[test]
     fn unknown_target_is_unsupported_format() {
         let err = convert_bytes(b"not an image", "xyz", None, None, None).unwrap_err();
-        assert!(matches!(err, midas::Error::UnsupportedFormat));
+        assert!(matches!(err, primateria::Error::UnsupportedFormat));
     }
 
     #[test]
     fn unknown_source_is_unsupported_format() {
         let err = convert_bytes(b"not an image", "png", None, None, Some("nope")).unwrap_err();
-        assert!(matches!(err, midas::Error::UnsupportedFormat));
+        assert!(matches!(err, primateria::Error::UnsupportedFormat));
     }
 
     #[test]
     fn error_code_maps_every_variant() {
         assert_eq!(
-            error_code(&midas::Error::UnsupportedFormat),
+            error_code(&primateria::Error::UnsupportedFormat),
             "unsupported_format"
         );
         assert_eq!(
-            error_code(&midas::Error::UnsupportedFeature("x")),
+            error_code(&primateria::Error::UnsupportedFeature("x")),
             "unsupported_feature"
         );
-        assert_eq!(error_code(&midas::Error::Corrupt("x")), "corrupt");
+        assert_eq!(error_code(&primateria::Error::Corrupt("x")), "corrupt");
         assert_eq!(
-            error_code(&midas::Error::LimitExceeded("x")),
+            error_code(&primateria::Error::LimitExceeded("x")),
             "limit_exceeded"
         );
         assert_eq!(
-            error_code(&midas::Error::Io(std::io::Error::other("x"))),
+            error_code(&primateria::Error::Io(std::io::Error::other("x"))),
             "io"
         );
         assert_eq!(
-            error_code(&midas::Error::InvalidOption("x")),
+            error_code(&primateria::Error::InvalidOption("x")),
             "invalid_option"
         );
         assert_eq!(
-            error_code(&midas::Error::ClassMismatch {
-                from: midas::Class::Image,
-                to: midas::Class::Audio
+            error_code(&primateria::Error::ClassMismatch {
+                from: primateria::Class::Image,
+                to: primateria::Class::Audio
             }),
             "class_mismatch"
         );
         assert_eq!(
-            error_code(&midas::Error::WouldLoseData("x")),
+            error_code(&primateria::Error::WouldLoseData("x")),
             "would_lose_data"
         );
     }
@@ -213,7 +213,7 @@ mod tests {
     #[test]
     fn empty_input_is_unsupported_format() {
         let err = convert_bytes(b"", "png", None, None, None).unwrap_err();
-        assert!(matches!(err, midas::Error::UnsupportedFormat));
+        assert!(matches!(err, primateria::Error::UnsupportedFormat));
     }
 
     #[cfg(feature = "png")]

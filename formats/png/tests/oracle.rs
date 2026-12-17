@@ -1,9 +1,9 @@
 //! Differential tests: the `image` crate decodes what our encoder writes.
 
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object,
 };
-use midas_format_png::{PngDecoder, PngEncoder};
+use primateria_format_png::{PngDecoder, PngEncoder};
 
 #[test]
 fn image_decodes_our_png_to_the_same_rgba() {
@@ -59,7 +59,7 @@ fn pattern(grey: bool, opaque: bool) -> Vec<u8> {
 }
 
 #[test]
-fn every_colour_type_round_trips_through_midas_and_image() {
+fn every_colour_type_round_trips_through_primateria_and_image() {
     for (grey, opaque, colour_type) in [
         (true, true, 0),
         (true, false, 4),

@@ -4,7 +4,7 @@
 //! Table construction rejects a code space that assigns the all-ones code or
 //! is over-subscribed (`code >= 1 << length`), matching T.81 C.2 and libjpeg.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::bitreader::BitReader;
 

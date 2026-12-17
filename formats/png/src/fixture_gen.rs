@@ -1,7 +1,7 @@
 //! Test-only fixture regeneration. Run with:
 //!
 //! ```text
-//! cargo test -p midas-format-png --lib -- --ignored regenerate_fixtures
+//! cargo test -p primateria-format-png --lib -- --ignored regenerate_fixtures
 //! ```
 //!
 //! This is the only place in the crate that touches the filesystem. The encoder
@@ -20,7 +20,7 @@
 
 use std::path::PathBuf;
 
-use midas_core::{DecodeContext, Decoder, Limits};
+use primateria_core::{DecodeContext, Decoder, Limits};
 
 use crate::chunk::write_chunk;
 use crate::decoder::ADAM7;

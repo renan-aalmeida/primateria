@@ -1,9 +1,9 @@
 //! Differential tests against the `image` crate's TIFF codec.
 
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer, Limits, Object,
 };
-use midas_format_tiff::{TiffDecoder, TiffEncoder};
+use primateria_format_tiff::{TiffDecoder, TiffEncoder};
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = format!(
@@ -218,8 +218,13 @@ fn rgba_gradient(width: u32, height: u32) -> Vec<u8> {
 fn encoder_rgb8_output_decodes_in_the_oracle() {
     let (width, height) = (48u32, 40u32);
     let source = rgb_gradient(width, height);
-    let buffer = ImageBuffer::new(width, height, midas_core::PixelFormat::Rgb8, source.clone())
-        .expect("buffer");
+    let buffer = ImageBuffer::new(
+        width,
+        height,
+        primateria_core::PixelFormat::Rgb8,
+        source.clone(),
+    )
+    .expect("buffer");
     let object = Object::Image(Image::new(buffer));
     let tiff = TiffEncoder
         .encode(&object, &EncodeOptions::default())
@@ -247,7 +252,7 @@ fn encoder_rgba8_output_decodes_in_the_oracle() {
     let buffer = ImageBuffer::new(
         width,
         height,
-        midas_core::PixelFormat::Rgba8,
+        primateria_core::PixelFormat::Rgba8,
         source.clone(),
     )
     .expect("buffer");

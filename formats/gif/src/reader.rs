@@ -1,6 +1,6 @@
 //! Bounds-checked byte cursor with GIF data sub-block helpers.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 pub(crate) struct Reader<'a> {
     data: &'a [u8],

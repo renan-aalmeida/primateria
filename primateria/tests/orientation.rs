@@ -9,7 +9,7 @@
 use std::io::Cursor;
 
 use image::{metadata::Orientation, DynamicImage, ImageDecoder, ImageReader, RgbaImage};
-use midas::{apply_orientation, registry, FormatId, Image, Limits};
+use primateria::{apply_orientation, registry, FormatId, Image, Limits};
 
 /// JPEG and WebP 64x48, PNG 13x11, TIFF 8x6 little- and big-endian.
 const FIXTURES: [&str; 5] = [

@@ -1,9 +1,9 @@
-//! Binary integration tests: they spawn the built `midas` executable.
+//! Binary integration tests: they spawn the built `prima` executable.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const BIN: &str = env!("CARGO_BIN_EXE_midas");
+const BIN: &str = env!("CARGO_BIN_EXE_prima");
 
 fn fixture() -> PathBuf {
     PathBuf::from(concat!(
@@ -48,7 +48,10 @@ fn bigtiff_fixture() -> PathBuf {
 }
 
 fn run(args: &[&str]) -> Output {
-    Command::new(BIN).args(args).output().expect("spawn midas")
+    Command::new(BIN)
+        .args(args)
+        .output()
+        .expect("spawn prima")
 }
 
 fn code(output: &Output) -> i32 {
@@ -68,7 +71,9 @@ struct TempPath(PathBuf);
 
 impl TempPath {
     fn new(name: &str) -> Self {
-        TempPath(std::env::temp_dir().join(format!("midas-cli-test-{}-{name}", std::process::id())))
+        TempPath(
+            std::env::temp_dir().join(format!("primateria-cli-test-{}-{name}", std::process::id())),
+        )
     }
 
     fn as_str(&self) -> &str {
@@ -914,17 +919,17 @@ fn jpeg_with_metadata() -> Vec<u8> {
     profile[16..20].copy_from_slice(b"RGB ");
     let mut exif = b"II*\0\x08\0\0\0\x01\0".to_vec();
     exif.extend_from_slice(&[0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]);
-    let buffer = midas::ImageBuffer::rgba8(16, 8, [9, 99, 199, 255].repeat(16 * 8)).unwrap();
-    let mut image = midas::Image::new(buffer);
+    let buffer = primateria::ImageBuffer::rgba8(16, 8, [9, 99, 199, 255].repeat(16 * 8)).unwrap();
+    let mut image = primateria::Image::new(buffer);
     image.meta.icc = Some(profile);
     image.meta.exif = Some(exif);
     image.meta.dpi = Some((300.0, 150.0));
-    let registry = midas::registry();
-    let encoder = registry.encoder(midas::FormatId::Jpeg).unwrap();
+    let registry = primateria::registry();
+    let encoder = registry.encoder(primateria::FormatId::Jpeg).unwrap();
     encoder
         .encode(
-            &midas::Object::Image(image),
-            &midas::EncodeOptions::default(),
+            &primateria::Object::Image(image),
+            &primateria::EncodeOptions::default(),
         )
         .unwrap()
 }

@@ -1,4 +1,4 @@
-use midas_core::{Confidence, Probe};
+use primateria_core::{Confidence, Probe};
 
 use crate::header::{BIG_TIFF_MAGIC, CLASSIC_MAGIC};
 

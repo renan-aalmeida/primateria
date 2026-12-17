@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas QOI format crate: decode and encode "Quite OK Image" files, per the
+//! Primateria QOI format crate: decode and encode "Quite OK Image" files, per the
 //! one-page QOI specification (<https://qoiformat.org/qoi-specification.pdf>).
 //!
 //! Decoding gives `Rgba8` for 4-channel files and `Rgb8` for 3-channel ones,

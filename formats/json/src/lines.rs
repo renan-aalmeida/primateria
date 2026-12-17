@@ -1,12 +1,12 @@
 //! JSON Lines (<https://jsonlines.org>), also called NDJSON: one JSON value
 //! per line, read as a `Value::Array` of the lines' values.
 
-use midas_core::{
+use primateria_core::{
     Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Object, Probe, Result,
 };
 
 /// Every value this module builds owns its strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 use crate::decoder::{text, Parser};
 use crate::encoder::write_value;
@@ -66,7 +66,7 @@ pub struct JsonlEncoder;
 
 impl Encoder for JsonlEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let midas_core::Value::Array(items) = obj.data()? else {
+        let primateria_core::Value::Array(items) = obj.data()? else {
             return Err(Error::WouldLoseData("jsonl: the top level must be a list"));
         };
         let mut out = String::new();
@@ -93,7 +93,7 @@ impl Probe for JsonlProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::Limits;
+    use primateria_core::Limits;
 
     fn decode_with(input: &[u8], limits: &Limits) -> Result<Value> {
         match JsonlDecoder.decode(input, &DecodeContext::new(limits))? {

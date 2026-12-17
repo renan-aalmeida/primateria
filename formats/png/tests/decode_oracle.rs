@@ -1,8 +1,8 @@
 //! Differential tests: our decoder and `image` agree on PNGs written by `image`.
 
 use image::ImageEncoder;
-use midas_core::{DecodeContext, Decoder, Limits};
-use midas_format_png::PngDecoder;
+use primateria_core::{DecodeContext, Decoder, Limits};
+use primateria_format_png::PngDecoder;
 
 fn encode(width: u32, height: u32, data: &[u8], colour: image::ExtendedColorType) -> Vec<u8> {
     let mut png = Vec::new();
@@ -174,7 +174,7 @@ fn truncated_fixtures_are_corrupt_and_never_panic() {
         for len in 0..png.len() {
             let result = PngDecoder.decode(&png[..len], &DecodeContext::new(&Limits::default()));
             assert!(
-                matches!(result, Err(midas_core::Error::Corrupt(_))),
+                matches!(result, Err(primateria_core::Error::Corrupt(_))),
                 "{name} cut at {len}: {result:?}"
             );
         }

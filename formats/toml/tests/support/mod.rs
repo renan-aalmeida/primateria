@@ -4,7 +4,7 @@
 //! anything else.
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 /// JSON text as a `Value`. An integer literal (no `.`, `e` or `E`) is an
 /// `Int`, any other number a `Float`; `{"$float": "inf" | "-inf" | "nan"}`

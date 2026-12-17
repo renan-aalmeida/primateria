@@ -1,7 +1,7 @@
 //! Facade integration tests. Every assertion is driven by the crate's own
 //! feature set, so the file compiles and passes under any combination.
 
-use midas::FormatId;
+use primateria::FormatId;
 
 /// Committed fixture bytes; same convention as `cli/tests/cli.rs`.
 fn fixture(name: &str) -> Vec<u8> {
@@ -72,7 +72,7 @@ fn enabled_formats() -> Vec<FormatId> {
 
 #[test]
 fn registry_lists_every_enabled_format() {
-    assert_eq!(midas::registry().formats(), enabled_formats());
+    assert_eq!(primateria::registry().formats(), enabled_formats());
 }
 
 #[cfg(all(
@@ -104,7 +104,7 @@ fn registry_lists_every_enabled_format() {
 ))]
 #[test]
 fn default_features_register_every_format() {
-    let registry = midas::registry();
+    let registry = primateria::registry();
     assert_eq!(registry.formats(), FormatId::ALL);
     for &id in FormatId::ALL {
         let encode_only = id == FormatId::Html;
@@ -151,33 +151,37 @@ fn default_features_register_every_format() {
 )))]
 #[test]
 fn no_features_registers_nothing() {
-    assert!(midas::registry().formats().is_empty());
-    let err = midas::registry().convert(&[], FormatId::Png).unwrap_err();
-    assert!(matches!(err, midas::Error::UnsupportedFormat));
+    assert!(primateria::registry().formats().is_empty());
+    let err = primateria::registry()
+        .convert(&[], FormatId::Png)
+        .unwrap_err();
+    assert!(matches!(err, primateria::Error::UnsupportedFormat));
 }
 
 #[test]
 fn empty_input_is_unsupported_format() {
-    let err = midas::registry().convert(&[], FormatId::Png).unwrap_err();
-    assert!(matches!(err, midas::Error::UnsupportedFormat));
+    let err = primateria::registry()
+        .convert(&[], FormatId::Png)
+        .unwrap_err();
+    assert!(matches!(err, primateria::Error::UnsupportedFormat));
 }
 
 #[cfg(not(feature = "webp"))]
 #[test]
 fn webp_fixture_without_webp_feature_is_unsupported_format() {
-    let err = midas::registry()
+    let err = primateria::registry()
         .convert(&fixture("lossless.webp"), FormatId::Png)
         .unwrap_err();
-    assert!(matches!(err, midas::Error::UnsupportedFormat));
+    assert!(matches!(err, primateria::Error::UnsupportedFormat));
 }
 
 #[cfg(all(feature = "webp", not(feature = "tiff")))]
 #[test]
 fn target_format_feature_off_is_unsupported_format() {
-    let err = midas::registry()
+    let err = primateria::registry()
         .convert(&fixture("lossless.webp"), FormatId::Tiff)
         .unwrap_err();
-    assert!(matches!(err, midas::Error::UnsupportedFormat));
+    assert!(matches!(err, primateria::Error::UnsupportedFormat));
 }
 
 /// One committed fixture per format that has one; PNG has no committed fixture
@@ -236,7 +240,7 @@ fn known_fixtures() -> Vec<(&'static str, FormatId)> {
 
 #[test]
 fn probes_committed_fixtures() {
-    let registry = midas::registry();
+    let registry = primateria::registry();
     for (name, id) in known_fixtures() {
         assert_eq!(registry.probe(&fixture(name)), Some(id), "{name}");
     }
@@ -251,18 +255,18 @@ const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 #[test]
 fn converts_lossless_webp_to_png() {
     let input = fixture("lossless.webp");
-    let out = midas::registry()
+    let out = primateria::registry()
         .convert(&input, FormatId::Png)
         .expect("convert to png");
     assert_eq!(out[..8], PNG_SIGNATURE);
-    assert_eq!(midas::registry().probe(&out), Some(FormatId::Png));
+    assert_eq!(primateria::registry().probe(&out), Some(FormatId::Png));
 }
 
 #[cfg(all(feature = "webp", feature = "bmp"))]
 #[test]
 fn converts_lossless_webp_to_bmp() {
     let input = fixture("lossless.webp");
-    let out = midas::registry()
+    let out = primateria::registry()
         .convert(&input, FormatId::Bmp)
         .expect("convert to bmp");
     assert_eq!(&out[..2], b"BM");
@@ -278,8 +282,12 @@ fn converts_lossless_webp_to_bmp() {
 #[test]
 fn output_is_deterministic() {
     let input = fixture("lossless.webp");
-    let first = midas::registry().convert(&input, FormatId::Png).unwrap();
-    let second = midas::registry().convert(&input, FormatId::Png).unwrap();
+    let first = primateria::registry()
+        .convert(&input, FormatId::Png)
+        .unwrap();
+    let second = primateria::registry()
+        .convert(&input, FormatId::Png)
+        .unwrap();
     assert_eq!(
         first, second,
         "two registry() instances must agree byte for byte"
@@ -288,71 +296,84 @@ fn output_is_deterministic() {
     // Same facade call chain, a second target format, same guarantee.
     #[cfg(feature = "bmp")]
     {
-        let a = midas::registry().convert(&input, FormatId::Bmp).unwrap();
-        let b = midas::registry().convert(&input, FormatId::Bmp).unwrap();
+        let a = primateria::registry()
+            .convert(&input, FormatId::Bmp)
+            .unwrap();
+        let b = primateria::registry()
+            .convert(&input, FormatId::Bmp)
+            .unwrap();
         assert_eq!(a, b);
     }
 }
 
 struct StubProbe;
 
-impl midas::Probe for StubProbe {
-    fn probe(&self, _input: &[u8]) -> midas::Confidence {
-        midas::Confidence::No
+impl primateria::Probe for StubProbe {
+    fn probe(&self, _input: &[u8]) -> primateria::Confidence {
+        primateria::Confidence::No
     }
 }
 
 struct StubDecoder;
 
-impl midas::Decoder for StubDecoder {
+impl primateria::Decoder for StubDecoder {
     fn decode<'a>(
         &self,
         _input: &'a [u8],
-        _ctx: &midas::DecodeContext<'_>,
-    ) -> midas::Result<midas::Object<'a>> {
-        Err(midas::Error::UnsupportedFormat)
+        _ctx: &primateria::DecodeContext<'_>,
+    ) -> primateria::Result<primateria::Object<'a>> {
+        Err(primateria::Error::UnsupportedFormat)
     }
 }
 
 struct StubEncoder;
 
-impl midas::Encoder for StubEncoder {
-    fn encode(&self, _obj: &midas::Object, _opts: &midas::EncodeOptions) -> midas::Result<Vec<u8>> {
+impl primateria::Encoder for StubEncoder {
+    fn encode(
+        &self,
+        _obj: &primateria::Object,
+        _opts: &primateria::EncodeOptions,
+    ) -> primateria::Result<Vec<u8>> {
         Ok(Vec::new())
     }
 }
 
 #[test]
 fn core_api_is_re_exported() {
-    fn assert_traits<P: midas::Probe, D: midas::Decoder, E: midas::Encoder>() {}
+    fn assert_traits<P: primateria::Probe, D: primateria::Decoder, E: primateria::Encoder>() {}
     assert_traits::<StubProbe, StubDecoder, StubEncoder>();
 
-    let buffer = midas::ImageBuffer::rgba8(1, 1, vec![1, 2, 3, 4]).unwrap();
-    let image = midas::Image::new(buffer);
-    let object = midas::Object::Image(image);
-    let _pixels: &midas::ImageBuffer = &object.as_image().unwrap().buffer;
-    let _color = midas::ColorSpace::Srgb;
-    let _format = midas::PixelFormat::Rgba8;
-    let _meta = midas::Metadata::default();
-    let _limits = midas::Limits::default();
-    let _ctx = midas::DecodeContext::new(&_limits);
-    let _confidence = midas::Confidence::Certain;
-    let _opts = midas::EncodeOptions::default();
-    let _id = midas::FormatId::Png;
-    let _registry = midas::Registry::new();
-    let _result: midas::Result<()> = Ok(());
-    let _error = midas::Error::UnsupportedFormat;
+    let buffer = primateria::ImageBuffer::rgba8(1, 1, vec![1, 2, 3, 4]).unwrap();
+    let image = primateria::Image::new(buffer);
+    let object = primateria::Object::Image(image);
+    let _pixels: &primateria::ImageBuffer = &object.as_image().unwrap().buffer;
+    let _color = primateria::ColorSpace::Srgb;
+    let _format = primateria::PixelFormat::Rgba8;
+    let _meta = primateria::Metadata::default();
+    let _limits = primateria::Limits::default();
+    let _ctx = primateria::DecodeContext::new(&_limits);
+    let _confidence = primateria::Confidence::Certain;
+    let _opts = primateria::EncodeOptions::default();
+    let _id = primateria::FormatId::Png;
+    let _registry = primateria::Registry::new();
+    let _result: primateria::Result<()> = Ok(());
+    let _error = primateria::Error::UnsupportedFormat;
 }
 
 #[cfg(all(feature = "png", feature = "jpeg"))]
 #[test]
 fn convert_with_passes_quality_to_the_encoder() {
     let input = fixture("photo-like.png");
-    let registry = midas::registry();
+    let registry = primateria::registry();
     let default = registry.convert(&input, FormatId::Jpeg).unwrap();
-    let opts = midas::EncodeOptions::default().with_quality(50);
+    let opts = primateria::EncodeOptions::default().with_quality(50);
     let q50 = registry
-        .convert_with(&input, FormatId::Jpeg, &midas::Limits::default(), &opts)
+        .convert_with(
+            &input,
+            FormatId::Jpeg,
+            &primateria::Limits::default(),
+            &opts,
+        )
         .unwrap();
     assert!(
         q50.len() < default.len(),

@@ -1,7 +1,7 @@
 //! Mapping type 0 (spec 4.2.4 and 4.3): which floor and residue each channel
 //! uses, and the square-polar channel coupling.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::bits::{ilog, BitReader};
 use crate::codebook::get;

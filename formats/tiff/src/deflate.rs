@@ -1,6 +1,6 @@
 //! Deflate decode through `miniz_oxide`, bounded by the strip size.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// Compression 8 and the legacy 32946 share this codec.
 ///

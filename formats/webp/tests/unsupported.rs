@@ -1,7 +1,7 @@
 //! Hostile and out-of-scope input must produce errors, never panics.
 
-use midas_core::{DecodeContext, Decoder, Error, Limits};
-use midas_format_webp::WebpDecoder;
+use primateria_core::{DecodeContext, Decoder, Error, Limits};
+use primateria_format_webp::WebpDecoder;
 
 fn riff(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     let mut body = Vec::new();

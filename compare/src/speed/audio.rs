@@ -8,7 +8,7 @@
 use std::io::Cursor;
 
 use flacenc::error::Verify;
-use midas::{Audio, AudioBuffer, EncodeOptions, FormatId, Limits, Object, Registry, Samples};
+use primateria::{Audio, AudioBuffer, EncodeOptions, FormatId, Limits, Object, Registry, Samples};
 use symphonia::core::audio::conv::ConvertibleSample;
 use symphonia::core::errors::Result as SymResult;
 use symphonia::core::formats::probe::Hint;
@@ -28,7 +28,7 @@ const FILES: [(&str, FormatId); 5] = [
 
 /// Measures every audio case; `quick` only checks that the code runs.
 pub fn run(quick: bool) -> Vec<Row> {
-    let reg = midas::registry();
+    let reg = primateria::registry();
     let mut rows = Vec::new();
     let mut source = None;
 
@@ -48,16 +48,16 @@ pub fn run(quick: bool) -> Vec<Row> {
                 m,
             )
         };
-        let ours = match midas_decode(&reg, &bytes, id) {
+        let ours = match primateria_decode(&reg, &bytes, id) {
             Ok(buffer) => buffer,
             Err(e) => {
-                eprintln!("audio decode {ext}: midas failed: {e}; case skipped");
+                eprintln!("audio decode {ext}: primateria failed: {e}; case skipped");
                 continue;
             }
         };
         let Samples::I16(pcm) = &ours.samples else {
             eprintln!(
-                "audio decode {ext}: midas gave {} bits not 16; case skipped",
+                "audio decode {ext}: primateria gave {} bits not 16; case skipped",
                 ours.samples.bits()
             );
             continue;
@@ -78,14 +78,14 @@ pub fn run(quick: bool) -> Vec<Row> {
         let m = measure(quick, || {
             reg.decode_from(&bytes, id, &Limits::default()).unwrap()
         });
-        rows.push(row("midas", pcm.len(), &m).note(note));
+        rows.push(row("primateria", pcm.len(), &m).note(note));
         // Timed into i16 with symphonia's own conversion, like the others.
         let m = measure(quick, || sym_decode::<i16>(&bytes, ext).unwrap());
         rows.push(row("symphonia", theirs.len(), &m));
 
         if id == FormatId::Wav {
             let hound = hound_decode(&bytes);
-            let note = format!("hound {} vs midas", exact_note(&hound, pcm));
+            let note = format!("hound {} vs primateria", exact_note(&hound, pcm));
             let m = measure(quick, || hound_decode(&bytes));
             rows.push(row("hound", hound.len(), &m).note(note));
             source = Some((ours.sample_rate, ours.channels, pcm.clone()));
@@ -94,7 +94,7 @@ pub fn run(quick: bool) -> Vec<Row> {
 
     match source {
         Some((rate, channels, pcm)) => rows.extend(encode_rows(&reg, quick, rate, channels, pcm)),
-        None => eprintln!("audio encode: no midas samples from music.wav; encode skipped"),
+        None => eprintln!("audio encode: no primateria samples from music.wav; encode skipped"),
     }
     rows
 }
@@ -116,16 +116,16 @@ fn encode_rows(reg: &Registry, quick: bool, rate: u32, channels: u16, pcm: Vec<i
             m,
         )
     };
-    // Decoded with symphonia; with Midas when symphonia cannot read the file
+    // Decoded with symphonia; with Primateria when symphonia cannot read the file
     // (flacenc's: STREAMINFO min block size counts the short last block).
     let round_trip = |out: &[u8], ext: &str, id: FormatId| match sym_decode::<i16>(out, ext) {
         Ok(back) => format!("round trip {}", exact_note(&back, &pcm)),
-        Err(e) => match midas_decode(reg, out, id).map(|b| b.samples) {
+        Err(e) => match primateria_decode(reg, out, id).map(|b| b.samples) {
             Ok(Samples::I16(back)) => format!(
-                "symphonia cannot read it ({e}); round trip {} with midas",
+                "symphonia cannot read it ({e}); round trip {} with primateria",
                 exact_note(&back, &pcm)
             ),
-            _ => format!("round trip failed: symphonia {e}; midas too"),
+            _ => format!("round trip failed: symphonia {e}; primateria too"),
         },
     };
 
@@ -146,18 +146,18 @@ fn encode_rows(reg: &Registry, quick: bool, rate: u32, channels: u16, pcm: Vec<i
         ("aiff", FormatId::Aiff),
     ] {
         let fmt = id.as_str();
-        let encoder = reg.encoder(id).expect("midas encoder");
+        let encoder = reg.encoder(id).expect("primateria encoder");
         let opts = EncodeOptions::default();
         match encoder.encode(&obj, &opts) {
             Ok(out) => {
-                let mut note = format!("midas {}", round_trip(&out, ext, id));
+                let mut note = format!("primateria {}", round_trip(&out, ext, id));
                 if id == FormatId::Flac {
                     note += &format!("; size {} vs flacenc {}", out.len(), flacenc_out.len());
                 }
                 let m = measure(quick, || encoder.encode(&obj, &opts).unwrap());
-                rows.push(row(fmt, "midas", &out, &m).note(note));
+                rows.push(row(fmt, "primateria", &out, &m).note(note));
             }
-            Err(e) => eprintln!("audio encode {ext}: midas failed: {e}; midas row skipped"),
+            Err(e) => eprintln!("audio encode {ext}: primateria failed: {e}; primateria row skipped"),
         }
         match id {
             FormatId::Wav => {
@@ -179,10 +179,10 @@ fn encode_rows(reg: &Registry, quick: bool, rate: u32, channels: u16, pcm: Vec<i
     rows
 }
 
-fn midas_decode(reg: &Registry, bytes: &[u8], id: FormatId) -> midas::Result<AudioBuffer> {
+fn primateria_decode(reg: &Registry, bytes: &[u8], id: FormatId) -> primateria::Result<AudioBuffer> {
     match reg.decode_from(bytes, id, &Limits::default())? {
         Object::Audio(audio) => Ok(audio.buffer),
-        _ => Err(midas::Error::Corrupt("not audio")),
+        _ => Err(primateria::Error::Corrupt("not audio")),
     }
 }
 
@@ -279,7 +279,7 @@ fn lossy_note(ours: &[i16], theirs: &[i16]) -> String {
         "sample counts match".to_string()
     } else {
         format!(
-            "sample counts differ: midas {} symphonia {}",
+            "sample counts differ: primateria {} symphonia {}",
             ours.len(),
             theirs.len()
         )

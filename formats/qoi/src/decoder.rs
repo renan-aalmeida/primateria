@@ -1,6 +1,6 @@
 //! QOI decoder: the reference decoder's op loop, with every read checked.
 
-use midas_core::{
+use primateria_core::{
     ColorSpace, DecodeContext, Decoder, Error, Image, ImageBuffer, Object, PixelFormat, Result,
 };
 
@@ -134,7 +134,7 @@ fn first<const N: usize>(px: [u8; 4]) -> [u8; N] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::Limits;
+    use primateria_core::Limits;
 
     fn qoi(width: u32, height: u32, channels: u8, colorspace: u8, ops: &[u8]) -> Vec<u8> {
         let mut bytes = b"qoif".to_vec();

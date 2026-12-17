@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas Ogg Vorbis audio, decode only format crate, per the Vorbis I
+//! Primateria Ogg Vorbis audio, decode only format crate, per the Vorbis I
 //! specification (<https://xiph.org/vorbis/doc/Vorbis_I_spec.html>) and RFC
 //! 3533 (Ogg).
 //!

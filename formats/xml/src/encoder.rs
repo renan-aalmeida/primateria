@@ -1,9 +1,9 @@
-//! XML encoder: the Midas XML convention in reverse, indented by 2 spaces.
+//! XML encoder: the Primateria XML convention in reverse, indented by 2 spaces.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use midas_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Value};
+use primateria_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Value};
 
 use crate::chars::is_name;
 
@@ -14,7 +14,7 @@ pub struct XmlEncoder;
 
 impl Encoder for XmlEncoder {
     /// Writes `<?xml version="1.0" encoding="UTF-8"?>`, then the root element
-    /// of the one-key top-level map, by the Midas XML convention (see the
+    /// of the one-key top-level map, by the Primateria XML convention (see the
     /// crate docs).
     ///
     /// Errors: `ClassMismatch` for a non-data `Object`; `check_data_depth` of

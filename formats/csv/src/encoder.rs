@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
 
 const DIFFERENT_COLUMNS: Error = Error::WouldLoseData("csv: rows have different columns");
 const NOT_MAPS: Error = Error::WouldLoseData("csv: rows must be maps");

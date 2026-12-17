@@ -1,6 +1,6 @@
 [package]
-name = "midas-format-qoi"
-description = "Midas QOI format crate"
+name = "primateria-format-qoi"
+description = "Primateria QOI format crate"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true
 
 [dev-dependencies]
 image.workspace = true

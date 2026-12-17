@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas JSON data format crate: decode and encode JSON text, per RFC 8259
+//! Primateria JSON data format crate: decode and encode JSON text, per RFC 8259
 //! (<https://www.rfc-editor.org/rfc/rfc8259>).
 //!
 //! Decoding is strict: no comments, trailing commas, `NaN`/`Infinity`,

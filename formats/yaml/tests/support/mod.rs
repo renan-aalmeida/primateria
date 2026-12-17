@@ -3,7 +3,7 @@
 //! `-Infinity`. It panics on malformed input: the files are ours.
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 pub fn parse_json(text: &str) -> Value {
     let mut json = Json {

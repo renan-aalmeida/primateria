@@ -76,213 +76,213 @@ dependencies = [
 ]
 
 [[package]]
-name = "midas-core"
-version = "1.0.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "midas-format-aiff"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-bmp"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-cbor"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-csv"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-flac"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-gif"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-ico"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-jpeg"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-json"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-markdown"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-mp3"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-msgpack"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-png"
-version = "1.0.0"
-dependencies = [
- "midas-core",
- "miniz_oxide",
-]
-
-[[package]]
-name = "midas-format-pnm"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-qoi"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-tga"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-tiff"
-version = "1.0.0"
-dependencies = [
- "midas-core",
- "miniz_oxide",
-]
-
-[[package]]
-name = "midas-format-toml"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-vorbis"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-wav"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-webp"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-xml"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-format-yaml"
-version = "1.0.0"
-dependencies = [
- "midas-core",
-]
-
-[[package]]
-name = "midas-fuzz"
-version = "1.0.0"
-dependencies = [
- "libfuzzer-sys",
- "midas-core",
- "midas-format-aiff",
- "midas-format-bmp",
- "midas-format-cbor",
- "midas-format-csv",
- "midas-format-flac",
- "midas-format-gif",
- "midas-format-ico",
- "midas-format-jpeg",
- "midas-format-json",
- "midas-format-markdown",
- "midas-format-mp3",
- "midas-format-msgpack",
- "midas-format-png",
- "midas-format-pnm",
- "midas-format-qoi",
- "midas-format-tga",
- "midas-format-tiff",
- "midas-format-toml",
- "midas-format-vorbis",
- "midas-format-wav",
- "midas-format-webp",
- "midas-format-xml",
- "midas-format-yaml",
-]
-
-[[package]]
 name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
 dependencies = [
  "adler2",
+]
+
+[[package]]
+name = "primateria-core"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "primateria-format-aiff"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-bmp"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-cbor"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-csv"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-flac"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-gif"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-ico"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-jpeg"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-json"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-markdown"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-mp3"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-msgpack"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-png"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-pnm"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-qoi"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-tga"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-tiff"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-toml"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-vorbis"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-wav"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-webp"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-xml"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-yaml"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-fuzz"
+version = "0.1.0"
+dependencies = [
+ "libfuzzer-sys",
+ "primateria-core",
+ "primateria-format-aiff",
+ "primateria-format-bmp",
+ "primateria-format-cbor",
+ "primateria-format-csv",
+ "primateria-format-flac",
+ "primateria-format-gif",
+ "primateria-format-ico",
+ "primateria-format-jpeg",
+ "primateria-format-json",
+ "primateria-format-markdown",
+ "primateria-format-mp3",
+ "primateria-format-msgpack",
+ "primateria-format-png",
+ "primateria-format-pnm",
+ "primateria-format-qoi",
+ "primateria-format-tga",
+ "primateria-format-tiff",
+ "primateria-format-toml",
+ "primateria-format-vorbis",
+ "primateria-format-wav",
+ "primateria-format-webp",
+ "primateria-format-xml",
+ "primateria-format-yaml",
 ]
 
 [[package]]

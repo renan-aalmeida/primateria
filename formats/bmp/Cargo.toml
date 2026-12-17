@@ -1,6 +1,6 @@
 [package]
-name = "midas-format-bmp"
-description = "Midas BMP format crate (BMP decode, 32-bpp V4 encode)"
+name = "primateria-format-bmp"
+description = "Primateria BMP format crate (BMP decode, 32-bpp V4 encode)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true
 
 [dev-dependencies]
 image.workspace = true

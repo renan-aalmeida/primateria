@@ -1,9 +1,9 @@
 [package]
-name = "midas-compare"
+name = "primateria-compare"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "Midas against popular libraries: speed, reliability and footprint. Manual, never run by CI."
+description = "Primateria against popular libraries: speed, reliability and footprint. Manual, never run by CI."
 
 # Detached from the root workspace, like fuzz/: the competitor crates must stay
 # out of the main Cargo.lock and out of the Rust 1.88 MSRV check.
@@ -11,12 +11,12 @@ description = "Midas against popular libraries: speed, reliability and footprint
 resolver = "2"
 
 [dependencies]
-midas = { path = "../midas" }
+primateria = { path = "../primateria" }
 
-# Images: `image` is the crate most Rust projects reach for. No rayon: single thread, like Midas.
+# Images: `image` is the crate most Rust projects reach for. No rayon: single thread, like Primateria.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga"] }
 
-# Audio: symphonia decodes every Midas audio format; hound and flacenc are the usual writers.
+# Audio: symphonia decodes every Primateria audio format; hound and flacenc are the usual writers.
 symphonia = { version = "0.6", default-features = false, features = ["wav", "aiff", "pcm", "flac", "mp3", "ogg", "vorbis"] }
 hound = "3"
 flacenc = "0.5"

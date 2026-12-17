@@ -1,6 +1,6 @@
 //! Byte order, the 8-byte header and bounds-checked readers.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// Length of the classic TIFF header.
 pub(crate) const HEADER_LEN: usize = 8;

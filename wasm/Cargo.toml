@@ -1,6 +1,6 @@
 [package]
-name = "midas-wasm"
-description = "Midas WebAssembly bindings (wasm-bindgen)"
+name = "primateria-wasm"
+description = "Primateria WebAssembly bindings (wasm-bindgen)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,32 +12,32 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor", "markdown", "html"]
-png = ["midas/png"]
-webp = ["midas/webp"]
-jpeg = ["midas/jpeg"]
-bmp = ["midas/bmp"]
-gif = ["midas/gif"]
-tiff = ["midas/tiff"]
-ico = ["midas/ico"]
-pnm = ["midas/pnm"]
-qoi = ["midas/qoi"]
-tga = ["midas/tga"]
-wav = ["midas/wav"]
-aiff = ["midas/aiff"]
-flac = ["midas/flac"]
-mp3 = ["midas/mp3"]
-vorbis = ["midas/vorbis"]
-json = ["midas/json"]
-yaml = ["midas/yaml"]
-toml = ["midas/toml"]
-csv = ["midas/csv"]
-xml = ["midas/xml"]
-jsonl = ["midas/jsonl"]
-msgpack = ["midas/msgpack"]
-cbor = ["midas/cbor"]
-markdown = ["midas/markdown"]
-html = ["midas/html"]
+png = ["primateria/png"]
+webp = ["primateria/webp"]
+jpeg = ["primateria/jpeg"]
+bmp = ["primateria/bmp"]
+gif = ["primateria/gif"]
+tiff = ["primateria/tiff"]
+ico = ["primateria/ico"]
+pnm = ["primateria/pnm"]
+qoi = ["primateria/qoi"]
+tga = ["primateria/tga"]
+wav = ["primateria/wav"]
+aiff = ["primateria/aiff"]
+flac = ["primateria/flac"]
+mp3 = ["primateria/mp3"]
+vorbis = ["primateria/vorbis"]
+json = ["primateria/json"]
+yaml = ["primateria/yaml"]
+toml = ["primateria/toml"]
+csv = ["primateria/csv"]
+xml = ["primateria/xml"]
+jsonl = ["primateria/jsonl"]
+msgpack = ["primateria/msgpack"]
+cbor = ["primateria/cbor"]
+markdown = ["primateria/markdown"]
+html = ["primateria/html"]
 
 [dependencies]
-midas = { workspace = true }
+primateria = { workspace = true }
 wasm-bindgen = "0.2.130"

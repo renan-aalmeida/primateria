@@ -2,11 +2,11 @@
 //! path through a real `Registry`, and hostile input.
 
 use image::ImageFormat;
-use midas_core::{
+use primateria_core::{
     ColorSpace, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Image,
     ImageBuffer, Limits, Object, PixelFormat, Probe, Registry, Result,
 };
-use midas_format_ico::{IcoDecoder, IcoEncoder, IcoProbe};
+use primateria_format_ico::{IcoDecoder, IcoEncoder, IcoProbe};
 
 /// Every committed ICO fixture; see `src/fixture_gen.rs` for how each is made.
 const FIXTURES: [&str; 9] = [
@@ -30,7 +30,7 @@ fn fixture(name: &str) -> Vec<u8> {
 }
 
 /// ICO through the probe, PNG payloads through `png` (default: the real
-/// `midas_format_png::PngDecoder`).
+/// `primateria_format_png::PngDecoder`).
 fn registry_with(png: Box<dyn Decoder>) -> Registry {
     let mut registry = Registry::new();
     registry
@@ -41,7 +41,7 @@ fn registry_with(png: Box<dyn Decoder>) -> Registry {
 }
 
 fn registry() -> Registry {
-    registry_with(Box::new(midas_format_png::PngDecoder))
+    registry_with(Box::new(primateria_format_png::PngDecoder))
 }
 
 fn decode(registry: &Registry, bytes: &[u8], limits: &Limits) -> Result<Image> {

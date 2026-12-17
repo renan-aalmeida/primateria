@@ -1,6 +1,6 @@
 //! Ogg pages and packets (RFC 3533), for the first logical bitstream only.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 const CAPTURE: &[u8; 4] = b"OggS";
 const HEADER_LEN: usize = 27;

@@ -1,7 +1,7 @@
 //! Test-only ICO/CUR builders and fixture regeneration. Run with:
 //!
 //! ```text
-//! cargo test -p midas-format-ico --lib -- --ignored regenerate_fixtures
+//! cargo test -p primateria-format-ico --lib -- --ignored regenerate_fixtures
 //! ```
 //!
 //! This is the only place in the crate that touches the filesystem. It writes

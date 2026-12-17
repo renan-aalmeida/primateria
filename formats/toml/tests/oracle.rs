@@ -7,15 +7,15 @@
 
 mod support;
 
-use midas_core::{
+use primateria_core::{
     Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer,
     Limits, Object, Probe, Result,
 };
-use midas_format_toml::{TomlDecoder, TomlEncoder, TomlProbe};
+use primateria_format_toml::{TomlDecoder, TomlEncoder, TomlProbe};
 use support::{parse_json, same_value};
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 const FIXTURES: [&str; 10] = [
     "toml-spec-example.toml",
@@ -261,7 +261,7 @@ fn probe_is_weak_on_toml_and_no_on_json_yaml_and_others() {
         "[1, 2]\n",
         "[\n  \"a\"\n]\n",
         "{\"a\": 1}\n",
-        "name: midas\nlist:\n  - a\n",
+        "name: primateria\nlist:\n  - a\n",
         "- a\n- b\n",
         "%YAML 1.2\n---\na: 1\n",
     ] {

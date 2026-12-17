@@ -8,14 +8,14 @@
 //!
 //! `formats/json/fixtures.py` writes both. The tests never run Python.
 
-use midas_core::{
+use primateria_core::{
     Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Limits, Object, Probe,
     Result,
 };
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
-use midas_format_json::{JsonDecoder, JsonEncoder, JsonProbe};
+type Value = primateria_core::Value<'static>;
+use primateria_format_json::{JsonDecoder, JsonEncoder, JsonProbe};
 
 const FIXTURES: [&str; 7] = [
     "json-nested.json",

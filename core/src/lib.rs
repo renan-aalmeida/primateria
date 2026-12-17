@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas core: canonical image, audio and data IR, format traits, registry
+//! Primateria core: canonical image, audio and data IR, format traits, registry
 //! and limits.
 
 mod audio;

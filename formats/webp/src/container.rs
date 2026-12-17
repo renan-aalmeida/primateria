@@ -1,4 +1,4 @@
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 pub(crate) const RIFF_HEADER_LEN: usize = 12;
 

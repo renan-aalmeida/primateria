@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas PNM format crate: PBM, PGM, PPM and PAM (Netpbm).
+//! Primateria PNM format crate: PBM, PGM, PPM and PAM (Netpbm).
 //!
 //! Decoding reads the first image of a P1-P7 file. `#` comments run to the
 //! end of the line wherever whitespace is allowed, in the header and in plain

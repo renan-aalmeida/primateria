@@ -28,4 +28,4 @@ make aiff-sowt.aifc s16le "$(tone 16000 2)" -c:a pcm_s16le
 make aiff-fl32.aifc f32le "$(tone 48000 1)" -c:a pcm_f32be
 # NAME and ANNO chunks before COMM, an ID3 chunk after SSND.
 make aiff-extra-chunks.aiff s16le "$(tone 22050 1)" -c:a pcm_s16be \
-    -metadata title=Midas -metadata comment="extra chunks" -write_id3v2 1
+    -metadata title=Primateria -metadata comment="extra chunks" -write_id3v2 1

@@ -1,6 +1,6 @@
 //! Tests against Python 3.13's expat and ElementTree as the oracle, through
 //! committed files: each `xml-<name>.xml.json` is `formats/xml/fixtures.py`'s
-//! mapping of `xml-<name>.xml` by the Midas XML convention. The script also
+//! mapping of `xml-<name>.xml` by the Primateria XML convention. The script also
 //! wrote `xml-newlines.xml` and `xml-catalog.xml`, and its docstring lists
 //! where Python is not an independent check.
 //!
@@ -12,14 +12,14 @@
 
 mod support;
 
-use midas_core::{
+use primateria_core::{
     Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Limits, Object, Probe,
     Result,
 };
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
-use midas_format_xml::{XmlDecoder, XmlEncoder, XmlProbe};
+type Value = primateria_core::Value<'static>;
+use primateria_format_xml::{XmlDecoder, XmlEncoder, XmlProbe};
 
 const FIXTURES: [&str; 10] = [
     "xml-rss.xml",

@@ -1,7 +1,7 @@
 //! JSON encoder: Python's `json.dumps(value, indent=2, ensure_ascii=False)`,
 //! byte for byte, plus a final newline.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct JsonEncoder;
@@ -208,7 +208,7 @@ fn exact_precision(x: f64, exponent: i32) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use midas_core::{Class, Image, ImageBuffer};
+    use primateria_core::{Class, Image, ImageBuffer};
 
     use super::*;
 

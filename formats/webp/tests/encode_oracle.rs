@@ -1,7 +1,7 @@
 //! Differential tests: `image` decodes the WebP our encoder writes.
 
-use midas_core::{EncodeOptions, Encoder, Image, ImageBuffer, Object};
-use midas_format_webp::WebpEncoder;
+use primateria_core::{EncodeOptions, Encoder, Image, ImageBuffer, Object};
+use primateria_format_webp::WebpEncoder;
 
 fn encode(width: u32, height: u32, data: &[u8]) -> Vec<u8> {
     let buffer = ImageBuffer::rgba8(width, height, data.to_vec()).expect("buffer");

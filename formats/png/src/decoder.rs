@@ -1,7 +1,7 @@
 //! PNG decoder: every colour type and bit depth, plain or Adam7, into `Rgba8`.
 //! For APNG only the default image (IDAT) is decoded.
 
-use midas_core::{exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
+use primateria_core::{exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
 
 use crate::encoder::PNG_SIGNATURE;
 use crate::reader::ChunkReader;
@@ -580,7 +580,7 @@ mod tests {
         assert_eq!(phys_dpi(&phys(0, 2835, 1)), None);
         assert_eq!(phys_dpi(&phys(2835, 2835, 1)[..8]), None);
     }
-    use midas_core::{Decoder, Limits};
+    use primateria_core::{Decoder, Limits};
 
     fn ihdr_bytes(
         width: u32,

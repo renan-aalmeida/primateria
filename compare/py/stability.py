@@ -1,9 +1,9 @@
-"""Compares two speed runs: how much each Midas ÷ other ratio moved.
+"""Compares two speed runs: how much each Primateria ÷ other ratio moved.
 
 Usage: python py/stability.py RUN1_DIR RUN2_DIR [THRESHOLD_PERCENT]
 
 Reads every results CSV with the speed header in both folders, pairs each
-Midas row with each other lib's row of the same (format, op, input), and
+Primateria row with each other lib's row of the same (format, op, input), and
 prints the groups whose ratio changed by more than the threshold (default 5).
 Exit code 0 always: this reports, it does not judge.
 """
@@ -29,11 +29,11 @@ def load(folder):
 def ratios(rows):
     out = {}
     for (cls, fmt, op, inp, lib), ns in rows.items():
-        if lib == "midas":
+        if lib == "primateria":
             continue
-        midas = rows.get((cls, fmt, op, inp, "midas"))
-        if midas:
-            out[(cls, fmt, op, inp, lib)] = ns / midas  # above 1: Midas faster
+        primateria = rows.get((cls, fmt, op, inp, "primateria"))
+        if primateria:
+            out[(cls, fmt, op, inp, lib)] = ns / primateria  # above 1: Primateria faster
     return out
 
 

@@ -8,7 +8,7 @@ Each `toml-<name>.toml` is read with `tomllib` and written next to it as JSON
 (2-space indent, UTF-8, LF, final newline). JSON has no datetimes and no
 inf/nan, so:
 
-- a datetime, date or time becomes the text Midas keeps: `T` between date and
+- a datetime, date or time becomes the text Primateria keeps: `T` between date and
   time, `Z` for a zero offset, else `+HH:MM`/`-HH:MM`, and the fraction as six
   microsecond digits with trailing zeros cut. tomllib keeps only microseconds
   and does not say how the source spelled the offset, so the fixtures use

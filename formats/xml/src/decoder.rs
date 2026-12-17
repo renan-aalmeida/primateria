@@ -1,11 +1,11 @@
 //! XML decoder: a non-validating XML 1.0 parser with an explicit element
-//! stack, mapped to `Value` by the Midas XML convention (see the crate docs).
+//! stack, mapped to `Value` by the Primateria XML convention (see the crate docs).
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use midas_core::text::decode_text;
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
+use primateria_core::text::decode_text;
+use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
 use crate::chars::{is_name_char, is_name_start, is_space, is_xml_char};
 
@@ -17,7 +17,7 @@ const BAD_DECL: &str = "xml: bad XML declaration";
 const LINEAR: usize = 16;
 
 /// Decodes well-formed XML 1.0 in UTF-8, or in UTF-16 with a BOM, into
-/// `Object::Data`, by the Midas XML convention.
+/// `Object::Data`, by the Primateria XML convention.
 ///
 /// Errors:
 /// - core's `check_input_len`, `check_data_depth` (per element nesting, the
@@ -636,7 +636,7 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    /// A closed element's content, by the Midas XML convention.
+    /// A closed element's content, by the Primateria XML convention.
     fn finish(&mut self, mut frame: Frame<'a>) -> Result<Value<'a>> {
         if frame.map.is_empty() {
             self.spare.push(frame.map);

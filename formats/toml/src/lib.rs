@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas TOML data format crate: decode and encode TOML 1.0
+//! Primateria TOML data format crate: decode and encode TOML 1.0
 //! (<https://toml.io/en/v1.0.0>).
 //!
 //! Decoding gives a `Value::Map` whose keys keep source order. Every TOML 1.0

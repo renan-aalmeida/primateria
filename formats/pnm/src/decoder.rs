@@ -1,6 +1,6 @@
 //! PNM decoder: the first image of a P1-P7 file, every sample scaled to 8 bits.
 
-use midas_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
+use primateria_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
 
 use crate::header::{parse_header, Cursor, TRUNCATED};
 
@@ -118,7 +118,7 @@ fn raw_samples(raster: &[u8], count: usize, maxval: u32) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use midas_core::{ColorSpace, Limits, PixelFormat};
+    use primateria_core::{ColorSpace, Limits, PixelFormat};
 
     fn decode(input: &[u8]) -> Result<Image> {
         decode_with(input, &Limits::default())
@@ -202,7 +202,7 @@ mod tests {
     #[test]
     fn a_comment_right_after_a_number_ends_it() {
         // `image` reads this width as 43 (it drops the newline with the
-        // comment); libnetpbm and Midas read 4, then 3.
+        // comment); libnetpbm and Primateria read 4, then 3.
         let image = decode(b"P2 4# comment\n3 255\n0 0 0 0 0 0 0 0 0 0 0 0").unwrap();
         assert_eq!((image.buffer.width, image.buffer.height), (4, 3));
     }

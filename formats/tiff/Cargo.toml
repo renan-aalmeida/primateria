@@ -1,6 +1,6 @@
 [package]
-name = "midas-format-tiff"
-description = "Midas TIFF format crate (strip, tiled, planar, 16-bit and YCbCr decode; baseline LE encode)"
+name = "primateria-format-tiff"
+description = "Primateria TIFF format crate (strip, tiled, planar, 16-bit and YCbCr decode; baseline LE encode)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true
 miniz_oxide.workspace = true
 
 [dev-dependencies]

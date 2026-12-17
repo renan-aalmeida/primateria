@@ -7,13 +7,13 @@
 
 use std::collections::HashMap;
 
-use midas_core::text::{decode_text, InvalidText};
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
+use primateria_core::text::{decode_text, InvalidText};
+use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
 
 use crate::schema::resolve_plain;
 
 /// Every value this module builds owns its strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 /// Decodes one YAML document into `Object::Data`; the subset and its errors
 /// are in the crate docs.

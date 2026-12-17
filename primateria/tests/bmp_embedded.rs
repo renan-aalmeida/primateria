@@ -3,7 +3,7 @@
 //! dependency.
 #![cfg(all(feature = "bmp", feature = "png", feature = "jpeg"))]
 
-use midas::{DecodeContext, Error, FormatId, Limits, Object};
+use primateria::{DecodeContext, Error, FormatId, Limits, Object};
 
 const BI_JPEG: u32 = 4;
 const BI_PNG: u32 = 5;
@@ -36,8 +36,8 @@ fn wrap(compression: u32, width: u32, height: u32, payload: &[u8]) -> Vec<u8> {
     bmp
 }
 
-fn decode(bytes: &[u8]) -> midas::Result<Object> {
-    midas::registry().decode(bytes, &Limits::default())
+fn decode(bytes: &[u8]) -> primateria::Result<Object> {
+    primateria::registry().decode(bytes, &Limits::default())
 }
 
 /// The fixture, its decoded image, and a BMP wrapping it at the same size.
@@ -52,20 +52,20 @@ fn wrapped(compression: u32, name: &str) -> (Object<'static>, Vec<u8>) {
 #[test]
 fn bmp_wrapping_png_decodes_like_the_png() {
     let (direct, bmp) = wrapped(BI_PNG, "png-rgba8.png");
-    assert_eq!(midas::registry().probe(&bmp), Some(FormatId::Bmp));
+    assert_eq!(primateria::registry().probe(&bmp), Some(FormatId::Bmp));
     assert_eq!(decode(&bmp).expect("bmp decodes"), direct);
 }
 
 #[test]
 fn bmp_wrapping_jpeg_decodes_like_the_jpeg() {
     let (direct, bmp) = wrapped(BI_JPEG, "baseline-444.jpg");
-    assert_eq!(midas::registry().probe(&bmp), Some(FormatId::Bmp));
+    assert_eq!(primateria::registry().probe(&bmp), Some(FormatId::Bmp));
     assert_eq!(decode(&bmp).expect("bmp decodes"), direct);
 }
 
 #[test]
 fn embedded_payload_without_a_registry_is_unsupported() {
-    let registry = midas::registry();
+    let registry = primateria::registry();
     let bmp_decoder = registry.decoder(FormatId::Bmp).expect("bmp decoder");
     for (compression, name) in [(BI_PNG, "png-rgba8.png"), (BI_JPEG, "baseline-444.jpg")] {
         let (_, bmp) = wrapped(compression, name);

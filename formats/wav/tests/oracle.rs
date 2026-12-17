@@ -3,11 +3,11 @@
 //! is ffmpeg's decode of it as raw PCM (`-f u8`/`s16le`/`s24le`/`s32le`/
 //! `f32le`). The commands are in `formats/wav/fixtures.sh`.
 
-use midas_core::{
+use primateria_core::{
     Audio, AudioBuffer, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Limits,
     Object, Probe, Result, Samples,
 };
-use midas_format_wav::{WavDecoder, WavEncoder, WavProbe};
+use primateria_format_wav::{WavDecoder, WavEncoder, WavProbe};
 
 /// (file, sample rate, channels, bits, float)
 const FIXTURES: [(&str, u32, u16, u16, bool); 7] = [

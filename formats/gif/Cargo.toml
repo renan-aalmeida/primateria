@@ -1,6 +1,6 @@
 [package]
-name = "midas-format-gif"
-description = "Midas GIF format crate (first-frame GIF87a/GIF89a decode, single-frame GIF89a encode)"
+name = "primateria-format-gif"
+description = "Primateria GIF format crate (first-frame GIF87a/GIF89a decode, single-frame GIF89a encode)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 readme.workspace = true
 
 [dependencies]
-midas-core.workspace = true
+primateria-core.workspace = true
 
 [dev-dependencies]
 image.workspace = true

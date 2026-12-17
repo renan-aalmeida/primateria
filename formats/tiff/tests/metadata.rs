@@ -2,11 +2,11 @@
 //! crate as the oracle for the profile.
 
 use image::ImageDecoder;
-use midas_core::{
+use primateria_core::{
     DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Metadata, Object,
     PixelFormat,
 };
-use midas_format_tiff::{TiffDecoder, TiffEncoder};
+use primateria_format_tiff::{TiffDecoder, TiffEncoder};
 
 /// A stand-in profile of odd length: only the header fields the encoder looks at are real.
 fn profile(space: &[u8; 4]) -> Vec<u8> {

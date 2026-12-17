@@ -20,7 +20,7 @@ RESULTS = Path(os.environ.get("COMPARE_RESULTS", COMPARE / "results"))
 CSV_HEADER = "class,format,op,input,file_bytes,work,work_unit,lib,median_ns,runs,peak_bytes,note"
 LIB = "c:libsndfile"
 INPUT = "music"
-# (file extension, Midas format name)
+# (file extension, Primateria format name)
 DECODE = [("wav", "wav"), ("aiff", "aiff"), ("flac", "flac"), ("mp3", "mp3"), ("ogg", "vorbis")]
 ENCODE = [("wav", "WAV"), ("flac", "FLAC"), ("aiff", "AIFF")]
 

@@ -28,45 +28,45 @@ members = [
     "formats/html",
     "cli",
     "benches",
-    "midas",
+    "primateria",
     "wasm",
 ]
 exclude = ["fuzz", "compare"]
 
 [workspace.package]
-version = "1.0.0"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 
 [workspace.dependencies]
-midas-core = { path = "core", version = "1.0.0" }
-midas-format-png = { path = "formats/png", version = "1.0.0" }
-midas-format-webp = { path = "formats/webp", version = "1.0.0" }
-midas-format-jpeg = { path = "formats/jpeg", version = "1.0.0" }
-midas-format-bmp = { path = "formats/bmp", version = "1.0.0" }
-midas-format-gif = { path = "formats/gif", version = "1.0.0" }
-midas-format-tiff = { path = "formats/tiff", version = "1.0.0" }
-midas-format-ico = { path = "formats/ico", version = "1.0.0" }
-midas-format-pnm = { path = "formats/pnm", version = "1.0.0" }
-midas-format-qoi = { path = "formats/qoi", version = "1.0.0" }
-midas-format-tga = { path = "formats/tga", version = "1.0.0" }
-midas-format-wav = { path = "formats/wav", version = "1.0.0" }
-midas-format-aiff = { path = "formats/aiff", version = "1.0.0" }
-midas-format-flac = { path = "formats/flac", version = "1.0.0" }
-midas-format-mp3 = { path = "formats/mp3", version = "1.0.0" }
-midas-format-vorbis = { path = "formats/vorbis", version = "1.0.0" }
-midas-format-json = { path = "formats/json", version = "1.0.0" }
-midas-format-yaml = { path = "formats/yaml", version = "1.0.0" }
-midas-format-toml = { path = "formats/toml", version = "1.0.0" }
-midas-format-csv = { path = "formats/csv", version = "1.0.0" }
-midas-format-xml = { path = "formats/xml", version = "1.0.0" }
-midas-format-msgpack = { path = "formats/msgpack", version = "1.0.0" }
-midas-format-cbor = { path = "formats/cbor", version = "1.0.0" }
-midas-format-markdown = { path = "formats/markdown", version = "1.0.0" }
-midas-format-html = { path = "formats/html", version = "1.0.0" }
-midas = { path = "midas", version = "1.0.0", default-features = false }
+primateria-core = { path = "core", version = "0.1.0" }
+primateria-format-png = { path = "formats/png", version = "0.1.0" }
+primateria-format-webp = { path = "formats/webp", version = "0.1.0" }
+primateria-format-jpeg = { path = "formats/jpeg", version = "0.1.0" }
+primateria-format-bmp = { path = "formats/bmp", version = "0.1.0" }
+primateria-format-gif = { path = "formats/gif", version = "0.1.0" }
+primateria-format-tiff = { path = "formats/tiff", version = "0.1.0" }
+primateria-format-ico = { path = "formats/ico", version = "0.1.0" }
+primateria-format-pnm = { path = "formats/pnm", version = "0.1.0" }
+primateria-format-qoi = { path = "formats/qoi", version = "0.1.0" }
+primateria-format-tga = { path = "formats/tga", version = "0.1.0" }
+primateria-format-wav = { path = "formats/wav", version = "0.1.0" }
+primateria-format-aiff = { path = "formats/aiff", version = "0.1.0" }
+primateria-format-flac = { path = "formats/flac", version = "0.1.0" }
+primateria-format-mp3 = { path = "formats/mp3", version = "0.1.0" }
+primateria-format-vorbis = { path = "formats/vorbis", version = "0.1.0" }
+primateria-format-json = { path = "formats/json", version = "0.1.0" }
+primateria-format-yaml = { path = "formats/yaml", version = "0.1.0" }
+primateria-format-toml = { path = "formats/toml", version = "0.1.0" }
+primateria-format-csv = { path = "formats/csv", version = "0.1.0" }
+primateria-format-xml = { path = "formats/xml", version = "0.1.0" }
+primateria-format-msgpack = { path = "formats/msgpack", version = "0.1.0" }
+primateria-format-cbor = { path = "formats/cbor", version = "0.1.0" }
+primateria-format-markdown = { path = "formats/markdown", version = "0.1.0" }
+primateria-format-html = { path = "formats/html", version = "0.1.0" }
+primateria = { path = "primateria", version = "0.1.0", default-features = false }
 miniz_oxide = "0.9"
 thiserror = "2"
 image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "tga"] }

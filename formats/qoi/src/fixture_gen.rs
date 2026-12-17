@@ -1,7 +1,7 @@
 //! Test-only fixture regeneration with ffmpeg 6.0 on PATH. Run with:
 //!
 //! ```text
-//! cargo test -p midas-format-qoi --lib -- --ignored regenerate_fixtures
+//! cargo test -p primateria-format-qoi --lib -- --ignored regenerate_fixtures
 //! ```
 //!
 //! This is the only place in the crate that touches the filesystem. Each

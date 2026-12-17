@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas JPEG format crate. Decodes 8-bit Huffman-coded sequential
+//! Primateria JPEG format crate. Decodes 8-bit Huffman-coded sequential
 //! (`SOF0`/`SOF1`, interleaved or not) and progressive (`SOF2`) JPEG;
 //! arithmetic coding, 12-bit, lossless, hierarchical and CMYK are refused
 //! as unsupported.

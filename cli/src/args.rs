@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use midas::{EncodeOptions, FormatId, Subsampling};
+use primateria::{EncodeOptions, FormatId, Subsampling};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -29,12 +29,12 @@ pub(crate) enum ParseOutcome {
 
 pub(crate) const USAGE: &str = "\
 usage:
-  midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>]
+  prima convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>]
                 [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
-  midas probe <input>
-  midas info <input>
-  midas formats
-  midas help
+  prima probe <input>
+  prima info <input>
+  prima formats
+  prima help
 
 convert, probe and info detect the source format from the content; when that
 is ambiguous, the input file's extension decides. info decodes the file and
@@ -53,7 +53,7 @@ convert options:
   --bitrate <kbps>       MP3 bitrate: 32, 40, 48, 56, 64, 80, 96, 112, 128, 160,
                          192, 224, 256 or 320; default 192
 
-run 'midas formats' to list the formats compiled into this build, with their class
+run 'prima formats' to list the formats compiled into this build, with their class
 (a file converts only to formats of its own class)
 exit codes: 0 ok, 1 conversion error, 2 usage";
 

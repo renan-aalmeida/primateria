@@ -1,4 +1,4 @@
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// Reads bits LSB-first inside each byte, little-endian across bytes.
 /// `read_bits(n)` yields the first stream bit as bit 0 of the result.

@@ -1,6 +1,6 @@
 //! MSB-first bit reading and writing, and the two frame CRCs.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 const TRUNCATED: Error = Error::Corrupt("flac: truncated data");
 

@@ -3,7 +3,7 @@
 //! else; format crates never depend on each other, so the json crate is out.
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 pub fn parse_json(text: &str) -> Value {
     let mut parser = Parser {

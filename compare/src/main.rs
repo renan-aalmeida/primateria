@@ -1,16 +1,16 @@
 use std::path::PathBuf;
 
-use midas_compare::{merge, read_csv, reliability, report, speed, write_csv};
+use primateria_compare::{merge, read_csv, reliability, report, speed, write_csv};
 
-type Run = fn(bool) -> Vec<midas_compare::Row>;
+type Run = fn(bool) -> Vec<primateria_compare::Row>;
 
 const USAGE: &str = "\
 usage:
-  midas-compare speed <images|audio|data|all> [--quick]
-  midas-compare reliability <suites|hostile|all> [--quick]
-  midas-compare merge <pass-dir>...          (each cell's median across passes, into results/)
-  midas-compare report
-  midas-compare one <lib> <format> <file>   (child process for `reliability hostile`)
+  primateria-compare speed <images|audio|data|all> [--quick]
+  primateria-compare reliability <suites|hostile|all> [--quick]
+  primateria-compare merge <pass-dir>...          (each cell's median across passes, into results/)
+  primateria-compare report
+  primateria-compare one <lib> <format> <file>   (child process for `reliability hostile`)
 
 --quick only checks that the code runs: never publish its numbers.";
 

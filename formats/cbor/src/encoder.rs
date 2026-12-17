@@ -1,7 +1,7 @@
 //! CBOR encoder: definite lengths in their shortest form (RFC 8949 section
 //! 4.2.1 for integers and lengths), every float as a double.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Value};
 
 use crate::datetime::is_date_time;
 
@@ -95,7 +95,7 @@ fn head(out: &mut Vec<u8>, major: u8, argument: u64) {
 mod tests {
     use super::*;
     use crate::CborDecoder;
-    use midas_core::{DecodeContext, Decoder, Limits};
+    use primateria_core::{DecodeContext, Decoder, Limits};
 
     fn encode(value: &Value) -> String {
         let bytes = CborEncoder

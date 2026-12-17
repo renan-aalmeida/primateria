@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas BMP format crate: decode every common BMP variant, encode 32-bpp V4.
+//! Primateria BMP format crate: decode every common BMP variant, encode 32-bpp V4.
 //!
 //! Decoding accepts `BITMAPCOREHEADER` (12 bytes, 1/4/8/24 bpp) and
 //! `BITMAPINFOHEADER`/V2/V3/V4/V5 (40/52/56/108/124 bytes, 1/4/8/16/24/32

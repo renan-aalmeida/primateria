@@ -1,6 +1,6 @@
-//! Shared harness for `midas-compare`: inputs, timing, peak memory and result rows.
+//! Shared harness for `primateria-compare`: inputs, timing, peak memory and result rows.
 //!
-//! Not a Midas crate: it needs `unsafe` for the counting allocator below.
+//! Not a Primateria crate: it needs `unsafe` for the counting allocator below.
 
 pub mod reliability;
 pub mod report;
@@ -153,7 +153,7 @@ pub fn measure<R>(quick: bool, mut f: impl FnMut() -> R) -> Measurement {
 pub struct Row {
     /// "image", "audio" or "data".
     pub class: String,
-    /// Midas format name: "jpeg", "flac", "json"...
+    /// Primateria format name: "jpeg", "flac", "json"...
     pub format: String,
     /// "decode" or "encode".
     pub op: String,
@@ -165,7 +165,7 @@ pub struct Row {
     pub work: u64,
     /// "px", "samples" or "B".
     pub work_unit: String,
-    /// "midas", "image", "symphonia", "pillow"...
+    /// "primateria", "image", "symphonia", "pillow"...
     pub lib: String,
     pub median_ns: u64,
     pub runs: u32,
@@ -354,16 +354,16 @@ mod tests {
             Row::new("image", "png", "decode", "k", 1, 1, "px", lib, &m)
         };
         let passes = vec![
-            vec![row("midas", 10, 5), row("image", 7, 1)],
-            vec![row("midas", 90, 6), row("image", 8, 1)],
-            vec![row("midas", 20, 4), row("image", 6, 1)],
+            vec![row("primateria", 10, 5), row("image", 7, 1)],
+            vec![row("primateria", 90, 6), row("image", 8, 1)],
+            vec![row("primateria", 20, 4), row("image", 6, 1)],
         ];
         let merged = merge(&passes);
         let got: Vec<_> = merged
             .iter()
             .map(|r| (r.lib.as_str(), r.median_ns, r.runs, r.peak_bytes))
             .collect();
-        assert_eq!(got, [("midas", 20, 9, 6), ("image", 7, 9, 1)]);
+        assert_eq!(got, [("primateria", 20, 9, 6), ("image", 7, 9, 1)]);
     }
 
     #[test]
@@ -374,7 +374,7 @@ mod tests {
             peak_bytes: 4096,
         };
         let row = Row::new(
-            "image", "png", "decode", "kodim23", 600_000, 393_216, "px", "midas", &m,
+            "image", "png", "decode", "kodim23", 600_000, 393_216, "px", "primateria", &m,
         )
         .note("max diff 0, exact");
         let back = Row::from_csv(&row.to_csv()).unwrap();

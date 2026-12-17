@@ -1,5 +1,5 @@
 //! Regenerates the committed fixtures. Run:
-//!   cargo run -p midas-format-webp --example gen_fixtures
+//!   cargo run -p primateria-format-webp --example gen_fixtures
 //!
 //! The lossy `webp-*.webp` fixtures need `ffmpeg` built with libwebp on `PATH`.
 

@@ -1,6 +1,6 @@
 //! Compression dispatch and photometric expansion to RGBA.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::header::ByteOrder;
 use crate::{deflate, lzw, packbits};

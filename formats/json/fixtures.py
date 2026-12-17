@@ -19,7 +19,7 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
 NESTED = (
-    '{"store":{"name":"Midas","open":true,"rating":4.5,"owner":null,\r\n'
+    '{"store":{"name":"Primateria","open":true,"rating":4.5,"owner":null,\r\n'
     '\t"departments":[{"id":1,"items":[{"sku":"A-1","tags":["x","y"],"price":9.99},'
     '{"sku":"B-2","tags":[],"price":10}]},\r\n'
     '  {"id":2,"items":[],"meta":{"a":{"b":{"c":[1,[2,[3,[4]]]]}}}}],\n'

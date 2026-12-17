@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Midas WebP format crate: decodes still VP8L, VP8 and VP8X (with ALPH) files;
+//! Primateria WebP format crate: decodes still VP8L, VP8 and VP8X (with ALPH) files;
 //! encodes VP8L.
 
 mod alpha;

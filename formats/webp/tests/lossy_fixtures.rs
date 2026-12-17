@@ -1,10 +1,10 @@
 //! Oracle differential tests on the lossy fixtures (`image`, i.e. image-webp, decodes
 //! them with libwebp-style fancy upsampling). Regenerate the fixtures with
-//! `cargo run -p midas-format-webp --example gen_fixtures`.
+//! `cargo run -p primateria-format-webp --example gen_fixtures`.
 //! Run with `--nocapture` to see the per-fixture diff statistics.
 
-use midas_core::{DecodeContext, Decoder, Limits};
-use midas_format_webp::WebpDecoder;
+use primateria_core::{DecodeContext, Decoder, Limits};
+use primateria_format_webp::WebpDecoder;
 
 const LOSSY: [&str; 13] = [
     "webp-lossy-q75-64x64.webp",

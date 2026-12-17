@@ -12,14 +12,14 @@
 
 mod support;
 
-use midas_core::{
+use primateria_core::{
     Class, Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Image, ImageBuffer,
     Limits, Object, Probe, Result,
 };
 
 /// Test values own their strings.
-type Value = midas_core::Value<'static>;
-use midas_format_csv::{CsvDecoder, CsvEncoder, CsvProbe};
+type Value = primateria_core::Value<'static>;
+use primateria_format_csv::{CsvDecoder, CsvEncoder, CsvProbe};
 
 const FIXTURES: [&str; 9] = [
     "simple",
@@ -527,17 +527,17 @@ fn column_names_repeated_per_row_are_bounded() {
 /// Writes our encoder's output for every fixture, for Python's csv.reader:
 ///
 /// ```text
-/// cargo test -p midas-format-csv --test oracle -- --ignored write_encoded_fixtures
+/// cargo test -p primateria-format-csv --test oracle -- --ignored write_encoded_fixtures
 /// python formats/csv/fixtures.py check <the directory it prints>
 /// ```
 #[test]
 #[ignore]
 fn write_encoded_fixtures() {
-    let dir = std::env::temp_dir().join("midas-csv-check");
+    let dir = std::env::temp_dir().join("primateria-csv-check");
     std::fs::create_dir_all(&dir).unwrap();
     for name in FIXTURES {
         let ours = encode(&decode(source(name)).unwrap()).unwrap();
-        std::fs::write(dir.join(format!("csv-{name}.csv.midas")), ours).unwrap();
+        std::fs::write(dir.join(format!("csv-{name}.csv.primateria")), ours).unwrap();
     }
     println!("{}", dir.display());
 }

@@ -1,6 +1,6 @@
 //! VP8L (lossless) encoder: literals + LZ77 + colour cache, no transforms.
 
-use midas_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
+use primateria_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
 
 use crate::bitwriter::BitWriter;
 use crate::decoder::{prefix_code_for, ColorCache, DistanceCodes};
@@ -306,7 +306,7 @@ fn container(chunks: &[([u8; 4], &[u8])]) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::decoder::WebpDecoder;
-    use midas_core::{
+    use primateria_core::{
         ColorSpace, DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits,
         Metadata, Object, PixelFormat,
     };

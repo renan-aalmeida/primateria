@@ -1,4 +1,4 @@
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 use crate::crc::crc32_parts;
 
@@ -70,7 +70,7 @@ impl<'a> Iterator for ChunkReader<'a> {
 mod tests {
     use super::*;
     use crate::chunk::write_chunk;
-    use midas_core::Error;
+    use primateria_core::Error;
 
     fn collect(chunks: &[u8]) -> Vec<([u8; 4], Vec<u8>)> {
         let mut out = Vec::new();

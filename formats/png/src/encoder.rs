@@ -1,4 +1,4 @@
-use midas_core::{
+use primateria_core::{
     EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
 };
 
@@ -182,7 +182,7 @@ fn subtract(
 mod tests {
     use super::*;
     use crate::unfilter::{apply_filter, unfilter};
-    use midas_core::{Image, ImageBuffer};
+    use primateria_core::{Image, ImageBuffer};
 
     fn encode(width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
         let buffer = ImageBuffer::rgba8(width, height, data).unwrap();

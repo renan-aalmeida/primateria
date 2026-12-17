@@ -1,4 +1,4 @@
-//! Speed: Midas against the popular crate of each class, same input, one thread.
+//! Speed: Primateria against the popular crate of each class, same input, one thread.
 //!
 //! Every module checks that both libraries produce the same output before it
 //! times anything, and says so in the row's note.

@@ -4,7 +4,7 @@
 //! and returns the value and the index just past the closing quotes. The
 //! source has CRLF already turned into LF, so a raw CR is a control character.
 
-use midas_core::{Error, Result};
+use primateria_core::{Error, Result};
 
 /// The string of any kind starting at `src[at]`, a `"` or a `'`.
 pub(crate) fn string(src: &str, at: usize) -> Result<(String, usize)> {

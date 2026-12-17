@@ -1,6 +1,6 @@
 #![deny(unsafe_code)]
-use midas_benches::{fixture, pixel_count, synthetic_image, SMALL_SIZE};
-use midas_core::PixelFormat;
+use primateria_benches::{fixture, pixel_count, synthetic_image, SMALL_SIZE};
+use primateria_core::PixelFormat;
 
 #[test]
 fn fixture_reads_committed_bytes() {

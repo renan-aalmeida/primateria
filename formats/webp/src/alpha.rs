@@ -1,6 +1,6 @@
 //! `ALPH` chunk: the alpha plane of a lossy image (WebP container spec, "Alpha").
 
-use midas_core::{Error, Limits, Result};
+use primateria_core::{Error, Limits, Result};
 
 use crate::bitreader::BitReader;
 use crate::decoder::{decode_image_stream, StreamLevel};

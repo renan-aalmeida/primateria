@@ -1,8 +1,8 @@
 //! Test-only TGA builder and fixture regeneration. Run with:
 //!
 //! ```text
-//! cargo test -p midas-format-tga --lib -- --ignored regenerate_fixtures
-//! cargo test -p midas-format-tga --lib -- --ignored regenerate_ffmpeg_fixtures
+//! cargo test -p primateria-format-tga --lib -- --ignored regenerate_fixtures
+//! cargo test -p primateria-format-tga --lib -- --ignored regenerate_ffmpeg_fixtures
 //! ```
 //!
 //! This is the only place in the crate that touches the filesystem.

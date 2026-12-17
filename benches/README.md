@@ -1,22 +1,22 @@
-# Midas codec benchmarks
+# Primateria codec benchmarks
 
-Criterion throughput benchmarks for six of the Midas image format crates (PNG,
+Criterion throughput benchmarks for six of the Primateria image format crates (PNG,
 WebP, JPEG, BMP, GIF and TIFF), measured through each crate's public
 `Decoder`/`Encoder` API. The audio and data crates have no benches yet. This
 crate is not published and its bench targets are never run by `cargo test`;
 ordinary CI only compiles them.
 
-These benches track Midas against itself. To compare it with other libraries,
+These benches track Primateria against itself. To compare it with other libraries,
 use [`compare/`](../compare/README.md); results are in
 [docs/benchmarks.md](../docs/benchmarks.md).
 
 ## Run
 
 ```bash
-cargo bench -p midas-benches                # full run, ~8 min
-cargo bench -p midas-benches -- --quick     # ~2 min smoke run
-cargo bench -p midas-benches -- "png/decode"        # one format
-cargo bench -p midas-benches --bench encode -- "webp"  # one direction + format
+cargo bench -p primateria-benches                # full run, ~8 min
+cargo bench -p primateria-benches -- --quick     # ~2 min smoke run
+cargo bench -p primateria-benches -- "png/decode"        # one format
+cargo bench -p primateria-benches --bench encode -- "webp"  # one direction + format
 ```
 
 Bench ids are `<format>/<op>/<input>`, for example `jpeg/decode/baseline-444` or
@@ -59,9 +59,9 @@ recipe below as a cross-check.
 ## A/B a change
 
 ```bash
-cargo bench -p midas-benches -- --save-baseline before
+cargo bench -p primateria-benches -- --save-baseline before
 # change code
-cargo bench -p midas-benches -- --baseline before
+cargo bench -p primateria-benches -- --baseline before
 ```
 
 Read the `change: [-x% …]` line. Rerun once on an idle machine before believing

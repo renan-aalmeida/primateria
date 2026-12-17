@@ -1,6 +1,6 @@
 //! TIFF decoder: validation, limits, strip and tile geometry and RGBA assembly.
 
-use midas_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
+use primateria_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
 
 use crate::header;
 use crate::raster::{self, PaletteMap, Photometric, YCbCr};
@@ -555,7 +555,7 @@ mod tests {
     use super::*;
     use crate::fixture_gen::{build_tiff, words, Tag};
     use crate::header::ByteOrder;
-    use midas_core::Limits;
+    use primateria_core::Limits;
 
     fn standard(
         width: u32,
@@ -636,9 +636,9 @@ mod tests {
         let image = object.as_image().expect("image");
         assert_eq!(image.buffer.width, 2);
         assert_eq!(image.buffer.height, 2);
-        assert_eq!(image.buffer.format, midas_core::PixelFormat::Rgba8);
-        assert_eq!(image.color, midas_core::ColorSpace::Srgb);
-        assert_eq!(image.meta, midas_core::Metadata::default());
+        assert_eq!(image.buffer.format, primateria_core::PixelFormat::Rgba8);
+        assert_eq!(image.color, primateria_core::ColorSpace::Srgb);
+        assert_eq!(image.meta, primateria_core::Metadata::default());
         assert_eq!(
             image.buffer.data,
             vec![1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255]

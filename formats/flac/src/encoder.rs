@@ -1,6 +1,6 @@
 //! FLAC encoder: fixed predictors, Rice partitions, the best stereo mode.
 
-use midas_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
+use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
 
 use crate::bits::{crc16, crc8, BitWriter};
 use crate::decoder::{block_size_of, DEPTHS, FIXED, MAGIC, RATES};
@@ -483,7 +483,7 @@ impl Rice {
 
 #[cfg(test)]
 mod tests {
-    use midas_core::{Audio, AudioBuffer, DecodeContext, Decoder, Limits};
+    use primateria_core::{Audio, AudioBuffer, DecodeContext, Decoder, Limits};
 
     use super::*;
     use crate::FlacDecoder;
@@ -787,11 +787,11 @@ mod tests {
     }
 
     /// Writes the synthetic streams and the PCM ffmpeg should decode them to
-    /// (`<name>.<ffmpeg raw format>`) into `$MIDAS_FLAC_DUMP`.
+    /// (`<name>.<ffmpeg raw format>`) into `$PRIMATERIA_FLAC_DUMP`.
     #[test]
     #[ignore]
     fn dump_synthetic_streams_for_ffmpeg() {
-        let dir = std::env::var("MIDAS_FLAC_DUMP").expect("set MIDAS_FLAC_DUMP");
+        let dir = std::env::var("PRIMATERIA_FLAC_DUMP").expect("set PRIMATERIA_FLAC_DUMP");
         let raw = |samples: &Samples| -> (&str, Vec<u8>) {
             match samples {
                 Samples::U8(s) => ("u8", s.clone()),

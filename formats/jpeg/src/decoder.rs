@@ -9,7 +9,7 @@
 //! upsampling is nearest-neighbour, i.e. each chroma sample is repeated over
 //! its `max_h / h_i` by `max_v / v_i` output region.
 
-use midas_core::{
+use primateria_core::{
     exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
 };
 

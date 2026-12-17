@@ -5,7 +5,7 @@
 //! the synthetic image is generated deterministically in code, and dimensions are
 //! pinned so two runs on the same machine are comparable.
 
-use midas_core::{Image, ImageBuffer, Object};
+use primateria_core::{Image, ImageBuffer, Object};
 
 /// Synthetic decode input edge, all six formats.
 pub const DECODE_SIZE: u32 = 1024;

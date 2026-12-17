@@ -1,7 +1,7 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use midas::{Error, FormatId, Limits, Object, Registry, Result, Samples};
+use primateria::{Error, FormatId, Limits, Object, Registry, Result, Samples};
 
 use crate::args::Command;
 
@@ -59,7 +59,7 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
     }
 }
 
-/// `midas info`: one `name: value` line for the format and class, then what
+/// `prima info`: one `name: value` line for the format and class, then what
 /// the class has. Images keep their stored pixels, so `size` is as stored and
 /// `orientation` says how to turn them upright.
 fn describe(format: FormatId, object: &Object<'_>) -> String {

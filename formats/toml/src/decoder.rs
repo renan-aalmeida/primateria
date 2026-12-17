@@ -2,14 +2,14 @@
 
 use std::borrow::Cow;
 
-use midas_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
+use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result};
 
 use crate::strings::{self, is_control};
 use crate::table::{Tree, ROOT};
 use crate::{datetime, numbers};
 
 /// Every value this module builds owns its strings.
-type Value = midas_core::Value<'static>;
+type Value = primateria_core::Value<'static>;
 
 /// Decodes TOML 1.0 into `Value::Map`, keys in source order: a table first
 /// named by a later header, such as `a` in `[a.b]`, takes its place when
