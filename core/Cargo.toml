@@ -1,11 +1,14 @@
 [package]
 name = "primateria-core"
-description = "Primateria core: canonical image IR, format traits, registry and limits"
+description = "Core of the Primateria file converter: the image, audio, data and document IR, format traits, registry and limits"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 readme.workspace = true
+repository.workspace = true
+keywords = ["converter", "file-format", "image", "audio", "codec"]
+categories = ["multimedia", "encoding"]
 
 [dependencies]
 thiserror.workspace = true

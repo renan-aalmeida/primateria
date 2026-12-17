@@ -73,6 +73,7 @@ The first release on crates.io. Until now the project was called Midas and was v
 ### Changed
 
 - **Breaking:** renamed from Midas: crates `midas*` are `primateria*`, the facade crate is `primateria`, the CLI binary is `prima`, the WASM error codes start with `primateria:` instead of `midas:`, the MP3 encoder's LAME tag says `LAMEPrima`, and the FLAC dump variable is `PRIMATERIA_FLAC_DUMP`. Every crate is at `0.1.0`.
+- Packaging for crates.io: every published crate carries `LICENSE-MIT` and `LICENSE-APACHE`, a `repository` link, keywords and categories, and a description of what it decodes and encodes. The markdown crate's package leaves out the CommonMark spec (CC BY-SA) and the test that reads it.
 - `BmpEncoder` writes 0 pixels per metre ("not given") instead of a fixed 72 dpi when the image has no DPI, since decoders now read that field as real DPI.
 - `docs/benchmarks.md` and the README's comparison come from a new `compare/run.sh` run. Against the popular Rust crates, Primateria now decodes data 1.51× as fast, audio 1.07× and images 0.70×, from 0.84×, 0.76× and 0.35×. That run was on a machine in use, and `docs/benchmarks.md` says how much code that did not change moved.
 - CI builds `primateria-wasm` for `wasm32-unknown-unknown`, which the README promises.

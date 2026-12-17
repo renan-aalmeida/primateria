@@ -1,11 +1,14 @@
 [package]
 name = "primateria-cli"
-description = "Primateria command-line converter"
+description = "prima: convert images, audio, data and documents from the command line, in pure Rust"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 readme.workspace = true
+repository.workspace = true
+keywords = ["converter", "cli", "file-format", "image", "audio"]
+categories = ["command-line-utilities", "multimedia"]
 
 [[bin]]
 name = "prima"
