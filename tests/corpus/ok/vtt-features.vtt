@@ -1,0 +1,21 @@
+WEBVTT - Exemplo
+Kind: captions
+Language: pt
+
+STYLE
+::cue { color: yellow }
+
+NOTE comentário
+em duas linhas
+
+intro
+00:01.000 --> 00:03.500 align:start position:10%
+Primeira &amp; <b>negrito</b>
+
+00:04.000 --> 00:06.000
+Segunda
+linha dois
+
+fim
+01:00:00.000 --> 01:00:01.000 line:0
+Última

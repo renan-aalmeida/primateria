@@ -32,6 +32,7 @@ primateria-format-wav = { path = "../formats/wav" }
 primateria-format-aiff = { path = "../formats/aiff" }
 primateria-format-toml = { path = "../formats/toml" }
 primateria-format-ini = { path = "../formats/ini" }
+primateria-format-subtitle = { path = "../formats/subtitle" }
 primateria-format-csv = { path = "../formats/csv" }
 primateria-format-xml = { path = "../formats/xml" }
 primateria-format-markdown = { path = "../formats/markdown" }
@@ -314,6 +315,20 @@ bench = false
 [[bin]]
 name = "epub"
 path = "fuzz_targets/epub.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "srt"
+path = "fuzz_targets/srt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vtt"
+path = "fuzz_targets/vtt.rs"
 test = false
 doc = false
 bench = false

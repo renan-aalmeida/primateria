@@ -4,3 +4,5 @@
 tests/fixtures/** binary
 tests/corpus/ok/** binary
 tests/corpus/unsupported/** binary
+# A fixture that tests Windows line breaks must keep them.
+formats/subtitle/tests/fixtures/srt-crlf.srt binary

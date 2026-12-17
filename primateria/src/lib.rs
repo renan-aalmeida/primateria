@@ -46,7 +46,7 @@ pub use primateria_core::{
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA, PCX and PSD;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
 /// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
-///   CBOR, BSON, XLSX and ODS;
+///   CBOR, BSON, XLSX, ODS, and SRT and WebVTT subtitles;
 /// - documents: Markdown, HTML, plain text, DOCX, ODT and EPUB.
 ///
 /// With no format features it is empty and every `convert` returns
@@ -341,6 +341,40 @@ pub fn registry() -> Registry {
             .register_probe(FormatId::Ini, Box::new(primateria_format_ini::IniProbe))
             .register_decoder(FormatId::Ini, Box::new(primateria_format_ini::IniDecoder))
             .register_encoder(FormatId::Ini, Box::new(primateria_format_ini::IniEncoder));
+    }
+
+    #[cfg(feature = "srt")]
+    {
+        registry
+            .register_probe(
+                FormatId::Srt,
+                Box::new(primateria_format_subtitle::SrtProbe),
+            )
+            .register_decoder(
+                FormatId::Srt,
+                Box::new(primateria_format_subtitle::SrtDecoder),
+            )
+            .register_encoder(
+                FormatId::Srt,
+                Box::new(primateria_format_subtitle::SrtEncoder),
+            );
+    }
+
+    #[cfg(feature = "vtt")]
+    {
+        registry
+            .register_probe(
+                FormatId::Vtt,
+                Box::new(primateria_format_subtitle::VttProbe),
+            )
+            .register_decoder(
+                FormatId::Vtt,
+                Box::new(primateria_format_subtitle::VttDecoder),
+            )
+            .register_encoder(
+                FormatId::Vtt,
+                Box::new(primateria_format_subtitle::VttEncoder),
+            );
     }
 
     #[cfg(feature = "tsv")]
