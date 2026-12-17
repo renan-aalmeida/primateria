@@ -156,6 +156,7 @@ printf '\x38\x42\x50\x53\x00\x01\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x0c
 cp ../../formats/office/tests/fixtures/xlsx-people.xlsx ../../formats/office/tests/fixtures/docx-report.docx "$stage/"
 # OpenDocument as LibreOffice and pandoc save it.
 cp ../../formats/office/tests/fixtures/ods-libreoffice.ods ../../formats/office/tests/fixtures/odt-pandoc.odt "$stage/"
+cp ../../formats/office/tests/fixtures/epub-pandoc.epub "$stage/"
 # INI: the configparser sample (formats/ini/tests/configparser.ini).
 cp ../../formats/ini/tests/configparser.ini "$stage/ini-mysql.ini"
 cat > "$stage/xml-feed.xml" <<'DATA'
@@ -233,7 +234,7 @@ for f in "$stage"/*; do
     *.ini) out=out.json ;;
     *.docx) out=out.md ;;
     *.ods) out=out.csv ;;
-    *.odt) out=out.md ;;
+    *.odt | *.epub) out=out.md ;;
     *.md | *.txt) out=out.html ;;
     *.html) out=out.md ;;
     *) out=out.png ;;

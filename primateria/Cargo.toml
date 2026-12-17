@@ -11,7 +11,7 @@ keywords = ["converter", "conversion", "file-format", "image", "audio"]
 categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "ini", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "markdown", "html", "text", "docx", "odt"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "ini", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "markdown", "html", "text", "docx", "odt", "epub"]
 png = ["dep:primateria-format-png"]
 webp = ["dep:primateria-format-webp"]
 jpeg = ["dep:primateria-format-jpeg"]
@@ -49,6 +49,7 @@ html = ["dep:primateria-format-html"]
 text = ["dep:primateria-format-text"]
 docx = ["dep:primateria-format-office"]
 odt = ["dep:primateria-format-office"]
+epub = ["dep:primateria-format-office"]
 
 [dependencies]
 primateria-core.workspace = true

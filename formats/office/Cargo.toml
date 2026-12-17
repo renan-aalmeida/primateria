@@ -12,4 +12,5 @@ categories = ["parser-implementations", "encoding"]
 
 [dependencies]
 primateria-core.workspace = true
+primateria-format-html.workspace = true
 miniz_oxide.workspace = true

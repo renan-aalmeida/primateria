@@ -2,7 +2,8 @@
 //! Primateria office crate. Office Open XML (ECMA-376): Excel workbooks
 //! (`.xlsx`) as data and Word documents (`.docx`) as documents; and
 //! OpenDocument (ODF 1.3), LibreOffice's own: spreadsheets (`.ods`) as data
-//! and text documents (`.odt`) as documents. Both are ZIP
+//! and text documents (`.odt`) as documents; and EPUB books (`.epub`) as
+//! documents, their pages read by the HTML decoder. Both are ZIP
 //! packages of XML parts; this crate reads stored and deflated members and
 //! the parts it needs, and writes deflated packages.
 //!
@@ -15,6 +16,7 @@
 
 mod docx;
 mod docx_write;
+mod epub;
 mod ods;
 mod odt;
 mod xlsx;
@@ -26,6 +28,7 @@ use primateria_core::{Confidence, Limits, Probe};
 
 pub use docx::DocxDecoder;
 pub use docx_write::DocxEncoder;
+pub use epub::EpubDecoder;
 pub use ods::OdsDecoder;
 pub use odt::OdtDecoder;
 pub use xlsx::XlsxDecoder;
@@ -65,17 +68,9 @@ impl Probe for DocxProbe {
 /// `Certain` for an OpenDocument package whose `mimetype` member is `kind`
 /// or its template; `No` otherwise.
 fn odf_is(input: &[u8], kind: &str) -> Confidence {
-    if !input.starts_with(b"PK\x03\x04") {
-        return Confidence::No;
-    }
-    let mimetype = zip::Archive::open(input)
-        .ok()
-        .and_then(|archive| archive.read("mimetype", &Limits::default()).ok().flatten());
-    let Some(mimetype) = mimetype else {
+    let Some(mimetype) = mimetype(input) else {
         return Confidence::No;
     };
-    let mimetype = String::from_utf8_lossy(&mimetype);
-    let mimetype = mimetype.trim();
     if mimetype == kind || mimetype.strip_prefix(kind) == Some("-template") {
         Confidence::Certain
     } else {
@@ -100,5 +95,28 @@ impl Probe for OdtProbe {
     /// `Certain` for an OpenDocument text (or template) package.
     fn probe(&self, input: &[u8]) -> Confidence {
         odf_is(input, "application/vnd.oasis.opendocument.text")
+    }
+}
+
+/// The `mimetype` member OpenDocument and EPUB packages start with.
+fn mimetype(input: &[u8]) -> Option<String> {
+    if !input.starts_with(b"PK\x03\x04") {
+        return None;
+    }
+    let archive = zip::Archive::open(input).ok()?;
+    let mimetype = archive.read("mimetype", &Limits::default()).ok()??;
+    Some(String::from_utf8_lossy(&mimetype).trim().to_owned())
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct EpubProbe;
+
+impl Probe for EpubProbe {
+    /// `Certain` for an EPUB package (`mimetype` is `application/epub+zip`).
+    fn probe(&self, input: &[u8]) -> Confidence {
+        match mimetype(input) {
+            Some(kind) if kind == "application/epub+zip" => Confidence::Certain,
+            _ => Confidence::No,
+        }
     }
 }

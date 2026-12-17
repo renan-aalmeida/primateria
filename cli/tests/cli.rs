@@ -336,7 +336,7 @@ fn formats_lists_compiled_formats() {
          wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\nau\taudio\n\
          json\tdata\nyaml\tdata\ntoml\tdata\nini\tdata\ncsv\tdata\ntsv\tdata\nxml\tdata\n\
          jsonl\tdata\nmsgpack\tdata\ncbor\tdata\nbson\tdata\nplist\tdata\nxlsx\tdata\nods\tdata\n\
-         markdown\tdocument\nhtml\tdocument\ntext\tdocument\ndocx\tdocument\nodt\tdocument\n"
+         markdown\tdocument\nhtml\tdocument\ntext\tdocument\ndocx\tdocument\nodt\tdocument\nepub\tdocument\n"
     );
 }
 
