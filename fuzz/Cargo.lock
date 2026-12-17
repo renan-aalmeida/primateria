@@ -205,6 +205,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-text"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-tga"
 version = "0.1.0"
 dependencies = [
@@ -283,6 +290,7 @@ dependencies = [
  "primateria-format-png",
  "primateria-format-pnm",
  "primateria-format-qoi",
+ "primateria-format-text",
  "primateria-format-tga",
  "primateria-format-tiff",
  "primateria-format-toml",

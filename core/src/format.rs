@@ -56,6 +56,8 @@ pub enum FormatId {
     Markdown,
     /// HTML.
     Html,
+    /// Plain text.
+    Text,
 }
 
 /// What kind of object a format holds. Conversion stays within one class.
@@ -120,6 +122,7 @@ impl FormatId {
         FormatId::Cbor,
         FormatId::Markdown,
         FormatId::Html,
+        FormatId::Text,
     ];
 
     /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
@@ -152,6 +155,7 @@ impl FormatId {
             FormatId::Cbor => "cbor",
             FormatId::Markdown => "markdown",
             FormatId::Html => "html",
+            FormatId::Text => "text",
         }
     }
 
@@ -189,6 +193,7 @@ impl FormatId {
             "cbor" => Some(FormatId::Cbor),
             "markdown" | "md" => Some(FormatId::Markdown),
             "html" | "htm" => Some(FormatId::Html),
+            "text" | "txt" => Some(FormatId::Text),
             _ => None,
         }
     }
@@ -223,7 +228,7 @@ impl FormatId {
             | FormatId::Jsonl
             | FormatId::Msgpack
             | FormatId::Cbor => Class::Data,
-            FormatId::Markdown | FormatId::Html => Class::Document,
+            FormatId::Markdown | FormatId::Html | FormatId::Text => Class::Document,
         }
     }
 }
@@ -290,10 +295,10 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
-        for name in ["markdown", "html"] {
+        for name in ["markdown", "html", "text"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 27);
+        assert_eq!(FormatId::ALL.len(), 28);
     }
 
     #[test]

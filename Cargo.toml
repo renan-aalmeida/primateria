@@ -27,6 +27,7 @@ members = [
     "formats/cbor",
     "formats/markdown",
     "formats/html",
+    "formats/text",
     "cli",
     "benches",
     "primateria",
@@ -69,6 +70,7 @@ primateria-format-msgpack = { path = "formats/msgpack", version = "0.1.0" }
 primateria-format-cbor = { path = "formats/cbor", version = "0.1.0" }
 primateria-format-markdown = { path = "formats/markdown", version = "0.1.0" }
 primateria-format-html = { path = "formats/html", version = "0.1.0" }
+primateria-format-text = { path = "formats/text", version = "0.1.0" }
 primateria = { path = "primateria", version = "0.1.0", default-features = false }
 miniz_oxide = "0.9"
 thiserror = "2"
