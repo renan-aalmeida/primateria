@@ -3,8 +3,9 @@
 //!
 //! Decoding reads PCM 8/16/24/32-bit and IEEE float 32-bit, from plain
 //! `WAVEFORMATEX` or `WAVE_FORMAT_EXTENSIBLE` headers, into the matching
-//! `Samples` variant. 64-bit float, RF64/BW64, A-law, mu-law, ADPCM and other
-//! codecs are `UnsupportedFeature`.
+//! `Samples` variant. A-law, μ-law, Microsoft ADPCM and 4-bit IMA ADPCM
+//! decode into `I16`, sample for sample as ffmpeg decodes them. 64-bit
+//! float, RF64/BW64 and other codecs are `UnsupportedFeature`.
 //!
 //! Encoding writes each `Samples` variant in its native form and is
 //! byte-identical to `ffmpeg -bitexact` (ffmpeg 6.0) for the same samples,
@@ -12,6 +13,7 @@
 //! the mask is always ffmpeg's default for the channel count, and the
 //! extensible valid-bits field is always the container depth.
 
+mod adpcm;
 mod decoder;
 mod encoder;
 mod probe;

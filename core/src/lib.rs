@@ -11,6 +11,7 @@ mod document;
 mod error;
 pub mod exif;
 mod format;
+pub mod g711;
 mod ir;
 mod limits;
 mod options;
