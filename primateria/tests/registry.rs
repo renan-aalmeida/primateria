@@ -67,6 +67,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Msgpack);
     #[cfg(feature = "cbor")]
     ids.push(FormatId::Cbor);
+    #[cfg(feature = "bson")]
+    ids.push(FormatId::Bson);
     #[cfg(feature = "markdown")]
     ids.push(FormatId::Markdown);
     #[cfg(feature = "html")]
@@ -107,6 +109,7 @@ fn registry_lists_every_enabled_format() {
     feature = "jsonl",
     feature = "msgpack",
     feature = "cbor",
+    feature = "bson",
     feature = "markdown",
     feature = "html",
     feature = "text"
@@ -152,6 +155,7 @@ fn default_features_register_every_format() {
     feature = "jsonl",
     feature = "msgpack",
     feature = "cbor",
+    feature = "bson",
     feature = "markdown",
     feature = "html",
     feature = "text"

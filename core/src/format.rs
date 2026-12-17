@@ -52,6 +52,8 @@ pub enum FormatId {
     Msgpack,
     /// CBOR.
     Cbor,
+    /// BSON, MongoDB's binary JSON.
+    Bson,
     /// Markdown (CommonMark).
     Markdown,
     /// HTML.
@@ -120,6 +122,7 @@ impl FormatId {
         FormatId::Jsonl,
         FormatId::Msgpack,
         FormatId::Cbor,
+        FormatId::Bson,
         FormatId::Markdown,
         FormatId::Html,
         FormatId::Text,
@@ -153,6 +156,7 @@ impl FormatId {
             FormatId::Jsonl => "jsonl",
             FormatId::Msgpack => "msgpack",
             FormatId::Cbor => "cbor",
+            FormatId::Bson => "bson",
             FormatId::Markdown => "markdown",
             FormatId::Html => "html",
             FormatId::Text => "text",
@@ -191,6 +195,7 @@ impl FormatId {
             "jsonl" | "ndjson" => Some(FormatId::Jsonl),
             "msgpack" => Some(FormatId::Msgpack),
             "cbor" => Some(FormatId::Cbor),
+            "bson" => Some(FormatId::Bson),
             "markdown" | "md" => Some(FormatId::Markdown),
             "html" | "htm" => Some(FormatId::Html),
             "text" | "txt" => Some(FormatId::Text),
@@ -227,7 +232,8 @@ impl FormatId {
             | FormatId::Xml
             | FormatId::Jsonl
             | FormatId::Msgpack
-            | FormatId::Cbor => Class::Data,
+            | FormatId::Cbor
+            | FormatId::Bson => Class::Data,
             FormatId::Markdown | FormatId::Html | FormatId::Text => Class::Document,
         }
     }
@@ -291,14 +297,14 @@ mod tests {
             assert_eq!(class_of(name), Class::Audio, "{name}");
         }
         for name in [
-            "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor",
+            "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson",
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
         for name in ["markdown", "html", "text"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 28);
+        assert_eq!(FormatId::ALL.len(), 29);
     }
 
     #[test]
