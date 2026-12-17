@@ -1,7 +1,9 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use primateria::{Error, FormatId, Limits, Object, Registry, Result, Samples};
+use primateria::{
+    EncodeOptions, Error, FormatId, Limits, Object, Registry, Result, Samples, Value,
+};
 
 use crate::args::Command;
 
@@ -14,6 +16,7 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
             from,
             to,
             options,
+            sheet,
         } => {
             let target = to
                 .or_else(|| extension_format(&output))
@@ -22,8 +25,18 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
             let source = from
                 .or_else(|| registry.detect(&bytes, extension_format(&input)))
                 .ok_or(Error::UnsupportedFormat)?;
-            let converted =
-                registry.convert_from(&bytes, source, target, &Limits::default(), &options)?;
+            let converted = if matches!(source, FormatId::Xlsx | FormatId::Ods) {
+                match workbook(registry, &bytes, source, target, &options, sheet.as_deref())? {
+                    Some(converted) => converted,
+                    None => return Ok(1),
+                }
+            } else if sheet.is_some() {
+                return Err(Error::InvalidOption(
+                    "--sheet applies to XLSX and ODS input",
+                ));
+            } else {
+                registry.convert_from(&bytes, source, target, &Limits::default(), &options)?
+            };
             std::fs::write(&output, &converted)?;
             Ok(0)
         }
@@ -56,6 +69,81 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
             }
             Ok(0)
         }
+    }
+}
+
+/// A workbook converted: `sheet` picks one of several sheets, by name or
+/// else by number from 1. Without it, a target that cannot hold several
+/// sheets gets a hint naming them. `None` when an error was printed here,
+/// as it names sheets, which the library's errors cannot.
+fn workbook(
+    registry: &Registry,
+    bytes: &[u8],
+    source: FormatId,
+    target: FormatId,
+    options: &EncodeOptions,
+    sheet: Option<&str>,
+) -> Result<Option<Vec<u8>>> {
+    options.validate()?;
+    if source.class() != target.class() {
+        return Err(Error::ClassMismatch {
+            from: source.class(),
+            to: target.class(),
+        });
+    }
+    let object = registry.decode_from(bytes, source, &Limits::default())?;
+    let names: Vec<String> = match &object {
+        Object::Data(Value::Map(sheets)) => {
+            sheets.iter().map(|(name, _)| format!("{name:?}")).collect()
+        }
+        _ => Vec::new(),
+    };
+    let object = match (sheet, object) {
+        (None, object) => object,
+        (Some(wanted), Object::Data(Value::Map(sheets))) => {
+            let at = sheets
+                .iter()
+                .position(|(name, _)| name == wanted)
+                .or_else(|| {
+                    wanted
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|n| (1..=sheets.len()).contains(n))
+                        .map(|n| n - 1)
+                });
+            match at.and_then(|at| sheets.into_iter().nth(at)) {
+                Some((_, rows)) => Object::Data(rows),
+                None => {
+                    eprintln!("error: no sheet {wanted:?} in this workbook");
+                    eprintln!(
+                        "hint: its sheets are {}; --sheet takes a name or a number from 1",
+                        names.join(", ")
+                    );
+                    return Ok(None);
+                }
+            }
+        }
+        // A workbook with one sheet of values decodes to its rows alone.
+        (Some("1"), object) => object,
+        (Some(_), _) => {
+            eprintln!("error: this workbook has one sheet with values");
+            eprintln!("hint: --sheet 1 picks it, or leave --sheet out");
+            return Ok(None);
+        }
+    };
+    let encoder = registry.encoder(target).ok_or(Error::UnsupportedFormat)?;
+    match encoder.encode(&object, options) {
+        Ok(converted) => Ok(Some(converted)),
+        Err(error @ Error::WouldLoseData(_)) if sheet.is_none() && !names.is_empty() => {
+            eprintln!("error: {error}");
+            eprintln!(
+                "hint: the workbook has {} sheets: {}; pick one with --sheet <name|number>",
+                names.len(),
+                names.join(", ")
+            );
+            Ok(None)
+        }
+        Err(error) => Err(error),
     }
 }
 
