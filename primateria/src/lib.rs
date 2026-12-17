@@ -289,14 +289,14 @@ pub fn registry() -> Registry {
     #[cfg(feature = "xlsx")]
     {
         registry
-            .register_probe(FormatId::Xlsx, Box::new(primateria_format_ooxml::XlsxProbe))
+            .register_probe(FormatId::Xlsx, Box::new(primateria_format_office::XlsxProbe))
             .register_decoder(
                 FormatId::Xlsx,
-                Box::new(primateria_format_ooxml::XlsxDecoder),
+                Box::new(primateria_format_office::XlsxDecoder),
             )
             .register_encoder(
                 FormatId::Xlsx,
-                Box::new(primateria_format_ooxml::XlsxEncoder),
+                Box::new(primateria_format_office::XlsxEncoder),
             );
     }
 
@@ -458,14 +458,14 @@ pub fn registry() -> Registry {
     #[cfg(feature = "docx")]
     {
         registry
-            .register_probe(FormatId::Docx, Box::new(primateria_format_ooxml::DocxProbe))
+            .register_probe(FormatId::Docx, Box::new(primateria_format_office::DocxProbe))
             .register_decoder(
                 FormatId::Docx,
-                Box::new(primateria_format_ooxml::DocxDecoder),
+                Box::new(primateria_format_office::DocxDecoder),
             )
             .register_encoder(
                 FormatId::Docx,
-                Box::new(primateria_format_ooxml::DocxEncoder),
+                Box::new(primateria_format_office::DocxEncoder),
             );
     }
 

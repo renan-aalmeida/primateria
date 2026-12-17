@@ -23,13 +23,13 @@ pub(crate) struct Tokens<'s> {
     pos: usize,
 }
 
-const BAD: Error = Error::Corrupt("ooxml: malformed XML");
+const BAD: Error = Error::Corrupt("office: malformed XML");
 
 impl<'s> Tokens<'s> {
     /// `bytes` as UTF-8 (Office writes UTF-8; a BOM is skipped).
     pub(crate) fn new(bytes: &'s [u8]) -> Result<Self> {
         let s =
-            std::str::from_utf8(bytes).map_err(|_| Error::Corrupt("ooxml: XML is not UTF-8"))?;
+            std::str::from_utf8(bytes).map_err(|_| Error::Corrupt("office: XML is not UTF-8"))?;
         Ok(Self {
             s: s.strip_prefix('\u{FEFF}').unwrap_or(s),
             pos: 0,

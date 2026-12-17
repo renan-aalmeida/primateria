@@ -2,7 +2,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use primateria_core::{DecodeContext, Decoder, Limits};
-use primateria_format_ooxml::DocxDecoder;
+use primateria_format_office::DocxDecoder;
 
 fuzz_target!(|data: &[u8]| {
     let _ = DocxDecoder.decode(data, &DecodeContext::new(&Limits::default()));

@@ -20,7 +20,7 @@ use crate::zip::Archive;
 /// comments, text boxes and drawings, deleted text and field codes (their
 /// displayed results stay).
 ///
-/// Errors: `Corrupt("ooxml: ...")`/`Corrupt("zip: ...")` for a damaged
+/// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; core's `check_data_depth` for list nesting.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DocxDecoder;

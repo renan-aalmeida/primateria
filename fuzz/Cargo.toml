@@ -44,7 +44,7 @@ primateria-format-msgpack = { path = "../formats/msgpack" }
 primateria-format-cbor = { path = "../formats/cbor" }
 primateria-format-bson = { path = "../formats/bson" }
 primateria-format-plist = { path = "../formats/plist" }
-primateria-format-ooxml = { path = "../formats/ooxml" }
+primateria-format-office = { path = "../formats/office" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
 primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }

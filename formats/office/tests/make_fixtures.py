@@ -1,9 +1,9 @@
 """Writes the XLSX and DOCX fixtures with Python's zipfile, laid out the way
 Excel and Word save them (part names, relationships, namespaces). Run from
-the repository root: python formats/ooxml/tests/make_fixtures.py"""
+the repository root: python formats/office/tests/make_fixtures.py"""
 import zipfile
 
-OUT = "formats/ooxml/tests/fixtures/"
+OUT = "formats/office/tests/fixtures/"
 NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'

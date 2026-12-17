@@ -8,7 +8,7 @@ use primateria_core::{
     Value,
 };
 use primateria_core::{EncodeOptions, Encoder};
-use primateria_format_ooxml::{
+use primateria_format_office::{
     DocxDecoder, DocxEncoder, DocxProbe, XlsxDecoder, XlsxEncoder, XlsxProbe,
 };
 

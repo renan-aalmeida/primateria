@@ -1,6 +1,6 @@
 #![deny(unsafe_code)]
-//! Primateria Office Open XML crate: Excel workbooks (`.xlsx`) as data and
-//! Word documents (`.docx`) as documents, per ECMA-376. Both are ZIP
+//! Primateria office crate. Office Open XML (ECMA-376): Excel workbooks
+//! (`.xlsx`) as data and Word documents (`.docx`) as documents. Both are ZIP
 //! packages of XML parts; this crate reads stored and deflated members and
 //! the parts it needs, and writes deflated packages.
 //!
