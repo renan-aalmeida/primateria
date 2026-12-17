@@ -218,3 +218,10 @@ path = "fuzz_targets/au.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "tsv"
+path = "fuzz_targets/tsv.rs"
+test = false
+doc = false
+bench = false

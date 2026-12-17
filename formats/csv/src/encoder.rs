@@ -31,63 +31,87 @@ impl Encoder for CsvEncoder {
     /// "csv: rows have different columns", "csv: null" or
     /// "csv: nested values"; `UnsupportedFeature("csv: unknown value kind")`.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let Value::Array(rows) = obj.data()? else {
-            return Err(Error::WouldLoseData(
-                "csv: the top level must be a list of rows",
-            ));
-        };
-        let Some(first) = rows.first() else {
-            return Ok(Vec::new());
-        };
-        let Value::Map(first) = first else {
+        encode(obj, b',')
+    }
+}
+
+/// Tab-separated values, the same rows and rules as [`CsvEncoder`] with a tab
+/// for the comma: Python's `csv.writer` with the `excel-tab` dialect. Header
+/// names containing `,` or `;` are quoted, so delimiter detection reads the
+/// file back as tab-separated too.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TsvEncoder;
+
+impl Encoder for TsvEncoder {
+    fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
+        encode(obj, b'\t')
+    }
+}
+
+fn encode(obj: &Object, delimiter: u8) -> Result<Vec<u8>> {
+    let Value::Array(rows) = obj.data()? else {
+        return Err(Error::WouldLoseData(
+            "csv: the top level must be a list of rows",
+        ));
+    };
+    let Some(first) = rows.first() else {
+        return Ok(Vec::new());
+    };
+    let Value::Map(first) = first else {
+        return Err(NOT_MAPS);
+    };
+    if first.is_empty() {
+        return Err(Error::WouldLoseData("csv: rows have no columns"));
+    }
+    let mut columns = HashMap::with_capacity(first.len());
+    for (at, (key, _)) in first.iter().enumerate() {
+        if columns.insert(&**key, at).is_some() {
+            return Err(Error::WouldLoseData("csv: duplicate column name"));
+        }
+    }
+    let single = first.len() == 1;
+    let mut out = Vec::new();
+    write_record(
+        &mut out,
+        first.iter().map(|(key, _)| &**key),
+        delimiter,
+        single,
+        true,
+    );
+    let mut cells: Vec<Option<&Value>> = Vec::with_capacity(first.len());
+    for row in rows {
+        let Value::Map(row) = row else {
             return Err(NOT_MAPS);
         };
-        if first.is_empty() {
-            return Err(Error::WouldLoseData("csv: rows have no columns"));
+        if row.len() != first.len() {
+            return Err(DIFFERENT_COLUMNS);
         }
-        let mut columns = HashMap::with_capacity(first.len());
-        for (at, (key, _)) in first.iter().enumerate() {
-            if columns.insert(&**key, at).is_some() {
-                return Err(Error::WouldLoseData("csv: duplicate column name"));
-            }
-        }
-        let single = first.len() == 1;
-        let mut out = Vec::new();
-        write_record(&mut out, first.iter().map(|(key, _)| &**key), single, true);
-        let mut cells: Vec<Option<&Value>> = Vec::with_capacity(first.len());
-        for row in rows {
-            let Value::Map(row) = row else {
-                return Err(NOT_MAPS);
-            };
-            if row.len() != first.len() {
+        cells.clear();
+        cells.resize(first.len(), None);
+        for (key, value) in row {
+            let cell = columns
+                .get(&**key)
+                .and_then(|&at| cells.get_mut(at))
+                .ok_or(DIFFERENT_COLUMNS)?;
+            if cell.replace(value).is_some() {
                 return Err(DIFFERENT_COLUMNS);
             }
-            cells.clear();
-            cells.resize(first.len(), None);
-            for (key, value) in row {
-                let cell = columns
-                    .get(&**key)
-                    .and_then(|&at| cells.get_mut(at))
-                    .ok_or(DIFFERENT_COLUMNS)?;
-                if cell.replace(value).is_some() {
-                    return Err(DIFFERENT_COLUMNS);
-                }
-            }
-            // Same length and no key twice: every cell is filled.
-            let texts = cells
-                .iter()
-                .flatten()
-                .map(|value| text(value))
-                .collect::<Result<Vec<_>>>()?;
-            write_record(
-                &mut out,
-                texts.iter().map(|text| text.as_ref()),
-                single,
-                false,
-            );
         }
-        Ok(out)
+        // Same length and no key twice: every cell is filled.
+        let texts = cells
+            .iter()
+            .flatten()
+            .map(|value| text(value))
+            .collect::<Result<Vec<_>>>()?;
+        write_record(
+            &mut out,
+            texts.iter().map(|text| text.as_ref()),
+            delimiter,
+            single,
+            false,
+        );
     }
+    Ok(out)
 }
 
 fn text<'v>(value: &'v Value<'_>) -> Result<Cow<'v, str>> {
@@ -107,15 +131,19 @@ fn text<'v>(value: &'v Value<'_>) -> Result<Cow<'v, str>> {
 fn write_record<'a>(
     out: &mut Vec<u8>,
     fields: impl Iterator<Item = &'a str>,
+    delimiter: u8,
     single: bool,
     header: bool,
 ) {
     for (at, field) in fields.enumerate() {
         if at > 0 {
-            out.push(b',');
+            out.push(delimiter);
         }
+        // In a header, every delimiter detection weighs counts as one.
         let quote = field.bytes().any(|b| {
-            matches!(b, b',' | b'"' | b'\r' | b'\n') || header && matches!(b, b';' | b'\t')
+            b == delimiter
+                || matches!(b, b'"' | b'\r' | b'\n')
+                || header && matches!(b, b',' | b';' | b'\t')
         }) || field.starts_with(char::is_whitespace)
             || field.ends_with(char::is_whitespace)
             || field.starts_with('\u{feff}')

@@ -42,6 +42,8 @@ pub enum FormatId {
     Toml,
     /// CSV.
     Csv,
+    /// Tab-separated values.
+    Tsv,
     /// XML.
     Xml,
     /// JSON Lines: one JSON value per line.
@@ -111,6 +113,7 @@ impl FormatId {
         FormatId::Yaml,
         FormatId::Toml,
         FormatId::Csv,
+        FormatId::Tsv,
         FormatId::Xml,
         FormatId::Jsonl,
         FormatId::Msgpack,
@@ -142,6 +145,7 @@ impl FormatId {
             FormatId::Yaml => "yaml",
             FormatId::Toml => "toml",
             FormatId::Csv => "csv",
+            FormatId::Tsv => "tsv",
             FormatId::Xml => "xml",
             FormatId::Jsonl => "jsonl",
             FormatId::Msgpack => "msgpack",
@@ -178,6 +182,7 @@ impl FormatId {
             "yaml" | "yml" => Some(FormatId::Yaml),
             "toml" => Some(FormatId::Toml),
             "csv" => Some(FormatId::Csv),
+            "tsv" => Some(FormatId::Tsv),
             "xml" => Some(FormatId::Xml),
             "jsonl" | "ndjson" => Some(FormatId::Jsonl),
             "msgpack" => Some(FormatId::Msgpack),
@@ -213,6 +218,7 @@ impl FormatId {
             | FormatId::Yaml
             | FormatId::Toml
             | FormatId::Csv
+            | FormatId::Tsv
             | FormatId::Xml
             | FormatId::Jsonl
             | FormatId::Msgpack
@@ -280,14 +286,14 @@ mod tests {
             assert_eq!(class_of(name), Class::Audio, "{name}");
         }
         for name in [
-            "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor",
+            "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor",
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
         for name in ["markdown", "html"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 26);
+        assert_eq!(FormatId::ALL.len(), 27);
     }
 
     #[test]

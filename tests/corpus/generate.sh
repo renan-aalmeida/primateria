@@ -138,6 +138,7 @@ admin = false
 DATA
 printf 'nome;valor;cidade\r\nJoão;1,50;São Paulo\r\nMaria;2,75;"Recife; PE"\r\n' > "$stage/csv-semicolon.csv"
 printf 'id,name,note\n1,Ana,"hello, world"\n2,Bruno,"say ""hi"""\n' > "$stage/csv-comma.csv"
+printf 'produto\tpreço\tobs\r\nCafé\t12,50\tmoído, 500 g\r\nAçúcar\t4,99\t"pacote\tcom aba"\r\n' > "$stage/tsv-sheet.tsv"
 cat > "$stage/xml-feed.xml" <<'DATA'
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -203,7 +204,7 @@ mkdir ok unsupported
 for f in "$stage"/*; do
   case $f in
     *.wav | *.aiff | *.aifc | *.au | *.flac | *.mp3 | *.ogg) out=out.wav ;;
-    *.json | *.jsonl | *.yaml | *.toml | *.csv | *.xml) out=out.yaml ;;
+    *.json | *.jsonl | *.yaml | *.toml | *.csv | *.tsv | *.xml) out=out.yaml ;;
     # Byte strings have no text form: check the binary formats on each other.
     *.msgpack) out=out.cbor ;;
     *.cbor) out=out.msgpack ;;

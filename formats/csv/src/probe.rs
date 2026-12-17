@@ -11,14 +11,14 @@ const RECORDS: usize = 5;
 #[derive(Debug, Default, Clone, Copy)]
 pub struct CsvProbe;
 
-impl Probe for CsvProbe {
-    /// `Weak` when the first 64 KiB are UTF-8, or UTF-16 with a BOM, without NUL, the header is
-    /// complete and has at least one `,` `;` or `\t` outside quotes, and the
-    /// first up to 5 complete records after it parse with the header's field
-    /// count. `No` otherwise, and for input whose first non-space character
-    /// (after a BOM) is `{`, `[` or `<`: JSON and XML.
+/// Like [`CsvProbe`], but `Weak` only when the detected delimiter is tab.
+/// Registered before CSV, so tab-separated text without a name is TSV.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TsvProbe;
+
+impl Probe for TsvProbe {
     fn probe(&self, input: &[u8]) -> Confidence {
-        if looks_like_csv(input) {
+        if looks_delimited(input, true) {
             Confidence::Weak
         } else {
             Confidence::No
@@ -26,7 +26,22 @@ impl Probe for CsvProbe {
     }
 }
 
-fn looks_like_csv(input: &[u8]) -> bool {
+impl Probe for CsvProbe {
+    /// `Weak` when the first 64 KiB are UTF-8, or UTF-16 with a BOM, without NUL, the header is
+    /// complete and has at least one `,` `;` or `\t` outside quotes, and the
+    /// first up to 5 complete records after it parse with the header's field
+    /// count. `No` otherwise, and for input whose first non-space character
+    /// (after a BOM) is `{`, `[` or `<`: JSON and XML.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        if looks_delimited(input, false) {
+            Confidence::Weak
+        } else {
+            Confidence::No
+        }
+    }
+}
+
+fn looks_delimited(input: &[u8], tab_only: bool) -> bool {
     let truncated = input.len() > HEAD;
     let Some(text) = decode_text_head(input, HEAD) else {
         return false;
@@ -36,7 +51,7 @@ fn looks_like_csv(input: &[u8]) -> bool {
         return false;
     }
     let (delimiter, count) = detect(text);
-    if count == 0 {
+    if count == 0 || tab_only && delimiter != b'\t' {
         return false;
     }
     let mut reader = Reader::new(text, delimiter);

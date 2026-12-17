@@ -34,27 +34,48 @@ pub struct CsvDecoder;
 
 impl Decoder for CsvDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
-        let limits = ctx.limits();
-        limits.check_input_len(input.len())?;
-        let text = decode_text(input).map_err(|bad| {
-            Error::Corrupt(match bad {
-                InvalidText::Utf8 => "csv: invalid UTF-8",
-                InvalidText::Utf16 => "csv: invalid UTF-16",
-            })
-        })?;
-        // Fields borrow from the input; UTF-16 text was converted, so copy it out.
-        let value = match text {
-            Cow::Borrowed(text) => rows(text, limits)?,
-            Cow::Owned(text) => rows(&text, limits)?.into_owned(),
-        };
-        Ok(Object::Data(value))
+        decode(input, ctx, None)
     }
+}
+
+/// Decodes tab-separated values exactly as [`CsvDecoder`] decodes CSV, with
+/// the delimiter fixed to tab: a field may be quoted, as Excel's "Text (Tab
+/// delimited)" export quotes it. Same limits and errors, with `csv:` messages.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TsvDecoder;
+
+impl Decoder for TsvDecoder {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
+        decode(input, ctx, Some(b'\t'))
+    }
+}
+
+/// `delimiter` is detected from the header when `None`.
+fn decode<'a>(
+    input: &'a [u8],
+    ctx: &DecodeContext<'_>,
+    delimiter: Option<u8>,
+) -> Result<Object<'a>> {
+    let limits = ctx.limits();
+    limits.check_input_len(input.len())?;
+    let text = decode_text(input).map_err(|bad| {
+        Error::Corrupt(match bad {
+            InvalidText::Utf8 => "csv: invalid UTF-8",
+            InvalidText::Utf16 => "csv: invalid UTF-16",
+        })
+    })?;
+    // Fields borrow from the input; UTF-16 text was converted, so copy it out.
+    let value = match text {
+        Cow::Borrowed(text) => rows(text, limits, delimiter)?,
+        Cow::Owned(text) => rows(&text, limits, delimiter)?.into_owned(),
+    };
+    Ok(Object::Data(value))
 }
 
 /// The records of `text` as a `Value::Array` of maps whose keys and fields
 /// borrow from `text`.
-fn rows<'t>(text: &'t str, limits: &Limits) -> Result<Value<'t>> {
-    let mut reader = Reader::new(text, detect(text).0);
+fn rows<'t>(text: &'t str, limits: &Limits, delimiter: Option<u8>) -> Result<Value<'t>> {
+    let mut reader = Reader::new(text, delimiter.unwrap_or_else(|| detect(text).0));
     let mut nodes = 0u64;
     let mut add_node = || {
         nodes += 1;
