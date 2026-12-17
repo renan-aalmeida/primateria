@@ -1,4 +1,5 @@
-//! HTML character references: `&amp;`, `&#35;`, `&#x22;`.
+//! HTML character references: `&amp;`, `&#35;`, `&#x22;`. Shared by the
+//! Markdown and HTML decoders.
 
 /// U+00A0 to U+00FF, in order.
 const LATIN1: [&str; 96] = [
@@ -159,7 +160,7 @@ fn named(name: &str) -> Option<String> {
 /// A reference at the start of `s`: the text it stands for and its length in
 /// bytes. `None` when `s` does not start with one, or names no known entity.
 /// Code points 0, past U+10FFFF and surrogates give U+FFFD.
-pub(crate) fn decode(s: &str) -> Option<(String, usize)> {
+pub fn decode(s: &str) -> Option<(String, usize)> {
     let bytes = s.as_bytes();
     if bytes.first() != Some(&b'&') {
         return None;

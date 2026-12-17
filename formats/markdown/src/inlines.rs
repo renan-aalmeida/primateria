@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use primateria_core::{Inline, Limits, Result};
 
-use crate::entities;
+use primateria_core::entities;
 
 pub(crate) struct Reference {
     pub url: String,

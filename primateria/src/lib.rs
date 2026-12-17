@@ -46,7 +46,7 @@ pub use primateria_core::{
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
 /// - data: JSON, JSON Lines, XML, TOML, TSV, CSV, YAML, MessagePack and CBOR;
-/// - documents: Markdown, HTML (encode only) and plain text.
+/// - documents: Markdown, HTML and plain text.
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -355,12 +355,20 @@ pub fn registry() -> Registry {
             );
     }
 
+    // A page with `<!DOCTYPE html>` or `<html>` is `Certain`; other text is
+    // `Weak`, so XML's and Markdown's probes, earlier, take an unnamed fragment.
     #[cfg(feature = "html")]
     {
-        registry.register_encoder(
-            FormatId::Html,
-            Box::new(primateria_format_html::HtmlEncoder),
-        );
+        registry
+            .register_probe(FormatId::Html, Box::new(primateria_format_html::HtmlProbe))
+            .register_decoder(
+                FormatId::Html,
+                Box::new(primateria_format_html::HtmlDecoder),
+            )
+            .register_encoder(
+                FormatId::Html,
+                Box::new(primateria_format_html::HtmlEncoder),
+            );
     }
 
     #[cfg(feature = "text")]

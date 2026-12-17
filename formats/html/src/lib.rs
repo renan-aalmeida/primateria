@@ -1,13 +1,18 @@
 #![deny(unsafe_code)]
-//! Primateria HTML format crate: encode a `Document` as an HTML5 page.
+//! Primateria HTML format crate: a `Document` as an HTML5 page, and an HTML
+//! page or fragment read back into a `Document` (`HtmlDecoder`).
 //!
 //! The page holds `<meta charset="utf-8">`, the text of the first heading as
 //! its `<title>`, and a body written byte for byte as the CommonMark reference
 //! renderer writes it. Text is always escaped and the IR has no raw HTML, so
 //! nothing in a document becomes markup it did not describe. As in cmark's
 //! safe mode, a `javascript:`, `vbscript:`, `file:` or `data:` URL (other than
-//! a PNG, GIF, JPEG or WebP image) becomes an empty `href` or `src`. Decoding
-//! HTML is not supported yet.
+//! a PNG, GIF, JPEG or WebP image) becomes an empty `href` or `src`.
+
+mod decoder;
+mod tree;
+
+pub use decoder::{HtmlDecoder, HtmlProbe};
 
 use std::fmt::Write;
 

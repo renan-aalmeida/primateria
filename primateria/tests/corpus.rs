@@ -91,13 +91,6 @@ fn survives(
     to: FormatId,
     out: &[u8],
 ) -> Result<(), String> {
-    // HTML has no decoder yet: check only that the output is a page.
-    if to == FormatId::Html {
-        return match std::str::from_utf8(out) {
-            Ok(page) if page.starts_with("<!DOCTYPE html>") => Ok(()),
-            _ => Err("not an HTML page".into()),
-        };
-    }
     let decoded = reg
         .decode_from(out, to, &Limits::default())
         .map_err(|e| format!("output does not decode: {e:?}"))?;
