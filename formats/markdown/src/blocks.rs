@@ -2,6 +2,11 @@
 //! first continues the open blocks it can, then may start new ones, and what
 //! is left goes to the deepest open block. Paragraph text is kept raw until
 //! every line is read, so a link defined at the end can be used at the start.
+//!
+//! One extension: GitHub's tables. A paragraph's last line and a delimiter
+//! row under it (`| --- | :-: |`, with at least one pipe) with as many cells
+//! start a table, which takes every line up to a blank one or the start of
+//! another block.
 
 use primateria_core::{Block, Document, Error, Limits, Result};
 
@@ -40,6 +45,9 @@ enum Kind {
     ThematicBreak,
     /// `None` for an indented code block.
     Code(Option<Fence>),
+    /// A table of this many columns; its content is the header line, then
+    /// one line per row.
+    Table(usize),
 }
 
 struct Node {
@@ -216,6 +224,52 @@ fn setext_level(s: &str) -> Option<u8> {
         _ => return None,
     };
     only_spaces_or_tabs(&s[run_of(s, ch)..]).then_some(level)
+}
+
+/// A table row's cells, trimmed, split at pipes that no backslash escapes,
+/// one leading and one trailing pipe dropped; `\|` becomes `|` in a cell, so
+/// a code span can hold one.
+fn cells(line: &str) -> Vec<String> {
+    let line = line.trim_matches([' ', '\t']);
+    let line = line.strip_prefix('|').unwrap_or(line);
+    let mut out = vec![String::new()];
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() {
+                Some('|') => out.last_mut().expect("one cell").push('|'),
+                Some(next) => out.last_mut().expect("one cell").extend(['\\', next]),
+                None => out.last_mut().expect("one cell").push('\\'),
+            },
+            '|' => out.push(String::new()),
+            c => out.last_mut().expect("one cell").push(c),
+        }
+    }
+    // A trailing pipe ends the last cell instead of opening one.
+    if out.len() > 1
+        && out.last().is_some_and(|cell| cell.trim().is_empty())
+        && line.trim_end().ends_with('|')
+    {
+        out.pop();
+    }
+    out.into_iter().map(|cell| cell.trim().to_owned()).collect()
+}
+
+/// A table's delimiter row (`| --- | :-: |`): its cell count. It needs a pipe,
+/// so `---` under a paragraph stays a setext heading.
+pub(crate) fn delimiter_row(s: &str) -> Option<usize> {
+    if !s.contains('|') {
+        return None;
+    }
+    let cells = cells(s);
+    cells
+        .iter()
+        .all(|cell| {
+            let dashes = cell.strip_prefix(':').unwrap_or(cell);
+            let dashes = dashes.strip_suffix(':').unwrap_or(dashes);
+            !dashes.is_empty() && dashes.bytes().all(|b| b == b'-')
+        })
+        .then_some(cells.len())
 }
 
 /// Three or more of one of `*`, `-`, `_`, with only spaces or tabs between.
@@ -488,7 +542,7 @@ impl<'a> Parser<'a> {
                 }
                 Continued::Yes
             }
-            Kind::Paragraph => {
+            Kind::Paragraph | Kind::Table(_) => {
                 if self.blank {
                     Continued::No
                 } else {
@@ -532,8 +586,18 @@ impl<'a> Parser<'a> {
             let maybe_special = matches!(
                 self.peek(self.next_nonspace),
                 Some(
-                    b'#' | b'`' | b'~' | b'*' | b'+' | b'_' | b'=' | b'<' | b'>' | b'-' | b'0'
-                        ..=b'9'
+                    b'#' | b'`'
+                        | b'~'
+                        | b'*'
+                        | b'+'
+                        | b'_'
+                        | b'='
+                        | b'<'
+                        | b'>'
+                        | b'-'
+                        | b'|'
+                        | b':'
+                        | b'0'..=b'9'
                 )
             );
             if !self.indented && !maybe_special {
@@ -561,7 +625,9 @@ impl<'a> Parser<'a> {
             self.add_line();
         } else {
             self.close_unmatched_blocks();
-            if matches!(self.nodes[container].kind, Kind::Code(_) | Kind::Paragraph) {
+            if matches!(self.nodes[container].kind, Kind::Code(_) | Kind::Paragraph)
+                || matches!(self.nodes[container].kind, Kind::Table(_)) && self.offset < line.len()
+            {
                 self.add_line();
             } else if self.offset < line.len() && !self.blank {
                 self.add_child(Kind::Paragraph);
@@ -601,6 +667,30 @@ impl<'a> Parser<'a> {
                 return Started::Leaf;
             }
             if matches!(self.nodes[container].kind, Kind::Paragraph) {
+                if let Some(columns) = delimiter_row(rest) {
+                    self.take_references(container);
+                    let content = &self.nodes[container].content;
+                    let lines = content.strip_suffix('\n').unwrap_or(content);
+                    let (before, header) = match lines.rsplit_once('\n') {
+                        Some((before, header)) => (Some(before.to_owned()), header),
+                        None => (None, lines),
+                    };
+                    if !lines.is_empty() && cells(header).len() == columns {
+                        let header = format!("{header}\n");
+                        self.close_unmatched_blocks();
+                        if let Some(before) = before {
+                            self.nodes[container].content = before + "\n";
+                            self.finalize(container, self.line_number - 1);
+                            self.add_child(Kind::Table(columns));
+                        } else {
+                            self.nodes[container].kind = Kind::Table(columns);
+                            self.tip = container;
+                        }
+                        self.nodes[self.tip].content = header;
+                        self.offset = line.len();
+                        return Started::Leaf;
+                    }
+                }
                 if let Some(level) = setext_level(rest) {
                     self.close_unmatched_blocks();
                     self.take_references(container);
@@ -706,6 +796,26 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// A table's lines as IR: rows cut to `columns`, short rows kept short;
+    /// a header of empty cells only means no header, which is how a table
+    /// without one is written.
+    fn table(&self, content: &str, columns: usize, depth: u32, limits: &Limits) -> Result<Block> {
+        let mut rows = Vec::new();
+        for line in content.lines() {
+            let row = cells(line)
+                .into_iter()
+                .take(columns)
+                .map(|cell| inlines::parse(&cell, &self.refs, depth, limits))
+                .collect::<Result<Vec<_>>>()?;
+            rows.push(row);
+        }
+        let header = !rows[0].iter().all(Vec::is_empty);
+        if !header {
+            rows.remove(0);
+        }
+        Ok(Block::Table { header, rows })
+    }
+
     /// The children of `id` as IR.
     fn blocks(&self, id: usize, depth: u32, limits: &Limits) -> Result<Vec<Block>> {
         let mut out = Vec::with_capacity(self.nodes[id].children.len());
@@ -720,6 +830,7 @@ impl<'a> Parser<'a> {
                     content: inlines::parse(&node.content, &self.refs, depth, limits)?,
                 },
                 Kind::ThematicBreak => Block::ThematicBreak,
+                Kind::Table(columns) => self.table(&node.content, columns, depth, limits)?,
                 Kind::Code(_) => Block::Code {
                     info: node.info.clone(),
                     text: node.content.clone(),

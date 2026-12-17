@@ -1,6 +1,7 @@
 #![deny(unsafe_code)]
 //! Primateria Markdown format crate: decode CommonMark 0.31.2
-//! (<https://spec.commonmark.org/0.31.2/>) into a `Document`.
+//! (<https://spec.commonmark.org/0.31.2/>), with GitHub's tables, into a
+//! `Document`.
 //!
 //! The parser follows the reference implementation commonmark.js. Raw HTML
 //! is not recognized: `<div>` stays text, so an encoder escapes it instead of
@@ -61,7 +62,7 @@ impl Probe for MarkdownProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use primateria_core::{Block, Document, Inline, Limits};
+    use primateria_core::{Block, Document, Encoder, Inline, Limits};
 
     fn decode(input: &str) -> Document {
         match MarkdownDecoder.decode(input.as_bytes(), &DecodeContext::new(&Limits::default())) {
@@ -72,6 +73,98 @@ mod tests {
 
     fn text(s: &str) -> Inline {
         Inline::Text(s.into())
+    }
+
+    fn encode(blocks: Vec<Block>) -> String {
+        let object = Object::Document(Document { blocks });
+        let bytes = MarkdownEncoder
+            .encode(&object, &Default::default())
+            .unwrap();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    fn cells(rows: &[&[&str]]) -> Vec<Vec<Vec<Inline>>> {
+        rows.iter()
+            .map(|row| {
+                row.iter()
+                    .map(|cell| {
+                        if cell.is_empty() {
+                            vec![]
+                        } else {
+                            vec![text(cell)]
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn github_tables() {
+        // GitHub's examples: no outer pipes, escaped pipes, short and long
+        // rows, a table ended by a quote, a paragraph line before the header.
+        let document =
+            decode("Intro\n| a | b |\n|:-|-:|\n| `x\\|y` | **z** |\nc\n| d | e | f |\n> q\n");
+        assert_eq!(
+            document.blocks,
+            vec![
+                Block::Paragraph(vec![text("Intro")]),
+                Block::Table {
+                    header: true,
+                    rows: vec![
+                        vec![vec![text("a")], vec![text("b")]],
+                        vec![
+                            vec![Inline::Code("x|y".into())],
+                            vec![Inline::Strong(vec![text("z")])]
+                        ],
+                        vec![vec![text("c")]],
+                        vec![vec![text("d")], vec![text("e")]],
+                    ],
+                },
+                Block::Quote(vec![Block::Paragraph(vec![text("q")])]),
+            ]
+        );
+        // Cell counts differ: no table. `---` alone stays a setext heading.
+        assert!(matches!(
+            decode("a | b\n| - |\n").blocks[..],
+            [Block::Paragraph(_)]
+        ));
+        assert!(matches!(
+            decode("a\n---\n").blocks[..],
+            [Block::Heading { level: 2, .. }]
+        ));
+    }
+
+    #[test]
+    fn tables_round_trip_through_the_encoder() {
+        let blocks = vec![
+            Block::Table {
+                header: true,
+                rows: cells(&[&["Nome", "a|b"], &["Ana", ""]]),
+            },
+            Block::Table {
+                header: false,
+                rows: cells(&[&["1", "2"]]),
+            },
+            // A paragraph that looks like a delimiter row stays a paragraph.
+            Block::Paragraph(vec![
+                text("x | y"),
+                Inline::SoftBreak,
+                text("| --- | --- |"),
+            ]),
+        ];
+        let written = encode(blocks.clone());
+        assert_eq!(
+            written,
+            "| Nome | a\\|b |\n| --- | --- |\n| Ana |  |\n\n|  |  |\n| --- | --- |\n| 1 | 2 |\n\nx | y\n\\| --- | --- |\n"
+        );
+        assert_eq!(decode(&written).blocks, blocks);
+        // A cell's line break becomes a space: a row is one line.
+        let broken = vec![Block::Table {
+            header: true,
+            rows: vec![vec![vec![text("a"), Inline::HardBreak, text("b")]]],
+        }];
+        assert_eq!(encode(broken), "| a b |\n| --- |\n");
     }
 
     #[test]

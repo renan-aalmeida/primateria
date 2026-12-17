@@ -143,6 +143,13 @@ fn block(block: &Block) -> Block {
                 .map(|item| item.iter().map(self::block).collect())
                 .collect(),
         },
+        Block::Table { header, rows } => Block::Table {
+            header: *header,
+            rows: rows
+                .iter()
+                .map(|row| row.iter().map(|cell| inlines(cell, false)).collect())
+                .collect(),
+        },
         other => other.clone(),
     }
 }

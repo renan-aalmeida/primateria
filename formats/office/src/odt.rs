@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use primateria_core::{Block, DecodeContext, Decoder, Document, Error, Object, Result};
 
-use crate::docx::{code_line, inlines, Builder, Kind, Link, Piece, MONOSPACE};
+use crate::docx::{code_line, inlines, Builder, Kind, Link, Piece, TableReader, MONOSPACE};
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
 
@@ -15,8 +15,8 @@ use crate::zip::Archive;
 /// `Preformatted Text`, as LibreOffice and pandoc name them), a `Horizontal
 /// Line` paragraph as a thematic break, bold, italic and code (a `Source
 /// Text` style or a monospace font) from styles, links, line breaks and
-/// tabs; a table row as one paragraph with cells joined by ` | `, as for
-/// DOCX. Left out: footnotes, comments, frames (images, text boxes), tables
+/// tabs; tables as for DOCX, the first row a header when it is in
+/// `table:table-header-rows`. Left out: footnotes, comments, frames (images, text boxes), tables
 /// of contents, tracked deletions.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
@@ -306,8 +306,7 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
     let mut list_count = 0u32;
     let mut list_ids: HashMap<String, String> = HashMap::new();
     let mut last_list: Option<String> = None;
-    let (mut table_depth, mut row, mut cell): (u32, Vec<Vec<Piece>>, Vec<Piece>) =
-        (0, Vec::new(), Vec::new());
+    let mut table = TableReader::default();
     while let Some(token) = tokens.next_token()? {
         if !in_body {
             in_body = matches!(
@@ -343,24 +342,23 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
                 name: "table:table",
                 self_closing: false,
                 ..
-            } => table_depth += 1,
-            Token::End("table:table") => table_depth = table_depth.saturating_sub(1),
-            Token::End("table:table-cell") if table_depth == 1 => {
-                row.push(std::mem::take(&mut cell))
-            }
-            Token::End("table:table-row") if table_depth == 1 => {
-                let mut pieces = Vec::new();
-                for (i, cell) in std::mem::take(&mut row).into_iter().enumerate() {
-                    if i > 0 {
-                        pieces.push(text(" | ", Format::default(), None));
-                    }
-                    pieces.extend(cell);
-                }
-                let content = inlines(pieces);
-                if !content.is_empty() {
-                    out.block(Block::Paragraph(content));
+            } => table.start(),
+            Token::End("table:table") => {
+                if let Some(block) = table.end() {
+                    out.block(block);
                 }
             }
+            Token::Start {
+                name: "table:table-header-rows",
+                ..
+            } => table.header(),
+            Token::Start {
+                name: "table:table-cell",
+                self_closing: true,
+                ..
+            }
+            | Token::End("table:table-cell") => table.end_cell(),
+            Token::End("table:table-row") => table.end_row(),
             Token::Start {
                 name: "text:list",
                 attrs,
@@ -443,14 +441,14 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
                     }
                 }
                 if self_closing {
-                    end_paragraph(p, styles, &mut lists, table_depth, &mut cell, out);
+                    end_paragraph(p, styles, &mut lists, &mut table, out);
                 } else {
                     paragraph = Some(p);
                 }
             }
             Token::End("text:p" | "text:h") => {
                 if let Some(p) = paragraph.take() {
-                    end_paragraph(p, styles, &mut lists, table_depth, &mut cell, out);
+                    end_paragraph(p, styles, &mut lists, &mut table, out);
                 }
                 formats.clear();
             }
@@ -552,15 +550,11 @@ fn end_paragraph(
     p: Paragraph,
     styles: &Styles,
     lists: &mut [List],
-    table_depth: u32,
-    cell: &mut Vec<Piece>,
+    table: &mut TableReader,
     out: &mut Builder,
 ) {
-    if table_depth > 0 {
-        if !cell.is_empty() && !p.pieces.is_empty() {
-            cell.push(text(" ", Format::default(), None));
-        }
-        cell.extend(p.pieces);
+    if table.depth > 0 {
+        table.paragraph(p.pieces);
         return;
     }
     let named = p.style.as_deref().and_then(|s| styles.kind(s));

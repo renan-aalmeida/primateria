@@ -10,7 +10,11 @@ use crate::zip;
 /// inline code as `Verbatim Char`, the names pandoc uses too. Lists are
 /// Word numbering (bullets, or decimals from the list's start), one
 /// numbering per list so each restarts; a link's title becomes its tooltip;
-/// a thematic break is an empty paragraph with a bottom border. An image
+/// a thematic break is an empty paragraph with a bottom border. A table is a
+/// Word table in pandoc's `Table` style, full width with equal columns and a
+/// grid; a header row repeats on each page and is bold through the style.
+/// Two tables in a row get an empty paragraph between them, which Word would
+/// otherwise merge, and so does a table that ends the document. An image
 /// becomes a link to its URL showing its alt text, as images are not fetched.
 ///
 /// Errors: `WouldLoseData` for a control character XML cannot hold, or
@@ -27,7 +31,7 @@ impl Encoder for DocxEncoder {
     fn encode(&self, obj: &Object<'_>, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let mut writer = Writer::default();
         writer.blocks(&obj.document()?.blocks, &Context::default())?;
-        if writer.body.is_empty() {
+        if writer.body.is_empty() || writer.last_was_table {
             writer.body.push_str("<w:p/>");
         }
         let document = format!(
@@ -101,7 +105,14 @@ fn styles() -> String {
          <w:style w:type=\"character\" w:styleId=\"VerbatimChar\"><w:name w:val=\"Verbatim Char\"/>\
          <w:rPr><w:rFonts w:ascii=\"Consolas\" w:hAnsi=\"Consolas\"/><w:sz w:val=\"20\"/></w:rPr></w:style>\
          <w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/>\
-         <w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style></w:styles>",
+         <w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>\
+         <w:style w:type=\"table\" w:styleId=\"Table\"><w:name w:val=\"Table\"/>\
+         <w:pPr><w:spacing w:after=\"0\"/></w:pPr><w:tblPr><w:tblBorders>\
+         <w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+         <w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:right w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+         <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>\
+         </w:tblBorders><w:tblCellMar><w:left w:w=\"108\" w:type=\"dxa\"/><w:right w:w=\"108\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr>\
+         <w:tblStylePr w:type=\"firstRow\"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style></w:styles>",
     );
     out
 }
@@ -173,6 +184,8 @@ struct Writer {
     /// Hyperlink targets, relationship `rId{i + 3}`.
     links: Vec<String>,
     lists: Vec<(Option<u64>, u32)>,
+    /// The last thing written is a table.
+    last_was_table: bool,
 }
 
 impl Writer {
@@ -256,6 +269,44 @@ impl Writer {
                 }
                 Ok(())
             }
+            Block::Table { header, rows } => {
+                let rows: Vec<_> = rows.iter().filter(|row| !row.is_empty()).collect();
+                let Some(columns) = rows.iter().map(|row| row.len()).max() else {
+                    return Ok(());
+                };
+                if self.last_was_table {
+                    self.body.push_str("<w:p/>");
+                }
+                // Twips: a letter page's 6.5 inch text width, shared out.
+                let width = 9360 / columns;
+                let (first, val) = if *header { (1, "0020") } else { (0, "0000") };
+                self.body.push_str(&format!(
+                    "<w:tbl><w:tblPr><w:tblStyle w:val=\"Table\"/><w:tblW w:type=\"pct\" w:w=\"5000\"/>\
+                     <w:tblLook w:firstRow=\"{first}\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" \
+                     w:noHBand=\"0\" w:noVBand=\"0\" w:val=\"{val}\"/></w:tblPr><w:tblGrid>"
+                ));
+                for _ in 0..columns {
+                    self.body.push_str(&format!("<w:gridCol w:w=\"{width}\"/>"));
+                }
+                self.body.push_str("</w:tblGrid>");
+                for (at, row) in rows.iter().enumerate() {
+                    self.body.push_str("<w:tr>");
+                    if *header && at == 0 {
+                        self.body.push_str("<w:trPr><w:tblHeader/></w:trPr>");
+                    }
+                    for cell in row.iter() {
+                        self.body.push_str(&format!(
+                            "<w:tc><w:tcPr><w:tcW w:type=\"dxa\" w:w=\"{width}\"/></w:tcPr>"
+                        ));
+                        self.paragraph(None, &Context::default(), None, cell)?;
+                        self.body.push_str("</w:tc>");
+                    }
+                    self.body.push_str("</w:tr>");
+                }
+                self.body.push_str("</w:tbl>");
+                self.last_was_table = true;
+                Ok(())
+            }
             _ => Err(Error::UnsupportedFeature("docx: unknown block")),
         }
     }
@@ -268,6 +319,7 @@ impl Writer {
         context: &Context,
         number: Option<(usize, u32)>,
     ) {
+        self.last_was_table = false;
         self.body.push_str("<w:p><w:pPr>");
         if let Some(style) = style {
             self.body

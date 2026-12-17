@@ -225,6 +225,35 @@ impl Html {
                     self.out.push_str("</code></pre>");
                     self.cr();
                 }
+                Block::Table { header, rows } if !rows.is_empty() => {
+                    // The layout of cmark-gfm's tables.
+                    self.cr();
+                    self.out.push_str("<table>\n");
+                    for (at, row) in rows.iter().enumerate() {
+                        let head = *header && at == 0;
+                        if head {
+                            self.out.push_str("<thead>\n");
+                        } else if at == usize::from(*header) {
+                            self.out.push_str("<tbody>\n");
+                        }
+                        self.out.push_str("<tr>\n");
+                        let tag = if head { "th" } else { "td" };
+                        for cell in row {
+                            let _ = write!(self.out, "<{tag}>");
+                            self.inlines(cell);
+                            let _ = writeln!(self.out, "</{tag}>");
+                        }
+                        self.out.push_str("</tr>\n");
+                        if head {
+                            self.out.push_str("</thead>\n");
+                        }
+                    }
+                    if rows.len() > usize::from(*header) {
+                        self.out.push_str("</tbody>\n");
+                    }
+                    self.out.push_str("</table>");
+                    self.cr();
+                }
                 _ => {}
             }
         }
@@ -294,7 +323,7 @@ impl Html {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use primateria_core::{Class, Document, Error, Value};
+    use primateria_core::{Class, Decoder, Document, Error, Value};
 
     fn encode(blocks: Vec<Block>) -> String {
         let bytes = HtmlEncoder
@@ -308,6 +337,34 @@ mod tests {
 
     fn text(s: &str) -> Inline {
         Inline::Text(s.into())
+    }
+
+    #[test]
+    fn tables_as_cmark_gfm_writes_them_and_back() {
+        let cell = |s: &str| vec![text(s)];
+        let blocks = vec![
+            Block::Table {
+                header: true,
+                rows: vec![vec![cell("a"), cell("b")], vec![cell("1"), vec![]]],
+            },
+            Block::Table {
+                header: false,
+                rows: vec![vec![cell("x")]],
+            },
+        ];
+        let page = encode(blocks.clone());
+        assert!(page.contains(
+            "<table>\n<thead>\n<tr>\n<th>a</th>\n<th>b</th>\n</tr>\n</thead>\n\
+             <tbody>\n<tr>\n<td>1</td>\n<td></td>\n</tr>\n</tbody>\n</table>\n\
+             <table>\n<tbody>\n<tr>\n<td>x</td>\n</tr>\n</tbody>\n</table>\n"
+        ));
+        let read = HtmlDecoder
+            .decode(
+                page.as_bytes(),
+                &primateria_core::DecodeContext::new(&Default::default()),
+            )
+            .unwrap();
+        assert_eq!(read.document().unwrap().blocks, blocks);
     }
 
     #[test]

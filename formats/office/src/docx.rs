@@ -17,8 +17,11 @@ use crate::zip::Archive;
 /// level's format is `bullet`); bold, italic and code runs (a `Verbatim
 /// Char` or `HTML Code` style, or a monospace font); hyperlinks to external
 /// targets; line breaks and tabs; a horizontal line (an empty paragraph with
-/// a bottom border, or a VML `hr` rule) as a thematic break. A table row becomes one paragraph
-/// with its cells joined by ` | `. Left out: headers, footers, footnotes,
+/// a bottom border, or a VML `hr` rule) as a thematic break; tables, a cell's
+/// paragraphs joined by line breaks, the first row a header when it repeats
+/// (`w:tblHeader`) or the table's look formats it (`w:tblLook` first row, as
+/// pandoc reads it). Merged cells count once; a nested table's text runs into
+/// its cell. Left out: headers, footers, footnotes,
 /// comments, text boxes and drawings, deleted text and field codes (their
 /// displayed results stay).
 ///
@@ -293,6 +296,61 @@ pub(crate) struct Builder {
     max_depth: u32,
 }
 
+/// The outermost table being read, for DOCX and ODT.
+#[derive(Default)]
+pub(crate) struct TableReader {
+    /// Table nesting; only depth 1 makes rows and cells.
+    pub(crate) depth: u32,
+    header: bool,
+    rows: Vec<Vec<Vec<Inline>>>,
+    row: Vec<Vec<Inline>>,
+    cell: Vec<Piece>,
+}
+
+impl TableReader {
+    pub(crate) fn start(&mut self) {
+        self.depth += 1;
+    }
+
+    /// Marks the first row as a header, if no row has ended yet.
+    pub(crate) fn header(&mut self) {
+        if self.depth == 1 && self.rows.is_empty() {
+            self.header = true;
+        }
+    }
+
+    /// A paragraph in the current cell, after a line break.
+    pub(crate) fn paragraph(&mut self, pieces: Vec<Piece>) {
+        if !self.cell.is_empty() && !pieces.is_empty() {
+            self.cell.push(Piece::Break { link: None });
+        }
+        self.cell.extend(pieces);
+    }
+
+    pub(crate) fn end_cell(&mut self) {
+        if self.depth == 1 {
+            self.row.push(inlines(std::mem::take(&mut self.cell)));
+        }
+    }
+
+    pub(crate) fn end_row(&mut self) {
+        if self.depth == 1 && !self.row.is_empty() {
+            self.rows.push(std::mem::take(&mut self.row));
+        }
+    }
+
+    /// The table once its outermost element ends; `None` without a row.
+    pub(crate) fn end(&mut self) -> Option<Block> {
+        self.depth = self.depth.saturating_sub(1);
+        if self.depth > 0 {
+            return None;
+        }
+        let header = std::mem::take(&mut self.header);
+        let rows = std::mem::take(&mut self.rows);
+        (!rows.is_empty()).then_some(Block::Table { header, rows })
+    }
+}
+
 impl Builder {
     pub(crate) fn block(&mut self, block: Block) {
         self.close_lists();
@@ -432,9 +490,7 @@ fn walk(
     let (mut in_run_props, mut in_text, mut in_borders) = (false, false, false);
     let mut link: Option<Link> = None;
     let mut skip_depth = 0u32;
-    // Table nesting, and the current row's cells while in a table.
-    let (mut table_depth, mut row, mut cell): (u32, Vec<Vec<Piece>>, Vec<Piece>) =
-        (0, Vec::new(), Vec::new());
+    let mut table = TableReader::default();
     while let Some(token) = tokens.next_token()? {
         if skip_depth > 0 {
             match token {
@@ -463,26 +519,42 @@ fn walk(
                 self_closing: false,
                 ..
             } if SKIP.contains(&name) => skip_depth = 1,
-            Token::Start { name: "w:tbl", .. } => table_depth += 1,
-            Token::End("w:tbl") => table_depth = table_depth.saturating_sub(1),
-            Token::End("w:tc") if table_depth == 1 => row.push(std::mem::take(&mut cell)),
-            Token::End("w:tr") if table_depth == 1 => {
-                let mut pieces = Vec::new();
-                for (i, cell) in std::mem::take(&mut row).into_iter().enumerate() {
-                    if i > 0 {
-                        pieces.push(Piece::Text {
-                            text: " | ".into(),
-                            bold: false,
-                            italic: false,
-                            code: false,
-                            link: None,
-                        });
-                    }
-                    pieces.extend(cell);
+            Token::Start {
+                name: "w:tbl",
+                self_closing: false,
+                ..
+            } => table.start(),
+            Token::End("w:tbl") => {
+                if let Some(block) = table.end() {
+                    out.block(block);
                 }
-                let content = inlines(pieces);
-                if !content.is_empty() {
-                    out.block(Block::Paragraph(content));
+            }
+            Token::End("w:tc") => table.end_cell(),
+            Token::End("w:tr") => table.end_row(),
+            Token::Start {
+                name: "w:tblHeader",
+                attrs,
+                ..
+            } => {
+                if attr(attrs, "w:val").is_none_or(|v| !matches!(v.as_ref(), "0" | "false" | "off"))
+                {
+                    table.header();
+                }
+            }
+            Token::Start {
+                name: "w:tblLook",
+                attrs,
+                ..
+            } => {
+                // `w:firstRow`, or bit 0x20 of the older hex `w:val`.
+                let first_row = match attr(attrs, "w:firstRow") {
+                    Some(v) => matches!(v.as_ref(), "1" | "true" | "on"),
+                    None => attr(attrs, "w:val")
+                        .and_then(|v| u16::from_str_radix(&v, 16).ok())
+                        .is_some_and(|v| v & 0x20 != 0),
+                };
+                if first_row {
+                    table.header();
                 }
             }
             Token::Start {
@@ -494,17 +566,8 @@ fn walk(
             }
             Token::End("w:p") => {
                 let Some(p) = paragraph.take() else { continue };
-                if table_depth > 0 {
-                    if !cell.is_empty() && !p.pieces.is_empty() {
-                        cell.push(Piece::Text {
-                            text: " ".into(),
-                            bold: false,
-                            italic: false,
-                            code: false,
-                            link: None,
-                        });
-                    }
-                    cell.extend(p.pieces);
+                if table.depth > 0 {
+                    table.paragraph(p.pieces);
                     continue;
                 }
                 let kind = p

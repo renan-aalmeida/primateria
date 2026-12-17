@@ -1,9 +1,11 @@
 //! Markdown encoder: a `Document` as CommonMark that the decoder reads back
 //! to the same document. Text is escaped where CommonMark would read it as
 //! markup; formatting uses `*`, `**`, ATX headings, `-`/`1.` lists, `>`
-//! quotes and fenced code.
+//! quotes, fenced code and GitHub's pipe tables.
 
 use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
+
+use crate::blocks::delimiter_row;
 
 /// Writes a `Document` as CommonMark, ending with one newline; an empty
 /// document is empty output.
@@ -13,7 +15,12 @@ use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Resu
 /// number, and a leading space or tab (as `&#32;`/`&#9;`). Lists next to
 /// each other alternate `-`/`*` and `.`/`)` so they stay apart. A heading's
 /// line breaks become spaces, and an empty code span `` ` ` ``: CommonMark
-/// has no way to write those.
+/// has no way to write those. A table is a pipe table whose header row is as
+/// wide as its widest row; a table without a header gets an empty one, which
+/// the decoder drops again. Short rows stay short.
+/// A cell's `|` is escaped and its line breaks become spaces, since a row is
+/// one line. A paragraph line that would read as a table's delimiter row is
+/// escaped.
 ///
 /// Errors: `ClassMismatch` for a non-document object;
 /// `UnsupportedFeature("markdown: unknown block")` or `("markdown: unknown
@@ -127,8 +134,41 @@ fn block_lines(block: &Block, alternate: bool) -> Result<Vec<String>> {
             lines.push(fence);
             lines
         }
+        Block::Table { header, rows } => {
+            let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+            if columns == 0 {
+                return Ok(Vec::new());
+            }
+            let mut rows = rows.iter();
+            let first = if *header { rows.next() } else { None };
+            let mut lines = vec![
+                table_row(first.map_or(&[][..], Vec::as_slice), columns)?,
+                format!("|{}", " --- |".repeat(columns)),
+            ];
+            for row in rows {
+                lines.push(table_row(row, row.len())?);
+            }
+            lines
+        }
         _ => return Err(Error::UnsupportedFeature("markdown: unknown block")),
     })
+}
+
+/// One table row as `| a | b |`, padded with empty cells to `columns`.
+fn table_row(row: &[Vec<Inline>], columns: usize) -> Result<String> {
+    let mut line = String::from("|");
+    for at in 0..columns {
+        let mut cell = String::new();
+        inlines(row.get(at).map_or(&[][..], Vec::as_slice), &mut cell)?;
+        let cell = cell
+            .replace("\\\n", " ")
+            .replace('\n', " ")
+            .replace('|', "\\|");
+        line.push(' ');
+        line.push_str(cell.trim());
+        line.push_str(" |");
+    }
+    Ok(line)
 }
 
 /// The longest run of `c` in `text`.
@@ -144,6 +184,9 @@ fn paragraph(content: &[Inline]) -> Result<Vec<String>> {
 }
 
 fn escape_line_start(line: &str) -> String {
+    if delimiter_row(line).is_some() {
+        return format!("\\{line}");
+    }
     let mut chars = line.chars();
     match chars.next() {
         Some(' ') => return format!("&#32;{}", chars.as_str()),

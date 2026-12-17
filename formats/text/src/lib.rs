@@ -11,7 +11,8 @@
 //! URL are kept; the formatting becomes layout: a level 1 or 2 heading is
 //! underlined with `=` or `-`, a quote is prefixed with `> `, list items with
 //! `- ` or their number, code is indented by four spaces, a thematic break is
-//! `* * *`, and a link or image keeps its address after its text as
+//! `* * *`, a table row is a line with its cells split by ` | ` (a header row
+//! underlined with `---` per cell, line breaks in a cell as spaces), and a link or image keeps its address after its text as
 //! `text <url>`. Emphasis, strong and code spans lose their markers.
 
 use primateria_core::text::{
@@ -135,6 +136,26 @@ fn block_lines(block: &Block) -> Result<Vec<String>> {
             lines
         }
         Block::ThematicBreak => vec!["* * *".to_owned()],
+        Block::Table { header, rows } => {
+            let rows = rows
+                .iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|cell| Ok(inlines(cell)?.replace('\n', " ")))
+                        .collect::<Result<Vec<_>>>()
+                })
+                .collect::<Result<Vec<_>>>()?;
+            // Not lined up in columns: padding a wide column down many rows
+            // would grow the output quadratically.
+            let mut lines = Vec::new();
+            for (at, row) in rows.iter().enumerate() {
+                lines.push(row.join(" | ").trim_end().to_owned());
+                if at == 0 && *header {
+                    lines.push(vec!["---"; row.len()].join(" | "));
+                }
+            }
+            lines
+        }
         Block::Quote(inner) => blocks(inner, false)?
             .into_iter()
             .map(|line| {
@@ -268,6 +289,26 @@ mod tests {
             .chain("Olá\n".encode_utf16().flat_map(u16::to_le_bytes))
             .collect();
         assert_eq!(encode(decode(&utf16).blocks), "Olá\n");
+    }
+
+    #[test]
+    fn tables_are_one_line_per_row() {
+        let cell = |s: &str| vec![text(s)];
+        let table = Block::Table {
+            header: true,
+            rows: vec![
+                vec![cell("Nome"), cell("Cidade")],
+                vec![
+                    cell("Ana"),
+                    vec![text("São"), Inline::HardBreak, text("Paulo")],
+                ],
+                vec![cell("Bruno"), vec![]],
+            ],
+        };
+        assert_eq!(
+            encode(vec![table]),
+            "Nome | Cidade\n--- | ---\nAna | São Paulo\nBruno |\n"
+        );
     }
 
     #[test]
