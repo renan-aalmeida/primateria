@@ -10,9 +10,10 @@
 //! (5), PackBits (32773) or Deflate (8, legacy 32946), `Predictor` 2, and
 //! `ExtraSamples` 1 (associated, which is un-premultiplied) or 2 (unassociated).
 //! 16-bit samples are rounded to 8 bits as `(v + 128) / 257`. Output is always
-//! `Rgba8` with `ColorSpace::Srgb`; the only metadata is `meta.orientation`
-//! from the `Orientation` tag, with the pixels left as stored (an unreadable
-//! or out-of-range value reads as 1). Only the first IFD is read.
+//! `Rgba8` with `ColorSpace::Srgb`. `meta.orientation` comes from the
+//! `Orientation` tag, with the pixels left as stored (an unreadable or
+//! out-of-range value reads as 1); `meta.icc` from `ICCProfile` and
+//! `meta.dpi` from `XResolution`/`YResolution`. Only the first IFD is read.
 //!
 //! BigTIFF is identified by the probe but rejected by the decoder with
 //! `UnsupportedFeature("tiff: BigTIFF")`. 1/2/4/32-bit, signed and float
@@ -25,7 +26,8 @@
 //! deterministic, uncompressed, little-endian strip (`RowsPerStrip = height`, `Photometric = 2`,
 //! `PlanarConfiguration = 1`, `ExtraSamples = 2` for RGBA). `BitsPerSample`
 //! follows the IFD and the pixel data starts at offset 140 for RGB and 154 for
-//! RGBA; bytes are copied top-down with no metadata.
+//! RGBA when there is no metadata; `meta.dpi` and an RGB `meta.icc` add their
+//! tags and move it back. Bytes are copied top-down; EXIF is not written.
 
 mod decoder;
 mod deflate;

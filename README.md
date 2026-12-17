@@ -55,7 +55,7 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 
 🔎 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](docs/formats.md)**.
 
-🚧 **Not there yet:** animation, 16-bit output, metadata in TIFF, WebP and BMP output, lossy WebP encoding, HEIC, AVIF, JPEG XL, Vorbis encoding, resampling, YAML tags, Markdown output and conversion across classes. [Full list](docs/formats.md#not-present-yet).
+🚧 **Not there yet:** animation, 16-bit output, lossy WebP encoding, HEIC, AVIF, JPEG XL, Vorbis encoding, resampling, YAML tags, Markdown output and conversion across classes. [Full list](docs/formats.md#not-present-yet).
 
 <a id="quick-start"></a>
 
@@ -285,7 +285,7 @@ The workspace has 29 crates at version `1.0.0`, edition 2021. Runtime dependenci
 | ✅ | **1.0 · Solid** | PNG, JPEG, BMP, GIF, WebP and TIFF, with library, CLI and WASM; fuzzed and benchmarked |
 | ✅ | **Unreleased · Depth** | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
 | ✅ | **Unreleased · Classes** | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](CHANGELOG.md) |
-| ⏳ | **Fidelity** | ICC, EXIF and DPI passthrough (✅ PNG and JPEG; TIFF, WebP and BMP next), 16-bit and interlaced PNG encode, streaming and tiled decode |
+| ⏳ | **Fidelity** | ✅ ICC, EXIF and DPI passthrough (PNG, JPEG, TIFF, WebP, BMP); 16-bit and interlaced PNG encode, streaming and tiled decode |
 | 🔭 | **Modern** | Animation; a decision on AVIF and JPEG XL (skip them, or use FFI) |
 
 > ⚠️ Phases may move: this is a roadmap, not a promise.

@@ -50,8 +50,27 @@ impl Decoder for TiffDecoder {
             Ok(Some(value @ 1..=8)) => Some(value as u8),
             _ => Some(1),
         };
+        // Also ancillary: unreadable tags read as no profile and no DPI.
+        image.meta.icc = match ifd.bytes(tags::ICC_PROFILE) {
+            Ok(Some(profile)) if !profile.is_empty() => Some(profile.to_vec()),
+            _ => None,
+        };
+        image.meta.dpi = resolution_dpi(&ifd);
         Ok(Object::Image(image))
     }
+}
+
+/// `XResolution` and `YResolution` in `ResolutionUnit` 2 (inch, the default)
+/// or 3 (cm), as dots per inch; unit 1 has no absolute size.
+fn resolution_dpi(ifd: &Ifd<'_>) -> Option<(f32, f32)> {
+    let x = *ifd.rationals(tags::X_RESOLUTION).ok()??.first()?;
+    let y = *ifd.rationals(tags::Y_RESOLUTION).ok()??.first()?;
+    let scale = match ifd.scalar_u32(tags::RESOLUTION_UNIT) {
+        Ok(None | Some(2)) => 1.0,
+        Ok(Some(3)) => 2.54,
+        _ => return None,
+    };
+    (x > 0.0 && y > 0.0).then_some(((x * scale) as f32, (y * scale) as f32))
 }
 
 /// Decodes the strip or tile at grid `position`, whose top-left pixel is
@@ -1065,6 +1084,30 @@ mod tests {
         tags.push(Tag::rational(tags::ORIENTATION, &[(6, 1)]));
         let object = decode(&build(&tags, &strips)).expect("decode");
         assert_eq!(object.as_image().unwrap().meta.orientation, Some(1));
+    }
+
+    #[test]
+    fn resolution_tags_fill_dpi_in_inches() {
+        let strips = vec![vec![1, 2, 3]];
+        let dpi = |unit: Option<u32>, x: (u32, u32)| {
+            let mut tags = standard(1, 1, 2, 3, 1, 1, 1);
+            tags.push(Tag::rational(tags::X_RESOLUTION, &[x]));
+            tags.push(Tag::rational(tags::Y_RESOLUTION, &[(150, 1)]));
+            if let Some(unit) = unit {
+                tags.push(Tag::short(tags::RESOLUTION_UNIT, &[unit]));
+            }
+            let object = decode(&build(&tags, &strips)).expect("decode");
+            object.as_image().unwrap().meta.dpi
+        };
+        assert_eq!(dpi(None, (300, 1)), Some((300.0, 150.0)), "inch by default");
+        assert_eq!(dpi(Some(2), (600, 2)), Some((300.0, 150.0)));
+        assert_eq!(dpi(Some(3), (100, 1)), Some((254.0, 381.0)));
+        assert_eq!(dpi(Some(1), (300, 1)), None, "no absolute unit");
+        assert_eq!(
+            dpi(None, (300, 0)),
+            None,
+            "a zero denominator still decodes"
+        );
     }
 
     #[test]
