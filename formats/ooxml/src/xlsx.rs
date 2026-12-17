@@ -110,6 +110,38 @@ fn relationships(bytes: &[u8]) -> Result<HashMap<String, (String, String)>> {
     Ok(rels)
 }
 
+/// The character an `_xHHHH_` escape at the start of `text` stands for,
+/// which Excel writes for characters XML cannot hold (ECMA-376 `ST_Xstring`).
+pub(crate) fn x_escape(text: &str) -> Option<char> {
+    let hex = text.strip_prefix("_x")?.get(..5)?.strip_suffix('_')?;
+    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    char::from_u32(u32::from_str_radix(hex, 16).ok()?)
+}
+
+/// `text` with its `_xHHHH_` escapes undone.
+fn unescape_x(text: &str) -> Cow<'_, str> {
+    if !text.contains("_x") {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        match x_escape(rest) {
+            Some(escaped) => {
+                out.push(escaped);
+                rest = &rest[7..];
+            }
+            None => {
+                out.push(c);
+                rest = &rest[c.len_utf8()..];
+            }
+        }
+    }
+    Cow::Owned(out)
+}
+
 /// Each `<si>`'s text: its `<t>`s joined, phonetic runs (`<rPh>`) left out.
 fn shared_strings(bytes: &[u8]) -> Result<Vec<String>> {
     let mut tokens = Tokens::new(bytes)?;
@@ -118,7 +150,10 @@ fn shared_strings(bytes: &[u8]) -> Result<Vec<String>> {
     while let Some(token) = tokens.next_token()? {
         match token {
             Token::Start { name: "si", .. } => current.clear(),
-            Token::End("si") => strings.push(std::mem::take(&mut current)),
+            Token::End("si") => {
+                strings.push(unescape_x(&current).into_owned());
+                current.clear();
+            }
             Token::Start {
                 name: "rPh",
                 self_closing: false,
@@ -359,7 +394,7 @@ fn cell_value(kind: Option<&str>, text: &str, style: usize, cells: &Cells<'_>) -
             .ok()
             .and_then(|i| cells.strings.get(i))
             .map(|s| owned(s)),
-        Some("str" | "inlineStr" | "e") => Some(owned(text)),
+        Some("str" | "inlineStr" | "e") => Some(owned(&unescape_x(text))),
         Some("b") => Some(Value::Bool(text.trim() == "1")),
         Some("d") => Some(Value::DateTime(Cow::Owned(text.trim().to_owned()))),
         _ if text.trim().is_empty() => None,

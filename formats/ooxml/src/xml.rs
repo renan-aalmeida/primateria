@@ -134,3 +134,23 @@ pub(crate) fn unescape(text: &str) -> Result<Cow<'_, str>> {
     out.push_str(rest);
     Ok(Cow::Owned(out))
 }
+
+/// Appends `text` escaped for XML content and attribute values; `false` if
+/// it holds a character XML 1.0 cannot (a control character other than tab,
+/// line feed or carriage return, U+FFFE or U+FFFF).
+pub(crate) fn escape(out: &mut String, text: &str) -> bool {
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            // Kept as characters, a carriage return would read back as a line feed.
+            '\r' => out.push_str("&#13;"),
+            '\t' | '\n' => out.push(c),
+            '\0'..='\x1f' | '\u{fffe}' | '\u{ffff}' => return false,
+            _ => out.push(c),
+        }
+    }
+    true
+}
