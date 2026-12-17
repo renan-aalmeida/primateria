@@ -32,6 +32,8 @@ pub enum FormatId {
     Mp3,
     /// Ogg Vorbis.
     Vorbis,
+    /// Sun/NeXT AU.
+    Au,
     /// JSON.
     Json,
     /// YAML.
@@ -104,6 +106,7 @@ impl FormatId {
         FormatId::Flac,
         FormatId::Mp3,
         FormatId::Vorbis,
+        FormatId::Au,
         FormatId::Json,
         FormatId::Yaml,
         FormatId::Toml,
@@ -134,6 +137,7 @@ impl FormatId {
             FormatId::Flac => "flac",
             FormatId::Mp3 => "mp3",
             FormatId::Vorbis => "vorbis",
+            FormatId::Au => "au",
             FormatId::Json => "json",
             FormatId::Yaml => "yaml",
             FormatId::Toml => "toml",
@@ -149,7 +153,7 @@ impl FormatId {
 
     /// Case-insensitive; also accepts `"jpg"` (= Jpeg), `"tif"` (= Tiff),
     /// the Netpbm extensions `"pbm"`, `"pgm"`, `"ppm"`, `"pam"` (= Pnm),
-    /// `"aif"`, `"aifc"` (= Aiff), `"ogg"`, `"oga"` (= Vorbis), `"yml"` (= Yaml),
+    /// `"aif"`, `"aifc"` (= Aiff), `"ogg"`, `"oga"` (= Vorbis), `"snd"` (= Au), `"yml"` (= Yaml),
     /// `"ndjson"` (= Jsonl), `"md"` (= Markdown) and `"htm"` (= Html).
     pub fn from_name(name: &str) -> Option<FormatId> {
         let lower = name.to_ascii_lowercase();
@@ -169,6 +173,7 @@ impl FormatId {
             "flac" => Some(FormatId::Flac),
             "mp3" => Some(FormatId::Mp3),
             "vorbis" | "ogg" | "oga" => Some(FormatId::Vorbis),
+            "au" | "snd" => Some(FormatId::Au),
             "json" => Some(FormatId::Json),
             "yaml" | "yml" => Some(FormatId::Yaml),
             "toml" => Some(FormatId::Toml),
@@ -198,9 +203,12 @@ impl FormatId {
             | FormatId::Pnm
             | FormatId::Qoi
             | FormatId::Tga => Class::Image,
-            FormatId::Wav | FormatId::Aiff | FormatId::Flac | FormatId::Mp3 | FormatId::Vorbis => {
-                Class::Audio
-            }
+            FormatId::Wav
+            | FormatId::Aiff
+            | FormatId::Flac
+            | FormatId::Mp3
+            | FormatId::Vorbis
+            | FormatId::Au => Class::Audio,
             FormatId::Json
             | FormatId::Yaml
             | FormatId::Toml
@@ -249,6 +257,7 @@ mod tests {
             ("aif", FormatId::Aiff),
             ("aifc", FormatId::Aiff),
             ("ogg", FormatId::Vorbis),
+            ("snd", FormatId::Au),
             ("oga", FormatId::Vorbis),
             ("yml", FormatId::Yaml),
             ("ndjson", FormatId::Jsonl),
@@ -267,7 +276,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Image, "{name}");
         }
-        for name in ["wav", "aiff", "flac", "mp3", "vorbis"] {
+        for name in ["wav", "aiff", "flac", "mp3", "vorbis", "au"] {
             assert_eq!(class_of(name), Class::Audio, "{name}");
         }
         for name in [
@@ -278,7 +287,7 @@ mod tests {
         for name in ["markdown", "html"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 25);
+        assert_eq!(FormatId::ALL.len(), 26);
     }
 
     #[test]

@@ -49,7 +49,7 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 | Class | Decode and encode | Decode only | Encode only |
 |---|---|---|---|
 | 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · PNM · QOI · TGA | | |
-| 🔊 **Audio** | WAV · AIFF · FLAC · MP3 | Ogg Vorbis | |
+| 🔊 **Audio** | WAV · AIFF · AU · FLAC · MP3 | Ogg Vorbis | |
 | 📊 **Data** | JSON · JSON Lines · YAML · TOML · CSV · XML · MessagePack · CBOR | | |
 | 📄 **Document** | | Markdown | HTML |
 
@@ -232,7 +232,7 @@ flowchart LR
     FACADE["primateria<br/>facade · registry()"] --> IMG & AUD & DAT & DOC
 
     IMG["Image crates<br/>png · jpeg · webp · bmp<br/>gif · tiff · ico<br/>pnm · qoi · tga"]
-    AUD["Audio crates<br/>wav · aiff · flac<br/>mp3 · vorbis"]
+    AUD["Audio crates<br/>wav · aiff · au · flac<br/>mp3 · vorbis"]
     DAT["Data crates<br/>json · yaml · toml<br/>csv · xml<br/>msgpack · cbor"]
     DOC["Document crates<br/>markdown · html"]
 

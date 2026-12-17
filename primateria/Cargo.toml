@@ -11,7 +11,7 @@ keywords = ["converter", "conversion", "file-format", "image", "audio"]
 categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor", "markdown", "html"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "csv", "xml", "jsonl", "msgpack", "cbor", "markdown", "html"]
 png = ["dep:primateria-format-png"]
 webp = ["dep:primateria-format-webp"]
 jpeg = ["dep:primateria-format-jpeg"]
@@ -27,6 +27,7 @@ aiff = ["dep:primateria-format-aiff"]
 flac = ["dep:primateria-format-flac"]
 mp3 = ["dep:primateria-format-mp3"]
 vorbis = ["dep:primateria-format-vorbis"]
+au = ["dep:primateria-format-au"]
 json = ["dep:primateria-format-json"]
 yaml = ["dep:primateria-format-yaml"]
 toml = ["dep:primateria-format-toml"]
@@ -55,6 +56,7 @@ primateria-format-aiff = { workspace = true, optional = true }
 primateria-format-flac = { workspace = true, optional = true }
 primateria-format-mp3 = { workspace = true, optional = true }
 primateria-format-vorbis = { workspace = true, optional = true }
+primateria-format-au = { workspace = true, optional = true }
 primateria-format-json = { workspace = true, optional = true }
 primateria-format-yaml = { workspace = true, optional = true }
 primateria-format-toml = { workspace = true, optional = true }

@@ -8,6 +8,7 @@ The first release on crates.io. Until now the project was called Midas and was v
 
 ### Added
 
+- `primateria-format-au`: Sun/NeXT AU (`au`, alias `snd`). Decodes 8 to 32-bit PCM, 32-bit float, μ-law and A-law; encodes every sample format as PCM or float with ffmpeg's 32-byte header. Registered by default (feature `au`) with a `cargo-fuzz` target; the corpus gains a 16-bit stereo and a μ-law file.
 - Telephone and compressed audio: WAV A-law, μ-law, Microsoft ADPCM and 4-bit IMA ADPCM, and AIFF-C `ulaw`, `alaw` and `twos`, decode into 16-bit PCM, sample for sample as ffmpeg decodes them. `primateria_core::g711` holds the A-law and μ-law tables. The corpus `wav-alaw.wav`, `wav-adpcm.wav` and `aiff-ulaw.aifc` now convert.
 - `prima info <input>`: the detected format and class, then for an image its size, pixel format, orientation, DPI, ICC profile and EXIF (each `none` when absent), for audio its sample rate, channels, sample type and duration. Unknown input exits 1. Closes #8 with the PNG, JPEG, TIFF, WebP and BMP metadata above.
 - TIFF, WebP and BMP keep metadata too. TIFF reads and writes the ICC profile (tag 34675) and `XResolution`/`YResolution`; WebP the `ICCP` and `EXIF` chunks, writing `VP8X` when there is metadata; BMP the pixels per metre. TIFF doesn't copy EXIF, whose sub-IFD offsets point into the file. Part of #8.

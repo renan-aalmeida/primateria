@@ -38,6 +38,7 @@ primateria-format-json = { path = "../formats/json" }
 primateria-format-msgpack = { path = "../formats/msgpack" }
 primateria-format-cbor = { path = "../formats/cbor" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
+primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
 
 [profile.release]
@@ -207,6 +208,13 @@ bench = false
 [[bin]]
 name = "markdown"
 path = "fuzz_targets/markdown.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "au"
+path = "fuzz_targets/au.rs"
 test = false
 doc = false
 bench = false

@@ -44,7 +44,7 @@ pub use primateria_core::{
 ///
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
-/// - audio: WAV, AIFF, FLAC, MP3, and Ogg Vorbis (decode only);
+/// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
 /// - data: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack and CBOR;
 /// - documents: Markdown (decode only) and HTML (encode only).
 ///
@@ -210,6 +210,14 @@ pub fn registry() -> Registry {
                 FormatId::Vorbis,
                 Box::new(primateria_format_vorbis::VorbisDecoder),
             );
+    }
+
+    #[cfg(feature = "au")]
+    {
+        registry
+            .register_probe(FormatId::Au, Box::new(primateria_format_au::AuProbe))
+            .register_decoder(FormatId::Au, Box::new(primateria_format_au::AuDecoder))
+            .register_encoder(FormatId::Au, Box::new(primateria_format_au::AuEncoder));
     }
 
     #[cfg(feature = "json")]

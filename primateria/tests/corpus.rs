@@ -24,6 +24,7 @@
     feature = "flac",
     feature = "mp3",
     feature = "vorbis",
+    feature = "au",
     feature = "json",
     feature = "yaml",
     feature = "toml",

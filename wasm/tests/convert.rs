@@ -25,6 +25,7 @@ use primateria_wasm::{convert_bytes, probe_bytes};
     feature = "flac",
     feature = "mp3",
     feature = "vorbis",
+    feature = "au",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -98,6 +99,7 @@ fn convert_target_is_case_insensitive() {
     feature = "flac",
     feature = "mp3",
     feature = "vorbis",
+    feature = "au",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -116,9 +118,9 @@ fn formats_contains_all_default_formats() {
     assert_eq!(
         names,
         [
-            "aiff", "bmp", "cbor", "csv", "flac", "gif", "html", "ico", "jpeg", "json", "jsonl",
-            "markdown", "mp3", "msgpack", "png", "pnm", "qoi", "tga", "tiff", "toml", "vorbis",
-            "wav", "webp", "xml", "yaml"
+            "aiff", "au", "bmp", "cbor", "csv", "flac", "gif", "html", "ico", "jpeg", "json",
+            "jsonl", "markdown", "mp3", "msgpack", "png", "pnm", "qoi", "tga", "tiff", "toml",
+            "vorbis", "wav", "webp", "xml", "yaml"
         ]
     );
 }
