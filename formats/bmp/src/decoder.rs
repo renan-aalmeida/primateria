@@ -61,18 +61,19 @@ impl Decoder for BmpDecoder {
                 info.bit_count,
                 palette,
             )?;
-            return rgba_object(info.width, info.height, rgba);
+            return rgba_object(&info, rgba);
         }
 
         let masks = resolve_masks(&info)?;
         let rgba = decode_uncompressed(input, pixels_offset, &info, palette.as_ref(), masks)?;
-        rgba_object(info.width, info.height, rgba)
+        rgba_object(&info, rgba)
     }
 }
 
-fn rgba_object(width: u32, height: u32, rgba: Vec<u8>) -> Result<Object<'static>> {
-    let buffer = ImageBuffer::rgba8(width, height, rgba)?;
-    Ok(Object::Image(Image::new(buffer)))
+fn rgba_object(info: &InfoHeader, rgba: Vec<u8>) -> Result<Object<'static>> {
+    let mut image = Image::new(ImageBuffer::rgba8(info.width, info.height, rgba)?);
+    image.meta.dpi = info.dpi;
+    Ok(Object::Image(image))
 }
 
 /// `BI_JPEG` (4) and `BI_PNG` (5) pixel data is a whole JPEG or PNG file,

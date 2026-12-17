@@ -29,7 +29,17 @@ Ten image formats decode into the IR and encode from it. Every encoder accepts e
 
 **EXIF orientation.** JPEG (`APP1`), PNG (`eXIf`), WebP (`EXIF` chunk) and TIFF (the `Orientation` tag) report it in `Metadata.orientation`. `Registry::convert*` turns the image upright before encoding; `Registry::decode` and direct decoder calls keep the stored pixels.
 
-**ICC, EXIF and DPI pass through PNG and JPEG.** PNG (`iCCP`, `eXIf`, `pHYs`) and JPEG (`APP2` `ICC_PROFILE`, `APP1` `Exif`, JFIF density) read them into `Metadata` and write them back, so a phone photo keeps its colour profile when converted. The profile is passed through, never applied. A JPEG frame is YCbCr, so it carries only an RGB profile; PNG keeps grey pixels in an RGB colour type when the profile is RGB. TIFF, WebP, BMP and the other formats don't write metadata yet.
+**ICC, EXIF and DPI pass through.** Each format reads what it can hold into `Metadata` and writes it back, so a phone photo keeps its colour profile when converted:
+
+| Format | ICC | EXIF | DPI |
+|---|---|---|---|
+| PNG | `iCCP` | `eXIf` | `pHYs` |
+| JPEG | `APP2` `ICC_PROFILE` | `APP1` `Exif` | JFIF density |
+| TIFF | tag 34675 | read for orientation only | `XResolution`/`YResolution` |
+| WebP | `ICCP` | `EXIF` | — |
+| BMP | — | — | pixels per metre |
+
+The profile is passed through, never applied, and is written only where it describes the colour type: JPEG, TIFF and WebP take an RGB profile, PNG an RGB or (on grey pixels) a grey one. EXIF in TIFF is a sub-IFD whose offsets point into the file, so it isn't copied. GIF, ICO, PNM, QOI and TGA carry no metadata.
 
 ## Audio
 
@@ -79,7 +89,7 @@ Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code)
 
 - No animation: GIF decodes its first frame, APNG its default image, animated WebP is `UnsupportedFeature`, and nothing writes animation.
 - The IR is 8 bits per channel: 16-bit PNG, TIFF and PNM input is reduced to 8 bits, and nothing encodes 16-bit.
-- No colour-space conversion: ICC profiles pass through PNG and JPEG untouched, and the other encoders write no metadata yet.
+- No colour-space conversion: ICC profiles pass through untouched. TIFF doesn't keep EXIF, and GIF, ICO, PNM, QOI and TGA keep no metadata.
 - No lossy WebP encoding: the WebP encoder is lossless `VP8L` only.
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
 - No HEIC, AVIF or JPEG XL.

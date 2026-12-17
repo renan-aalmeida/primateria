@@ -8,6 +8,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Added
 
+- TIFF, WebP and BMP keep metadata too. TIFF reads and writes the ICC profile (tag 34675) and `XResolution`/`YResolution`; WebP the `ICCP` and `EXIF` chunks, writing `VP8X` when there is metadata; BMP the pixels per metre. TIFF doesn't copy EXIF, whose sub-IFD offsets point into the file. Part of #8.
 - PNG and JPEG keep ICC profiles, EXIF and DPI. Decoders fill `Metadata::icc` and `dpi` (EXIF was already read), and encoders write all three back: PNG as `iCCP`, `eXIf` and `pHYs`, JPEG as `APP2` `ICC_PROFILE` chunks, `APP1` `Exif` and the JFIF density. A phone JPEG converted to PNG keeps its colour profile; Pillow reads the same profile bytes, EXIF and DPI back. Output without metadata is unchanged. `Metadata::icc_colour_space()` gives the profile's colour space. Part of #8.
 - JPEG chroma subsampling: `EncodeOptions::with_subsampling(Subsampling::Y444 | Y422 | Y420)` and `midas convert --subsampling 444|422|420`. The default stays 4:4:4 with the same bytes as before. At q90 on `photo-like.png`, 4:2:0 writes 5997 bytes against 8777 for 4:4:4, within 0.2% of Pillow's size and error at the same settings. Closes #7.
 - `midas-format-msgpack`: MessagePack, one value of any type but extensions; map keys must be strings. Encodes integers and lengths in their smallest form and every float as `float 64`.
@@ -70,6 +71,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Changed
 
+- `BmpEncoder` writes 0 pixels per metre ("not given") instead of a fixed 72 dpi when the image has no DPI, since decoders now read that field as real DPI.
 - `docs/benchmarks.md` and the README's comparison come from a new `compare/run.sh` run. Against the popular Rust crates, Midas now decodes data 1.51× as fast, audio 1.07× and images 0.70×, from 0.84×, 0.76× and 0.35×. That run was on a machine in use, and `docs/benchmarks.md` says how much code that did not change moved.
 - CI builds `midas-wasm` for `wasm32-unknown-unknown`, which the README promises.
 - **Breaking:** `Value<'a>` and `Object<'a>`: strings, datetimes and map keys are `Cow<'a, str>` and may borrow from the decoder's input. `Decoder::decode<'a>(&self, input: &'a [u8], ctx) -> Result<Object<'a>>`, and `Registry::decode`, `decode_from` and `DecodeContext::decode_nested` return an object tied to their input; `Value::into_owned` and `Object::into_owned` free one from it.
