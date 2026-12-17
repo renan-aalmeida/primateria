@@ -79,11 +79,13 @@ fn png_to_jpeg_and_back_keeps_the_metadata() {
 }
 
 /// What each format carries: ICC, EXIF, and DPI within this many dpi.
-const CARRIES: [(FormatId, bool, bool, Option<f32>); 4] = [
+const CARRIES: [(FormatId, bool, bool, Option<f32>); 6] = [
     (FormatId::Png, true, true, Some(0.0127)),
     (FormatId::Tiff, true, false, Some(0.005)),
     (FormatId::Webp, true, true, None),
     (FormatId::Bmp, false, false, Some(0.0127)),
+    (FormatId::Psd, true, true, Some(0.001)),
+    (FormatId::Pcx, false, false, Some(0.5)),
 ];
 
 #[test]

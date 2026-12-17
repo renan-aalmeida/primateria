@@ -393,6 +393,7 @@ dependencies = [
  "primateria-format-plist",
  "primateria-format-png",
  "primateria-format-pnm",
+ "primateria-format-psd",
  "primateria-format-qoi",
  "primateria-format-text",
  "primateria-format-tga",
@@ -574,6 +575,13 @@ name = "primateria-format-pnm"
 version = "0.1.0"
 dependencies = [
  "image",
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-psd"
+version = "0.1.0"
+dependencies = [
  "primateria-core",
 ]
 
