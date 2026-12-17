@@ -332,7 +332,7 @@ fn formats_lists_compiled_formats() {
     assert_eq!(
         stdout(&output),
         "png\timage\nwebp\timage\njpeg\timage\nbmp\timage\ngif\timage\n\
-         tiff\timage\nico\timage\npnm\timage\nqoi\timage\ntga\timage\npcx\timage\n\
+         tiff\timage\nico\timage\npnm\timage\nqoi\timage\ntga\timage\npcx\timage\npsd\timage\n\
          wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\nau\taudio\n\
          json\tdata\nyaml\tdata\ntoml\tdata\ncsv\tdata\ntsv\tdata\nxml\tdata\n\
          jsonl\tdata\nmsgpack\tdata\ncbor\tdata\nbson\tdata\nplist\tdata\n\

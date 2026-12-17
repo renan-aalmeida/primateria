@@ -27,6 +27,7 @@ Ten image formats decode into the IR and encode from it. Every encoder accepts e
 | QOI | the whole specification | byte-identical to ffmpeg's encoder on the test fixtures |
 | TGA | types 1/2/3/9/10/11, all four origins, 15/16/24/32-bit, colour maps | uncompressed, top-left origin, TGA 2.0 footer |
 | PCX | version 0–5, RLE or raw: 1/2/4/8 bits in one plane (black and white, header palette, VGA palette), 1-bit EGA in 2–4 planes, 8-bit RGB/RGBA in 3/4 planes; palette images whose colours are all grey come out grey | version 5 RLE: 8-bit grey with a grey palette, else 24-bit RGB in 3 planes (alpha composited onto the background) |
+| PSD/PSB | the composite image (Photoshop's flattened copy), not the layers: bitmap, grayscale, duotone (as grey), indexed (with its transparent index) and RGB, 1/8/16-bit, raw or PackBits; alpha from the first extra channel when the layer count is negative, other extra channels skipped. CMYK, Lab, multichannel, 32-bit and ZIP-compressed composites are `UnsupportedFeature` | version 1, 8-bit, PackBits: grey, RGB, or RGB plus alpha with one layer holding the pixels (so Photoshop opens it transparent); up to 30000 pixels a side |
 
 **EXIF orientation.** JPEG (`APP1`), PNG (`eXIf`), WebP (`EXIF` chunk) and TIFF (the `Orientation` tag) report it in `Metadata.orientation`. `Registry::convert*` turns the image upright before encoding; `Registry::decode` and direct decoder calls keep the stored pixels.
 
@@ -39,6 +40,7 @@ Ten image formats decode into the IR and encode from it. Every encoder accepts e
 | TIFF | tag 34675 | read for orientation only | `XResolution`/`YResolution` |
 | WebP | `ICCP` | `EXIF` | — |
 | BMP | — | — | pixels per metre |
+| PSD | resource 1039 | resource 1058 | resource 1005 |
 | PCX | — | — | header DPI (read only when both values are equal and at least 10: ffmpeg stores the aspect ratio there) |
 
 The profile is passed through, never applied, and is written only where it describes the colour type: JPEG, TIFF and WebP take an RGB profile, PNG an RGB or (on grey pixels) a grey one. EXIF in TIFF is a sub-IFD whose offsets point into the file, so it isn't copied. GIF, ICO, PNM, QOI and TGA carry no metadata.
@@ -99,7 +101,7 @@ Markdown and plain text decode to a tree of blocks (paragraphs, headings, lists,
 - No colour-space conversion: ICC profiles pass through untouched. TIFF doesn't keep EXIF, and GIF, ICO, PNM, QOI and TGA keep no metadata.
 - No lossy WebP encoding: the WebP encoder is lossless `VP8L` only.
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
-- No HEIC, AVIF or JPEG XL.
+- No HEIC, AVIF or JPEG XL. PSD gives its composite image only, never layers, and no CMYK.
 - No BMP output other than 32-bpp V4.
 - No conversion across classes: an image never becomes audio or data.
 - No Vorbis encoding, no psychoacoustic model in the MP3 encoder, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.

@@ -20,6 +20,7 @@
     feature = "qoi",
     feature = "tga",
     feature = "pcx",
+    feature = "psd",
     feature = "wav",
     feature = "aiff",
     feature = "flac",
