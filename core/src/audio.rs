@@ -3,7 +3,9 @@ use crate::{Error, Result};
 /// Decoded audio: interleaved samples plus metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Audio {
+    /// The samples.
     pub buffer: AudioBuffer,
+    /// What the source says besides the samples.
     pub meta: AudioMeta,
 }
 
@@ -20,8 +22,11 @@ impl Audio {
 /// Interleaved samples, channel order L R C LFE Ls Rs... (the WAV/SMPTE order).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioBuffer {
+    /// Frames per second, in Hz.
     pub sample_rate: u32,
+    /// Samples per frame; `samples` interleaves them.
     pub channels: u16,
+    /// Every channel's samples, interleaved frame by frame.
     pub samples: Samples,
 }
 
@@ -31,11 +36,15 @@ pub struct AudioBuffer {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Samples {
+    /// Unsigned 8-bit PCM, silence at 128.
     U8(Vec<u8>),
+    /// Signed 16-bit PCM.
     I16(Vec<i16>),
     /// 24-bit values in `-(1 << 23)..(1 << 23)`, stored in an `i32`.
     I24(Vec<i32>),
+    /// Signed 32-bit PCM.
     I32(Vec<i32>),
+    /// 32-bit float, full scale at ±1.0.
     F32(Vec<f32>),
 }
 
@@ -50,6 +59,7 @@ impl Samples {
         }
     }
 
+    /// `true` when there are no samples.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
