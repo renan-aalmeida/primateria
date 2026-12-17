@@ -8,6 +8,7 @@ The first release on crates.io. Until now the project was called Midas and was v
 
 ### Added
 
+- `prima --version` (also `-V` and `version`).
 - DOCX and ODT from LibreOffice keep more: the DOCX decoder reads LibreOffice's own style names (`Block Quotation`, `Quotations` and `Preformatted Text` paragraphs, `Source Text` runs, in English or Brazilian Portuguese, since LibreOffice writes its interface's names) as quotes, code blocks and inline code, and the ODT decoder numbers a list item by its `text:style-override` list style.
 - `prima convert --sheet <name|number>`: one sheet of an XLSX or ODS workbook, by its name or its number from 1, for targets that hold one table (CSV, TSV). Without it, converting a workbook of several sheets to CSV now ends with a hint that names them. `--sheet` on other input is `invalid option`.
 - ODT encoder: documents to LibreOffice text, with the style names the decoder, LibreOffice and pandoc read (headings, `Quotations`, `Preformatted Text`, `Source_Text`, `Horizontal Line`), a list style per list, links with titles, tables with a header row, and spaces ODF would collapse kept as `text:s`. Our ODT reads back as the same document, and the same document gives the same bytes. Checked against LibreOffice 24.2 (a re-save keeps headings, lists, quotes, code with its indent, inline code and the table header) and pandoc 3.4 (its ODT reader keeps all but code blocks and table headers, which it drops in its own ODT too). A table inside a list item, which ODF cannot hold, is lifted out with the numbering continued after it. The ODT decoder no longer reads a header row's bold paragraph style as strong text, so pandoc's ODT and DOCX now decode alike.
@@ -86,7 +87,7 @@ The first release on crates.io. Until now the project was called Midas and was v
 - `primateria-cli`: `convert --from <format>` forces the source format; without it, the input file's extension is the hint for `convert` and `probe`. An unknown `--from` exits 2.
 - `primateria-wasm`: `convert` takes an optional `from` that forces the source format; new error codes `class_mismatch` and `would_lose_data`.
 - The corpus gains 13 audio files from ffmpeg's `sine` source, 6 handwritten data files, and 5 files in `tests/corpus/unsupported/` that must stay `UnsupportedFeature`. Each file converts to every format of its own class, and the output decodes again: `corpus: 62/67 files convert (92%)`.
-- 1380 tests pass with `cargo test --workspace`.
+- More than 1600 tests pass with `cargo test --workspace`.
 
 ### Changed
 
