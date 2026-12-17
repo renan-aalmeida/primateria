@@ -19,19 +19,30 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-pnm` | `formats/pnm/` | ✅ now | P1–P7 decode; P5/P6/P7 encode |
 | `primateria-format-qoi` | `formats/qoi/` | ✅ now | QOI decode and encode |
 | `primateria-format-tga` | `formats/tga/` | ✅ now | types 1/2/3/9/10/11 decode; uncompressed TGA 2.0 encode |
+| `primateria-format-pcx` | `formats/pcx/` | ✅ now | version 0–5 decode; version 5 RLE encode, 8-bit grey or 24-bit RGB |
+| `primateria-format-psd` | `formats/psd/` | ✅ now | PSD and PSB composite image decode (no layers); 8-bit PackBits PSD encode |
 | `primateria-format-wav` | `formats/wav/` | ✅ now | PCM and 32-bit float WAV, plain or extensible, decode and encode |
 | `primateria-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
 | `primateria-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
-| `primateria-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode |
+| `primateria-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode; MPEG-1 constant-bitrate encode |
 | `primateria-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
-| `primateria-format-json` | `formats/json/` | ✅ now | strict RFC 8259 decode; `json.dumps`-style encode |
+| `primateria-format-au` | `formats/au/` | ✅ now | Sun/NeXT AU: PCM, 32-bit float, A-law and μ-law decode; PCM and float encode |
+| `primateria-format-json` | `formats/json/` | ✅ now | JSON (strict RFC 8259 decode; `json.dumps`-style encode) and JSON Lines |
 | `primateria-format-yaml` | `formats/yaml/` | ✅ now | safe YAML 1.2 subset decode; block-style encode |
 | `primateria-format-toml` | `formats/toml/` | ✅ now | TOML 1.0 decode and encode |
-| `primateria-format-csv` | `formats/csv/` | ✅ now | RFC 4180 with `,` `;` or tab decode; `,` and CRLF encode |
+| `primateria-format-ini` | `formats/ini/` | ✅ now | INI decode and encode, as Python's `configparser` reads it |
+| `primateria-format-csv` | `formats/csv/` | ✅ now | CSV (RFC 4180 with `,` `;` or tab decode; `,` and CRLF encode) and TSV |
 | `primateria-format-xml` | `formats/xml/` | ✅ now | XML 1.0 by the Primateria XML convention, decode and encode |
-| `primateria-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 decode (raw HTML stays text) |
-| `primateria-format-html` | `formats/html/` | ✅ now | HTML5 page encode, safe-mode URLs |
-| `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`), `probe`, `info`, `formats`, `help` |
+| `primateria-format-msgpack` | `formats/msgpack/` | ✅ now | MessagePack decode and encode, no extension types |
+| `primateria-format-cbor` | `formats/cbor/` | ✅ now | CBOR (RFC 8949) decode and encode |
+| `primateria-format-bson` | `formats/bson/` | ✅ now | BSON 1.1 decode and encode, `mongodump` files included |
+| `primateria-format-plist` | `formats/plist/` | ✅ now | Apple property lists: XML and binary decode; XML encode |
+| `primateria-format-subtitle` | `formats/subtitle/` | ✅ now | SRT and WebVTT decode and encode, as a list of cues |
+| `primateria-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 and pipe tables, decode (raw HTML stays text) and encode |
+| `primateria-format-html` | `formats/html/` | ✅ now | forgiving HTML decode; HTML5 page encode, safe-mode URLs |
+| `primateria-format-text` | `formats/text/` | ✅ now | plain text decode and encode |
+| `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT and EPUB (documents), decode and encode; uses `primateria-format-html` for EPUB pages |
+| `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`), `probe`, `info`, `formats`, `help`, `--version` |
 | `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
 | `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |
 | `primateria-benches` | `benches/` | ✅ now | criterion decode/encode throughput for PNG, WebP, JPEG, BMP, GIF and TIFF |
@@ -48,6 +59,7 @@ The IR:
 Object::Image(Image { buffer, color, meta })
 Object::Audio(Audio { buffer, meta })
 Object::Data(Value)
+Object::Document(Document)
 ```
 
 | Type | Contents |
@@ -60,10 +72,11 @@ Object::Data(Value)
 | `Samples` | `U8`, `I16`, `I24` (in an `i32`), `I32`, `F32` |
 | `AudioMeta` | empty for now |
 | `Value<'a>` | `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `String`, `DateTime` (RFC 3339 text), `Array`, `Map` (a `Vec` of pairs, in source order), `Bytes`; text and keys are `Cow<'a, str>`, borrowed from the input where the decoder can (CSV, XML), and `into_owned()` makes a `Value<'static>` |
-| `Class` | `Image`, `Audio`, `Data`; `FormatId::class()` and `Object::class()` |
-| `FormatId` | `Png`, `Webp`, `Jpeg`, `Bmp`, `Gif`, `Tiff`, `Ico`, `Pnm`, `Qoi`, `Tga`, `Wav`, `Aiff`, `Flac`, `Mp3`, `Vorbis`, `Json`, `Yaml`, `Toml`, `Csv`, `Xml` |
+| `Document` | `blocks`: a `Vec<Block>`; paragraphs, headings, lists, quotes, code and tables holding `Inline`s |
+| `Class` | `Image`, `Audio`, `Data`, `Document`; `FormatId::class()` and `Object::class()` |
+| `FormatId` | one variant per format; `FormatId::ALL` lists them |
 
-`Object`, `PixelFormat`, `ColorSpace`, `Metadata`, `Samples`, `AudioMeta`, `Value`, `Class`, `FormatId` and `Error` are `#[non_exhaustive]`: match them with a wildcard arm, and start a `Metadata` from `Metadata::default()`. `Object::image()`, `audio()` and `data()` give `Error::ClassMismatch` for an object of another class.
+`Object`, `PixelFormat`, `ColorSpace`, `Metadata`, `Samples`, `AudioMeta`, `Value`, `Class`, `FormatId` and `Error` are `#[non_exhaustive]`: match them with a wildcard arm, and start a `Metadata` from `Metadata::default()`. `Object::image()`, `audio()`, `data()` and `document()` give `Error::ClassMismatch` for an object of another class.
 
 The traits:
 
@@ -76,7 +89,7 @@ pub trait Encoder { fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> 
 - `Probe`, `Decoder` and `Encoder` require `Send + Sync`, so one `Registry` can serve many threads (in an `Arc` or a `static`).
 - A probe sees the whole input. `Registry::probe` picks the highest `Confidence`; on a tie the first registered probe wins. `Registry::detect(input, hint)` does the same, except that a `hint` whose probe answers at least `Weak` wins when no probe is `Certain`.
 - `DecodeContext` carries the limits (`ctx.limits()`) and `ctx.decode_nested(id, bytes)`, which decodes an embedded payload with the registered decoder for `id`, at most two levels deep (`LimitExceeded("nesting")`). `DecodeContext::new(&limits)` makes one without a registry, for calling a decoder directly; nested payloads are then `UnsupportedFeature("nested image")`.
-- `EncodeOptions`: `with_quality(1..=100)` / `quality()`, `with_subsampling(Subsampling::Y444 | Y422 | Y420)` / `subsampling()`, `with_background([r, g, b])` / `background()` (white by default), `with_bitrate(kbps)` / `bitrate()`, and `validate()`, which returns `Error::InvalidOption`. Encoders ignore options they have no use for; only JPEG reads them today.
+- `EncodeOptions`: `with_quality(1..=100)` / `quality()`, `with_subsampling(Subsampling::Y444 | Y422 | Y420)` / `subsampling()`, `with_background([r, g, b])` / `background()` (white by default), `with_bitrate(kbps)` / `bitrate()`, and `validate()`, which returns `Error::InvalidOption`. Encoders ignore options they have no use for: JPEG reads quality, subsampling and background, PCX background and MP3 bitrate.
 
 The registry:
 
@@ -226,7 +239,7 @@ Decode **and** encode.
 
 ### `primateria-cli` — `cli/`
 
-Binary `prima`, with `convert`, `probe`, `info`, `formats` and `help`, on top of `primateria::registry()`. `info` decodes the input and prints `name: value` lines: format and class, then for an image `size` (as stored), `pixel format`, `orientation`, `dpi` (one decimal), `icc` (bytes and colour space) and `exif` (bytes), each `none` when absent; for audio `sample rate`, `channels`, `samples` and `duration`.
+Binary `prima`, with `convert`, `probe`, `info`, `formats`, `help` and `--version`, on top of `primateria::registry()`. `info` decodes the input and prints `name: value` lines: format and class, then for an image `size` (as stored), `pixel format`, `orientation`, `dpi` (one decimal), `icc` (bytes and colour space) and `exif` (bytes), each `none` when absent; for audio `sample rate`, `channels`, `samples` and `duration`.
 
 | Exit code | Meaning |
 |---|---|
@@ -234,11 +247,11 @@ Binary `prima`, with `convert`, `probe`, `info`, `formats` and `help`, on top of
 | `1` | any runtime error (I/O, decode, encode, a class mismatch, a `WouldLoseData` refusal, an output extension that names no format, or an unknown `probe` or `info` input) |
 | `2` | usage, including an unknown `--from` or `--to`, a `--quality` outside 1–100, a `--subsampling` other than 444, 422 or 420, and a `--background` that isn't six hex digits |
 
-The target format comes from `--to` or the output file extension. The source format comes from `--from`, which skips detection, or else from the content, with the input file's extension as the hint when no probe is `Certain`; `probe` uses the same hint. `jpg`, `tif`, `pbm`, `pgm`, `ppm`, `pam`, `aif`, `aifc`, `ogg`, `oga` and `yml` are accepted aliases. `--quality`, `--subsampling` and `--background` fill `EncodeOptions` for JPEG, `--bitrate` for MP3. The argument parser is hand-written. The `png`, `webp`, `jpeg`, `bmp`, `gif`, `tiff`, `ico`, `pnm`, `qoi`, `tga`, `wav`, `aiff`, `flac`, `mp3`, `vorbis`, `json`, `yaml`, `toml`, `csv` and `xml` cargo features (all on by default) forward to the facade's.
+The target format comes from `--to` or the output file extension. The source format comes from `--from`, which skips detection, or else from the content, with the input file's extension as the hint when no probe is `Certain`; `probe` uses the same hint. `jpg`, `tif`, `pbm`, `pgm`, `ppm`, `pam`, `aif`, `aifc`, `ogg`, `oga` and `yml` are accepted aliases. `--quality`, `--subsampling` and `--background` fill `EncodeOptions` for JPEG, `--bitrate` for MP3. The argument parser is hand-written. One cargo feature per format (all on by default) forwards to the facade's.
 
 ## Tests
 
-**1380 tests** pass with `cargo test --workspace`; 15 more are `#[ignore]`d: fixture regenerators, and dumps of our FLAC and CSV output for checking by hand against ffmpeg and Python.
+**More than 1600 tests** pass with `cargo test --workspace`; 15 more are `#[ignore]`d: fixture regenerators, and dumps of our FLAC and CSV output for checking by hand against ffmpeg and Python.
 
 - Unit tests in every crate
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode, source hint and class check, mock formats only
@@ -247,12 +260,12 @@ The target format comes from `--to` or the output file extension. The source for
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 62 synthetic real-world files, made by `tests/corpus/generate.sh` (needs ffmpeg with libwebp): 43 images from ffmpeg's `testsrc2`, 13 audio files from its `sine` source, and 6 data files written by hand. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples, and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 5 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 92 synthetic real-world files: 47 images, 18 audio files, 20 data files and 7 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples, and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p primateria --test corpus -- --nocapture   # corpus: 62/67 files convert (92%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 92/94 files convert (97%)
 ```
 
-**Fixtures.** `tests/fixtures/` holds 430 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.
+**Fixtures.** `tests/fixtures/` holds 447 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.
 
 Every library crate also builds for `wasm32-unknown-unknown`; `primateria-wasm` targets it exclusively.

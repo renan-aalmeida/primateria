@@ -6,7 +6,8 @@
 //!
 //! A file converts to any format of its own [`Class`] that has an encoder. A
 //! value the target can't hold is [`Error::WouldLoseData`], never a silent
-//! change.
+//! change; presentation it has no place for, such as document styling, is left
+//! out.
 //!
 //! ```
 //! use primateria::{Class, EncodeOptions, Error, FormatId, Image, ImageBuffer, Object};
@@ -14,9 +15,9 @@
 //! let registry = primateria::registry();
 //!
 //! // The source format is detected; the target is named.
-//! let json = br#"{"name": "prima", "formats": 25}"#;
+//! let json = br#"{"name": "prima", "formats": 40}"#;
 //! let yaml = registry.convert(json, FormatId::Yaml)?;
-//! assert_eq!(yaml, b"name: prima\nformats: 25\n");
+//! assert_eq!(yaml, b"name: prima\nformats: 40\n");
 //!
 //! // Conversion stays within a class: data never becomes an image.
 //! let err = registry.convert(json, FormatId::Png).unwrap_err();
