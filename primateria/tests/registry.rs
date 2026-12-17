@@ -37,6 +37,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Qoi);
     #[cfg(feature = "tga")]
     ids.push(FormatId::Tga);
+    #[cfg(feature = "pcx")]
+    ids.push(FormatId::Pcx);
     #[cfg(feature = "wav")]
     ids.push(FormatId::Wav);
     #[cfg(feature = "aiff")]
@@ -96,6 +98,7 @@ fn registry_lists_every_enabled_format() {
     feature = "pnm",
     feature = "qoi",
     feature = "tga",
+    feature = "pcx",
     feature = "wav",
     feature = "aiff",
     feature = "flac",
@@ -143,6 +146,7 @@ fn default_features_register_every_format() {
     feature = "pnm",
     feature = "qoi",
     feature = "tga",
+    feature = "pcx",
     feature = "wav",
     feature = "aiff",
     feature = "flac",

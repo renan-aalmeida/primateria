@@ -48,7 +48,7 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 
 | Class | Decode and encode | Decode only | Encode only |
 |---|---|---|---|
-| 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · PNM · QOI · TGA | | |
+| 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · PNM · QOI · TGA · PCX | | |
 | 🔊 **Audio** | WAV · AIFF · AU · FLAC · MP3 | Ogg Vorbis | |
 | 📊 **Data** | JSON · JSON Lines · YAML · TOML · CSV · TSV · XML · MessagePack · CBOR · BSON · plist | | |
 | 📄 **Document** | Markdown · HTML · Plain text | | |

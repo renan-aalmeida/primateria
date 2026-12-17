@@ -19,6 +19,7 @@
     feature = "pnm",
     feature = "qoi",
     feature = "tga",
+    feature = "pcx",
     feature = "wav",
     feature = "aiff",
     feature = "flac",
