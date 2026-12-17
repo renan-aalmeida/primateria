@@ -228,7 +228,7 @@ pub(crate) fn write_scans(
         .collect();
 
     let mut out = vec![0xFF, 0xD8];
-    write_app0(&mut out);
+    write_app0(&mut out, None);
     write_dqt(&mut out, 0, &quant[0]);
     write_dqt(&mut out, 1, &quant[1]);
     write_sof(&mut out, marker, width, height, components);

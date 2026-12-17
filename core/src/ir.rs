@@ -238,18 +238,41 @@ pub enum ColorSpace {
 #[derive(Debug, Clone, PartialEq, Default)]
 #[non_exhaustive]
 pub struct Metadata {
+    /// The ICC profile as stored. It is passed through, never applied to the pixels.
     pub icc: Option<Vec<u8>>,
     /// TIFF-structured EXIF (`II`/`MM`, 42, IFD0), without any container prefix.
     pub exif: Option<Vec<u8>>,
+    /// Horizontal and vertical dots per inch.
     pub dpi: Option<(f32, f32)>,
     /// EXIF/TIFF Orientation, 1..=8, as stored: decoders leave the pixels as
     /// stored and `apply_orientation` turns them upright.
     pub orientation: Option<u8>,
 }
 
+impl Metadata {
+    /// The data colour space of the ICC profile, header bytes 16..20, such as
+    /// `*b"RGB "` or `*b"GRAY"`. Encoders write a profile only when it matches
+    /// the colour type they write.
+    pub fn icc_colour_space(&self) -> Option<[u8; 4]> {
+        self.icc.as_deref()?.get(16..20)?.try_into().ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icc_colour_space_reads_header_bytes_16_to_20() {
+        let mut meta = Metadata::default();
+        assert_eq!(meta.icc_colour_space(), None);
+        meta.icc = Some(vec![0; 19]);
+        assert_eq!(meta.icc_colour_space(), None);
+        let mut profile = vec![0; 128];
+        profile[16..20].copy_from_slice(b"GRAY");
+        meta.icc = Some(profile);
+        assert_eq!(meta.icc_colour_space(), Some(*b"GRAY"));
+    }
 
     #[test]
     fn bytes_per_pixel_matches_format() {

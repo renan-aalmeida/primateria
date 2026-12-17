@@ -1,4 +1,6 @@
-use midas_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
+use midas_core::{
+    EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
+};
 
 use crate::chunk::write_chunk;
 use crate::unfilter::paeth;
@@ -15,22 +17,46 @@ pub struct PngEncoder;
 impl Encoder for PngEncoder {
     /// Writes 8-bit grey, grey + alpha, RGB or RGBA: the smallest colour type
     /// that holds every pixel exactly. Each row is filtered as `filter_stream` picks.
+    ///
+    /// `meta.icc` goes into `iCCP`, `meta.dpi` into `pHYs` and `meta.exif`
+    /// into `eXIf`. An RGB profile keeps grey pixels in an RGB colour type; a
+    /// grey profile on colour pixels, or any other colour space, is not written.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.image()?;
         let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
-        encode_rgba8(buffer.width, buffer.height, &buffer.data)
+        encode_rgba8(buffer.width, buffer.height, &buffer.data, &image.meta)
     }
 }
 
 /// `Corrupt("png: pixel data size mismatch")` if `data.len() != width * height * 4`.
-pub(crate) fn encode_rgba8(width: u32, height: u32, data: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn encode_rgba8(
+    width: u32,
+    height: u32,
+    data: &[u8],
+    meta: &Metadata,
+) -> Result<Vec<u8>> {
     let expected = ImageBuffer::expected_len(width, height, PixelFormat::Rgba8)
         .ok_or(Error::Corrupt("png: pixel data size mismatch"))?;
     if data.len() != expected {
         return Err(Error::Corrupt("png: pixel data size mismatch"));
     }
 
-    let (colour_type, channels) = colour_type(data);
+    let (mut colour_type, mut channels) = colour_type(data);
+    let grey = colour_type & 2 == 0;
+    let icc = match meta.icc_colour_space().as_ref() {
+        Some(b"RGB ") => {
+            if grey {
+                (colour_type, channels) = if colour_type == 0 {
+                    (2, &[0, 1, 2][..])
+                } else {
+                    (6, &[0, 1, 2, 3][..])
+                };
+            }
+            meta.icc.as_deref()
+        }
+        Some(b"GRAY") if grey => meta.icc.as_deref(),
+        _ => None,
+    };
     let mut pixels = Vec::with_capacity(data.len() / 4 * channels.len());
     for pixel in data.chunks_exact(4) {
         pixels.extend(channels.iter().map(|&c| pixel[c]));
@@ -49,6 +75,26 @@ pub(crate) fn encode_rgba8(width: u32, height: u32, data: &[u8]) -> Result<Vec<u
     let mut out = Vec::new();
     out.extend_from_slice(&PNG_SIGNATURE);
     write_chunk(&mut out, *b"IHDR", &ihdr)?;
+    if let Some(profile) = icc {
+        let mut iccp = b"ICC Profile\0\0".to_vec();
+        iccp.extend(miniz_oxide::deflate::compress_to_vec_zlib(
+            profile,
+            ZLIB_COMPRESSION_LEVEL,
+        ));
+        write_chunk(&mut out, *b"iCCP", &iccp)?;
+    }
+    if let Some((x, y)) = meta.dpi.filter(|&(x, y)| x >= 0.5 && y >= 0.5) {
+        // dpi / 0.0254 pixels per metre, unit 1 = metre.
+        let per_metre =
+            |dpi: f32| (f64::from(dpi) / 0.0254).round().min(f64::from(i32::MAX)) as u32;
+        let mut phys = [1u8; 9];
+        phys[..4].copy_from_slice(&per_metre(x).to_be_bytes());
+        phys[4..8].copy_from_slice(&per_metre(y).to_be_bytes());
+        write_chunk(&mut out, *b"pHYs", &phys)?;
+    }
+    if let Some(exif) = meta.exif.as_deref() {
+        write_chunk(&mut out, *b"eXIf", exif)?;
+    }
     write_chunk(&mut out, *b"IDAT", &compressed)?;
     write_chunk(&mut out, *b"IEND", &[])?;
     Ok(out)

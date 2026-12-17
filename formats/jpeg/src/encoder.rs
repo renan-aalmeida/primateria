@@ -10,7 +10,7 @@
 //! real edge pixels. The result is deterministic.
 
 use midas_core::{
-    EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result, Subsampling,
+    EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result, Subsampling,
 };
 
 use crate::colour;
@@ -34,6 +34,8 @@ impl Encoder for JpegEncoder {
     /// `Corrupt("jpeg: pixel data size mismatch")` for a zero dimension;
     /// `LimitExceeded("dimension")` when width or height exceeds 65535, the
     /// largest value the 16-bit `SOF0` fields can hold;
+    /// `meta.dpi` goes into the JFIF `APP0`, `meta.exif` into `APP1` and an
+    /// RGB `meta.icc` into `APP2` (see `write_metadata`);
     /// `UnsupportedFeature("jpeg: subsampling")` for a subsampling other than
     /// 4:4:4, 4:2:2 and 4:2:0.
     fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>> {
@@ -62,6 +64,7 @@ impl Encoder for JpegEncoder {
             quality,
             opts.background(),
             factors,
+            &image.meta,
         ))
     }
 }
@@ -97,6 +100,7 @@ fn encode_rgba8(
     quality: u32,
     background: [u8; 3],
     (h, v): (u8, u8),
+    meta: &Metadata,
 ) -> Vec<u8> {
     let pixels = usize::from(width) * usize::from(height);
     let mut y = vec![0u8; pixels];
@@ -141,7 +145,7 @@ fn encode_rgba8(
         chroma(&cb),
         chroma(&cr),
     ];
-    write_jpeg_at(width, height, &components, quality)
+    write_jpeg_at(width, height, &components, quality, meta)
 }
 
 /// The rounded mean of each `fx` x `fy` box of `plane`; boxes cut by the
@@ -167,7 +171,7 @@ fn downsample(plane: &[u8], width: usize, height: usize, fx: usize, fy: usize) -
 /// `write_jpeg_at` with the default quality.
 #[cfg(test)]
 pub(crate) fn write_jpeg(width: u16, height: u16, components: &[EncComponent<'_>]) -> Vec<u8> {
-    write_jpeg_at(width, height, components, QUALITY)
+    write_jpeg_at(width, height, components, QUALITY, &Metadata::default())
 }
 
 /// Writes a complete baseline JPEG for the supplied component planes;
@@ -177,13 +181,15 @@ fn write_jpeg_at(
     height: u16,
     components: &[EncComponent<'_>],
     quality: u32,
+    meta: &Metadata,
 ) -> Vec<u8> {
     let luma_quant = scaled_table(&ANNEX_K_LUMA, quality);
     let chroma_quant = scaled_table(&ANNEX_K_CHROMA, quality);
 
     let mut out = Vec::new();
     out.extend_from_slice(&[0xFF, 0xD8]); // SOI
-    write_app0(&mut out);
+    write_app0(&mut out, meta.dpi);
+    write_metadata(&mut out, meta);
     write_dqt(&mut out, 0, &luma_quant);
     write_dqt(&mut out, 1, &chroma_quant);
     write_sof(&mut out, 0xC0, width, height, components);
@@ -203,10 +209,55 @@ fn write_jpeg_at(
     out
 }
 
-pub(crate) fn write_app0(out: &mut Vec<u8>) {
+/// JFIF 1.02 with `dpi` in dots per inch (units 1), or else units 0 with a
+/// 1:1 density, which says only that pixels are square.
+pub(crate) fn write_app0(out: &mut Vec<u8>, dpi: Option<(f32, f32)>) {
+    let density = |dpi: f32| (dpi.round().min(65535.0) as u16).to_be_bytes();
+    let (units, x, y) = match dpi {
+        Some((x, y)) if x >= 0.5 && y >= 0.5 => (1, density(x), density(y)),
+        _ => (0, [0, 1], [0, 1]),
+    };
     out.extend_from_slice(&[0xFF, 0xE0, 0x00, 0x10]);
     out.extend_from_slice(b"JFIF\0");
-    out.extend_from_slice(&[0x01, 0x02, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
+    out.extend_from_slice(&[0x01, 0x02, units, x[0], x[1], y[0], y[1], 0x00, 0x00]);
+}
+
+/// `ICC_PROFILE` data per `APP2` segment: 65535 less the length field, the
+/// 12-byte tag and the chunk number and count.
+const ICC_CHUNK: usize = 65535 - 2 - 12 - 2;
+
+/// `meta.exif` as `APP1` `Exif` and an RGB `meta.icc` as `APP2`
+/// `ICC_PROFILE` chunks. EXIF over one segment (65527 bytes), a profile over
+/// 255 chunks, or a profile in another colour space than the YCbCr frame's
+/// RGB is not written.
+fn write_metadata(out: &mut Vec<u8>, meta: &Metadata) {
+    let mut segment = |marker: u8, parts: &[&[u8]]| {
+        let length = 2 + parts.iter().map(|part| part.len()).sum::<usize>();
+        out.extend_from_slice(&[0xFF, marker]);
+        out.extend_from_slice(&(length as u16).to_be_bytes());
+        for part in parts {
+            out.extend_from_slice(part);
+        }
+    };
+    if let Some(exif) = meta
+        .exif
+        .as_deref()
+        .filter(|exif| exif.len() <= 65535 - 2 - 6)
+    {
+        segment(0xE1, &[b"Exif\0\0", exif]);
+    }
+    let profile = meta
+        .icc
+        .as_deref()
+        .filter(|_| meta.icc_colour_space() == Some(*b"RGB "));
+    if let Some(profile) = profile {
+        let count = profile.len().div_ceil(ICC_CHUNK);
+        if let Ok(count) = u8::try_from(count) {
+            for (index, chunk) in profile.chunks(ICC_CHUNK).enumerate() {
+                segment(0xE2, &[b"ICC_PROFILE\0", &[index as u8 + 1, count], chunk]);
+            }
+        }
+    }
 }
 
 pub(crate) fn write_dqt(out: &mut Vec<u8>, table_id: u8, table: &[u16; 64]) {

@@ -43,6 +43,14 @@ impl Decoder for PngDecoder {
                     state.end_idat();
                     state.exif.get_or_insert_with(|| chunk.data.to_vec());
                 }
+                b"iCCP" => {
+                    state.end_idat();
+                    state.icc = state.icc.take().or_else(|| iccp_profile(chunk.data));
+                }
+                b"pHYs" => {
+                    state.end_idat();
+                    state.dpi = state.dpi.or_else(|| phys_dpi(chunk.data));
+                }
                 b"IEND" => {
                     if !chunk.data.is_empty() {
                         return Err(Error::Corrupt("png: non-empty IEND"));
@@ -63,6 +71,37 @@ impl Decoder for PngDecoder {
         }
         state.finish()
     }
+}
+
+/// The largest ICC profile kept: 16 MiB, about what 255 JPEG `APP2` chunks hold.
+const MAX_ICC: usize = 16 << 20;
+
+/// The profile in an `iCCP` chunk: a 1..=79 byte name, NUL, compression
+/// method 0 and a zlib stream. Malformed, empty or larger than `MAX_ICC`
+/// reads as no profile and never fails the decode.
+fn iccp_profile(data: &[u8]) -> Option<Vec<u8>> {
+    let name = data.iter().position(|&byte| byte == 0)?;
+    let [0, compressed @ ..] = data.get(name + 1..)? else {
+        return None;
+    };
+    if !(1..=79).contains(&name) {
+        return None;
+    }
+    miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(compressed, MAX_ICC)
+        .ok()
+        .filter(|profile| !profile.is_empty())
+}
+
+/// Dots per inch from a `pHYs` chunk in pixels per metre (unit 1); unit 0
+/// is only an aspect ratio and reads as none.
+fn phys_dpi(data: &[u8]) -> Option<(f32, f32)> {
+    let [x0, x1, x2, x3, y0, y1, y2, y3, 1] = *data else {
+        return None;
+    };
+    let x = u32::from_be_bytes([x0, x1, x2, x3]);
+    let y = u32::from_be_bytes([y0, y1, y2, y3]);
+    let inch = |per_metre: u32| (f64::from(per_metre) * 0.0254) as f32;
+    (x > 0 && y > 0).then(|| (inch(x), inch(y)))
 }
 
 /// Inflates the zlib stream `idat` into exactly `expected` bytes, in one
@@ -175,6 +214,10 @@ struct State {
     idat: Vec<u8>,
     /// The first `eXIf` payload.
     exif: Option<Vec<u8>>,
+    /// The first `iCCP` profile that inflates.
+    icc: Option<Vec<u8>>,
+    /// The first `pHYs` in pixels per metre, as dots per inch.
+    dpi: Option<(f32, f32)>,
     saw_idat: bool,
     idat_ended: bool,
     saw_iend: bool,
@@ -188,6 +231,8 @@ impl State {
             transparency: None,
             idat: Vec::new(),
             exif: None,
+            icc: None,
+            dpi: None,
             saw_idat: false,
             idat_ended: false,
             saw_iend: false,
@@ -342,6 +387,8 @@ impl State {
 
         let buffer = ImageBuffer::rgba8(self.header.width, self.header.height, rgba)?;
         let mut image = Image::new(buffer);
+        image.meta.icc = self.icc;
+        image.meta.dpi = self.dpi;
         if let Some(exif) = self.exif {
             image.meta.orientation = exif::orientation(&exif);
             image.meta.exif = Some(exif);
@@ -498,6 +545,41 @@ fn scale16(sample: u16) -> u8 {
 mod tests {
     use super::*;
     use crate::chunk::write_chunk;
+
+    #[test]
+    fn iccp_needs_a_name_method_0_and_a_zlib_stream() {
+        let zlib = miniz_oxide::deflate::compress_to_vec_zlib(b"profile", 6);
+        let chunk = |name: &[u8], method: u8, data: &[u8]| [name, &[0, method], data].concat();
+        assert_eq!(
+            iccp_profile(&chunk(b"ICC Profile", 0, &zlib)).as_deref(),
+            Some(&b"profile"[..])
+        );
+        assert_eq!(iccp_profile(&chunk(b"", 0, &zlib)), None, "empty name");
+        assert_eq!(
+            iccp_profile(&chunk(&[b'a'; 80], 0, &zlib)),
+            None,
+            "long name"
+        );
+        assert_eq!(iccp_profile(&chunk(b"x", 1, &zlib)), None, "method 1");
+        assert_eq!(iccp_profile(&chunk(b"x", 0, b"not zlib")), None);
+        assert_eq!(iccp_profile(b"no nul"), None);
+        let empty = miniz_oxide::deflate::compress_to_vec_zlib(b"", 6);
+        assert_eq!(iccp_profile(&chunk(b"x", 0, &empty)), None, "empty profile");
+    }
+
+    #[test]
+    fn phys_reads_dpi_only_in_metres() {
+        let phys =
+            |x: u32, y: u32, unit: u8| [&x.to_be_bytes()[..], &y.to_be_bytes(), &[unit]].concat();
+        let (x, y) = phys_dpi(&phys(11811, 2835, 1)).unwrap();
+        assert!(
+            (x - 300.0).abs() < 0.01 && (y - 72.0).abs() < 0.01,
+            "{x} {y}"
+        );
+        assert_eq!(phys_dpi(&phys(1, 1, 0)), None, "aspect ratio only");
+        assert_eq!(phys_dpi(&phys(0, 2835, 1)), None);
+        assert_eq!(phys_dpi(&phys(2835, 2835, 1)[..8]), None);
+    }
     use midas_core::{Decoder, Limits};
 
     fn ihdr_bytes(

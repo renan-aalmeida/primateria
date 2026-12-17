@@ -8,6 +8,7 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Added
 
+- PNG and JPEG keep ICC profiles, EXIF and DPI. Decoders fill `Metadata::icc` and `dpi` (EXIF was already read), and encoders write all three back: PNG as `iCCP`, `eXIf` and `pHYs`, JPEG as `APP2` `ICC_PROFILE` chunks, `APP1` `Exif` and the JFIF density. A phone JPEG converted to PNG keeps its colour profile; Pillow reads the same profile bytes, EXIF and DPI back. Output without metadata is unchanged. `Metadata::icc_colour_space()` gives the profile's colour space. Part of #8.
 - JPEG chroma subsampling: `EncodeOptions::with_subsampling(Subsampling::Y444 | Y422 | Y420)` and `midas convert --subsampling 444|422|420`. The default stays 4:4:4 with the same bytes as before. At q90 on `photo-like.png`, 4:2:0 writes 5997 bytes against 8777 for 4:4:4, within 0.2% of Pillow's size and error at the same settings. Closes #7.
 - `midas-format-msgpack`: MessagePack, one value of any type but extensions; map keys must be strings. Encodes integers and lengths in their smallest form and every float as `float 64`.
 - `midas-format-cbor`: CBOR (RFC 8949), one data item, definite or indefinite length, half, single and double floats; tag 0 is a datetime and the self-describe tag 55799 is skipped. Encodes shortest-form heads and definite lengths, and a full RFC 3339 datetime as tag 0. Decoding passes the RFC's appendix A examples that `Value` can hold.

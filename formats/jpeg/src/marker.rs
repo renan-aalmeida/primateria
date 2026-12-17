@@ -115,6 +115,10 @@ pub(crate) struct Parser<'a> {
     pub restart_interval: u16,
     /// Payload of the first `APP1` segment that starts `Exif\0\0`, without those 6 bytes.
     pub exif: Option<&'a [u8]>,
+    /// Dots per inch from the first JFIF `APP0` that gives them.
+    pub dpi: Option<(f32, f32)>,
+    /// `APP2` `ICC_PROFILE` chunks as (sequence number, count, data).
+    icc_chunks: Vec<(u8, u8, &'a [u8])>,
 }
 
 impl<'a> Parser<'a> {
@@ -127,7 +131,29 @@ impl<'a> Parser<'a> {
             ac_tables: std::array::from_fn(|_| None),
             restart_interval: 0,
             exif: None,
+            dpi: None,
+            icc_chunks: Vec::new(),
         })
+    }
+
+    /// The ICC profile from the `APP2` chunks: numbers 1..=count each once,
+    /// all with the same count. Anything else reads as no profile and never
+    /// fails the decode.
+    pub(crate) fn icc_profile(&self) -> Option<Vec<u8>> {
+        let count = self.icc_chunks.first()?.1;
+        let mut chunks = self.icc_chunks.clone();
+        chunks.sort_by_key(|&(number, _, _)| number);
+        let in_order = chunks.len() == usize::from(count)
+            && chunks
+                .iter()
+                .enumerate()
+                .all(|(index, &(number, of, _))| usize::from(number) == index + 1 && of == count);
+        let profile: Vec<u8> = chunks
+            .iter()
+            .flat_map(|&(_, _, data)| data)
+            .copied()
+            .collect();
+        (in_order && !profile.is_empty()).then_some(profile)
     }
 
     /// Byte offset just past the last segment read; after `next_scan`
@@ -147,12 +173,24 @@ impl<'a> Parser<'a> {
         loop {
             let marker = self.reader.next_marker()?;
             match marker {
+                0xE0 => {
+                    let payload = self.reader.read_segment()?;
+                    self.dpi = self.dpi.or_else(|| jfif_dpi(payload));
+                }
                 0xE1 => {
                     let payload = self.reader.read_segment()?;
                     self.exif = self.exif.or(payload.strip_prefix(b"Exif\0\0"));
                 }
+                0xE2 => {
+                    let payload = self.reader.read_segment()?;
+                    if let Some(&[number, count, ref data @ ..]) =
+                        payload.strip_prefix(b"ICC_PROFILE\0")
+                    {
+                        self.icc_chunks.push((number, count, data));
+                    }
+                }
                 // Other APPn, COM, JPGn: skipped by length.
-                0xE0..=0xFE => self.reader.skip_segment()?,
+                0xE3..=0xFE => self.reader.skip_segment()?,
                 // TEM carries no length.
                 0x01 => {}
                 0xDB => {
@@ -468,6 +506,21 @@ fn validate_scan_tables(
         }
     }
     Ok(())
+}
+
+/// Dots per inch from a JFIF `APP0`: units 1 (per inch) or 2 (per cm).
+/// Units 0 is only an aspect ratio and reads as none.
+fn jfif_dpi(payload: &[u8]) -> Option<(f32, f32)> {
+    let &[units, x0, x1, y0, y1, ..] = payload.strip_prefix(b"JFIF\0")?.get(2..)? else {
+        return None;
+    };
+    let scale = match units {
+        1 => 1.0,
+        2 => 2.54,
+        _ => return None,
+    };
+    let (x, y) = (u16::from_be_bytes([x0, x1]), u16::from_be_bytes([y0, y1]));
+    (x > 0 && y > 0).then(|| (f32::from(x) * scale, f32::from(y) * scale))
 }
 
 #[cfg(test)]
