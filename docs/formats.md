@@ -1,0 +1,90 @@
+# Formats
+
+What each format decodes and encodes, and the rules every conversion follows. The [README](../README.md) has the overview; [crates.md](crates.md) has each crate's internals.
+
+Formats come in four classes: image, audio, data and document. A file converts to any format of its own class that has an encoder.
+
+## How classes work
+
+- **Same class only.** Every format has one class (`FormatId::class()`), and `midas formats` prints it. A target of another class is `Error::ClassMismatch`, raised before anything is decoded: PNG → WAV fails with `cannot convert image to audio`.
+- **No silent loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC, NaN or infinity into JSON, binary data (MessagePack `bin`, CBOR byte strings) into any text format, anything but a one-key map into XML, and the other cases in the tables below. Lossy audio is the one exception: decoding MP3 or Vorbis to PCM, and encoding to MP3, which you ask for by choosing it. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
+- **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack, CBOR, then Markdown, which claims any other text. JSON Lines answers as JSON does, so JSON wins without a hint: the `.jsonl` or `.ndjson` extension, or `--from jsonl`, picks it. MessagePack and CBOR have no magic number: their probes answer `Weak` only when the whole input is exactly one well-formed value, and CBOR answers `Certain` after its self-describe tag `d9 d9 f7`.
+
+## Images
+
+Ten image formats decode into the IR and encode from it. Every encoder accepts every `PixelFormat` (through `ImageBuffer::to_format`), so any decoded image converts to any of the ten:
+
+| Format | Decode | Encode |
+|---|---|---|
+| PNG | every colour type at bit depth 1/2/4/8/16, `tRNS`, Adam7; 16-bit reduced to 8 | 8-bit gray, gray+alpha, RGB or RGBA, non-interlaced, per-row filters |
+| JPEG | baseline and extended (`SOF1`) sequential, interleaved or not; progressive (`SOF2`); restart markers | baseline 4:4:4, quality 1–100 (default 90), alpha composited onto a background (default white) |
+| WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; still images | lossless `VP8L` |
+| BMP | 1/4/8/16/24/32 bpp, RLE4/RLE8, bitfields; `BI_JPEG`/`BI_PNG` payloads | 32-bpp `BITMAPV4HEADER` |
+| GIF | GIF87a/GIF89a, first frame | one GIF89a frame, ≤ 256 colours |
+| TIFF | classic strips or tiles, chunky or planar, 8/16-bit, none/LZW/PackBits/Deflate, predictor 2, YCbCr | uncompressed baseline RGB/RGBA |
+| ICO / CUR | the best entry: PNG, or DIB at 1/4/8/24/32 bpp | one 32-bpp DIB entry, up to 256×256 |
+| PNM | P1–P7 (PBM, PGM, PPM, PAM), maxval up to 65535 | P5/P6, or P7 (PAM) when alpha isn't all 255 |
+| QOI | the whole specification | byte-identical to ffmpeg's encoder on the test fixtures |
+| TGA | types 1/2/3/9/10/11, all four origins, 15/16/24/32-bit, colour maps | uncompressed, top-left origin, TGA 2.0 footer |
+
+**EXIF orientation.** JPEG (`APP1`), PNG (`eXIf`), WebP (`EXIF` chunk) and TIFF (the `Orientation` tag) report it in `Metadata.orientation`. `Registry::convert*` turns the image upright before encoding; `Registry::decode` and direct decoder calls keep the stored pixels.
+
+**Metadata is not written.** Encoders write pixels only: no EXIF, ICC or DPI.
+
+## Audio
+
+Sample rate and channel count are kept as they are: there is no resampling or remixing. Integer samples keep their bit depth, so WAV, AIFF and FLAC convert among themselves losslessly; depths other than 8, 16, 24 and 32 bits are left-justified into the next of those. Tags and other metadata chunks are skipped, not kept.
+
+| Format | Decode | Encode |
+|---|---|---|
+| WAV | PCM 8/16/24/32-bit and 32-bit float, plain or `WAVE_FORMAT_EXTENSIBLE`; 64-bit float, RF64/BW64, A-law, mu-law and ADPCM are `UnsupportedFeature` | every sample format as it is, byte-identical to `ffmpeg -bitexact`; a size its header fields can't hold, such as a file over 4 GiB, is `WouldLoseData` |
+| AIFF / AIFF-C | integer PCM of 1–32 bits; AIFF-C `NONE`, `sowt` and `fl32`; whole-number sample rates only | integers as AIFF, 32-bit float as AIFF-C `fl32`; byte-identical to `ffmpeg -bitexact` for one or two channels |
+| FLAC | native FLAC at 4–32 bits, every subframe type, both CRCs checked (the MD5 is not) | 8/16/24/32-bit, fixed predictors (no LPC), up to 8 channels; float samples are `WouldLoseData` |
+| MP3 | MPEG-1, 2 and 2.5 Layer III, CBR and VBR, with the LAME/Xing gapless trim as ffmpeg applies it; a damaged frame becomes silence of the same length; Layer I/II, free-format bitrate and a sample rate or channel count change mid-stream are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's default | MPEG-1 Layer III at 32, 44.1 or 48 kHz, mono or stereo, constant bitrate (`--bitrate`, 32–320 kbit/s, default 192), with an `Info` frame and LAME tag so gapless decoders give back the exact sample count. No psychoacoustic model: long blocks only, no scalefactors, no M/S stereo and no bit reservoir, so the noise is white; other rates and more than 2 channels are `WouldLoseData` |
+| Ogg Vorbis | Vorbis I in Ogg with floor 1, channels in WAV order, the end trim from the last granule as ffmpeg applies it; floor 0 and chained streams are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's default | none: decode only |
+
+## Data
+
+Every data format decodes to one `Value` tree, and maps keep their key order, so output is deterministic. Text input is UTF-8, or UTF-16 with a BOM (Excel's "Unicode text" export), read as UTF-8; a UTF-8 BOM is skipped. TOML is UTF-8 only, as its spec says; UTF-16 without a BOM and UTF-32 are `UnsupportedFeature` or `Corrupt`. Text encoders write UTF-8.
+
+| Format | Decode | Encode |
+|---|---|---|
+| JSON | strict RFC 8259: no comments, trailing commas or `NaN`; an integer outside i64 is `WouldLoseData` | byte-identical to Python's `json.dumps(indent=2, ensure_ascii=False)` plus a final newline; NaN and infinity are `WouldLoseData` |
+| JSON Lines (`jsonl`, `ndjson`) | one JSON value per line, read as a list; blank lines are skipped, and limits count the whole file | one value per line in JSON's one-line form (`, ` and `: `), each ending in `\n`; the top level must be a list |
+| YAML | one YAML 1.2 document, a safe subset: block and flow collections, every scalar style, comments, anchors and aliases (expanded, and counted against the node limit), the core schema (`yes` and `no` are strings); tags, multiple documents and complex keys are `UnsupportedFeature` | block style, 2-space indent, strings quoted only when needed |
+| TOML | all of TOML 1.0, datetimes included | key order kept; the top level must be a map, and `null` is `WouldLoseData` |
+| CSV | RFC 4180 with a header row; the delimiter, `,` `;` or tab, is detected from the header; every value is a string, with no type guessing | an array of flat maps with the same keys, written with `,` and CRLF like Python's `csv.writer`; `null` and nested values are `WouldLoseData` |
+| XML | well-formed XML 1.0 in UTF-8, or UTF-16 with a BOM, by the Midas XML convention below; any `DOCTYPE` is `UnsupportedFeature`, so there are no external entities (XXE) and no entity expansion | the top level must be a one-key map, the root element; `null`, nested arrays and empty arrays are `WouldLoseData` |
+| MessagePack | one value, every type but extensions (`UnsupportedFeature`); map keys must be strings; a `uint 64` above i64 is `WouldLoseData` | integers and lengths in their smallest form, every float as `float 64`, datetimes as strings |
+| CBOR | one RFC 8949 data item, definite or indefinite length, half, single and double floats; tag 0 is a datetime and the self-describe tag is skipped; other tags, `undefined` and simple values are `UnsupportedFeature`; map keys must be text | shortest-form integers and lengths, definite lengths, every float as a double; a full RFC 3339 datetime with an offset as tag 0, other datetimes as text |
+
+**The Midas XML convention:**
+
+- The document is a one-key map, `{root name: root content}`.
+- An element with no attributes and no child elements is the string of its text, `""` when empty.
+- Any other element is a map: `"@name"` per attribute, then one entry per child element name (an array when the name repeats), then `"#text"` for its text.
+- Mixed content keeps its text but not where it sat: `<p>a <b>x</b> c</p>` is `{"p": {"b": "x", "#text": "a  c"}}`.
+- Namespaces are not resolved: `svg:rect` stays `svg:rect`.
+
+## Documents
+
+Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code) and inlines (emphasis, code, links, images, line breaks). HTML is the only target for now.
+
+| Format | Decode | Encode |
+|---|---|---|
+| Markdown | CommonMark 0.31.2, after the reference implementation commonmark.js: all 580 spec examples without raw HTML pass. Raw HTML is not recognized: `<div>` stays text, so it comes out escaped instead of reaching the page. UTF-8 only | — |
+| HTML | — | an HTML5 page with `<meta charset="utf-8">` and the first heading as `<title>`; the body is the reference renderer's output, byte for byte. As in cmark's safe mode, `javascript:`, `vbscript:`, `file:` and non-image `data:` URLs become an empty `href` or `src` |
+
+## Not present yet
+
+- No animation: GIF decodes its first frame, APNG its default image, animated WebP is `UnsupportedFeature`, and nothing writes animation.
+- The IR is 8 bits per channel: 16-bit PNG, TIFF and PNM input is reduced to 8 bits, and nothing encodes 16-bit.
+- No ICC handling or colour-space conversion, and encoders write no metadata (EXIF, ICC, DPI).
+- No lossy WebP encoding: the WebP encoder is lossless `VP8L` only.
+- No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
+- No HEIC, AVIF or JPEG XL.
+- No BMP output other than 32-bpp V4; no `info` command.
+- No conversion across classes: an image never becomes audio or data.
+- No Vorbis encoding, no psychoacoustic model in the MP3 encoder, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
+- No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8 and UTF-16 with a BOM.
+- No Markdown output and no HTML input; no GitHub extensions (tables, task lists, strikethrough); raw HTML in Markdown is escaped, never passed through; no PDF or DOCX.
