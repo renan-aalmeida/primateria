@@ -391,6 +391,7 @@ dependencies = [
  "primateria-format-png",
  "primateria-format-pnm",
  "primateria-format-qoi",
+ "primateria-format-text",
  "primateria-format-tga",
  "primateria-format-tiff",
  "primateria-format-toml",
@@ -557,6 +558,13 @@ name = "primateria-format-qoi"
 version = "0.1.0"
 dependencies = [
  "image",
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-text"
+version = "0.1.0"
+dependencies = [
  "primateria-core",
 ]
 

@@ -111,7 +111,8 @@ fn convert_target_is_case_insensitive() {
     feature = "msgpack",
     feature = "cbor",
     feature = "markdown",
-    feature = "html"
+    feature = "html",
+    feature = "text"
 ))]
 #[test]
 fn formats_contains_all_default_formats() {
@@ -121,8 +122,8 @@ fn formats_contains_all_default_formats() {
         names,
         [
             "aiff", "au", "bmp", "cbor", "csv", "flac", "gif", "html", "ico", "jpeg", "json",
-            "jsonl", "markdown", "mp3", "msgpack", "png", "pnm", "qoi", "tga", "tiff", "toml",
-            "tsv", "vorbis", "wav", "webp", "xml", "yaml"
+            "jsonl", "markdown", "mp3", "msgpack", "png", "pnm", "qoi", "text", "tga", "tiff",
+            "toml", "tsv", "vorbis", "wav", "webp", "xml", "yaml"
         ]
     );
 }

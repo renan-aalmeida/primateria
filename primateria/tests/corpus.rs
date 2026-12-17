@@ -153,6 +153,15 @@ fn survives(
                 return Err("value changed".into());
             }
         }
+        // Each document format lays a document out its own way; read back by
+        // its own decoder, a document is unchanged.
+        (Object::Document(original), Object::Document(decoded)) => {
+            if from == to && original != decoded
+                || original.blocks.is_empty() != decoded.blocks.is_empty()
+            {
+                return Err("document changed".into());
+            }
+        }
         _ => return Err(format!("decoded as {} instead", decoded.class())),
     }
     Ok(())

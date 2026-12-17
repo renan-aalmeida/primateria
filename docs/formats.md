@@ -86,6 +86,7 @@ Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code)
 |---|---|---|
 | Markdown | CommonMark 0.31.2, after the reference implementation commonmark.js: all 580 spec examples without raw HTML pass. Raw HTML is not recognized: `<div>` stays text, so it comes out escaped instead of reaching the page. UTF-8 only | — |
 | HTML | — | an HTML5 page with `<meta charset="utf-8">` and the first heading as `<title>`; the body is the reference renderer's output, byte for byte. As in cmark's safe mode, `javascript:`, `vbscript:`, `file:` and non-image `data:` URLs become an empty `href` or `src` |
+| Plain text (`.txt`) | UTF-8, or UTF-16 with a BOM; paragraphs split at blank lines, the lines of a paragraph joined by soft breaks; nothing is markup (`*a*` stays `*a*`). Its probe runs after Markdown's, so text with no name is Markdown and a `.txt` name picks plain text | readable layout that keeps every word and URL: level 1–2 headings underlined with `=`/`-`, quotes prefixed `> `, list items `- ` or numbered, code indented four spaces, `* * *` for a break, links and images as `text <url>`; emphasis and code-span markers are dropped |
 
 ## Not present yet
 
