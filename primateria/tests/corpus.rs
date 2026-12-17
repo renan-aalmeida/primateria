@@ -37,7 +37,8 @@
     feature = "msgpack",
     feature = "cbor",
     feature = "bson",
-    feature = "plist"
+    feature = "plist",
+    feature = "xlsx"
 ))]
 
 use primateria::{

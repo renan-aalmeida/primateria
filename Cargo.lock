@@ -389,6 +389,7 @@ dependencies = [
  "primateria-format-markdown",
  "primateria-format-mp3",
  "primateria-format-msgpack",
+ "primateria-format-ooxml",
  "primateria-format-pcx",
  "primateria-format-plist",
  "primateria-format-png",
@@ -544,6 +545,14 @@ dependencies = [
 name = "primateria-format-msgpack"
 version = "0.1.0"
 dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-ooxml"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide 0.9.1",
  "primateria-core",
 ]
 

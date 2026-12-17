@@ -60,12 +60,16 @@ pub enum FormatId {
     Bson,
     /// Apple property list, XML or binary.
     Plist,
+    /// Excel workbook (Office Open XML).
+    Xlsx,
     /// Markdown (CommonMark).
     Markdown,
     /// HTML.
     Html,
     /// Plain text.
     Text,
+    /// Word document (Office Open XML).
+    Docx,
 }
 
 /// What kind of object a format holds. Conversion stays within one class.
@@ -132,9 +136,11 @@ impl FormatId {
         FormatId::Cbor,
         FormatId::Bson,
         FormatId::Plist,
+        FormatId::Xlsx,
         FormatId::Markdown,
         FormatId::Html,
         FormatId::Text,
+        FormatId::Docx,
     ];
 
     /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
@@ -169,9 +175,11 @@ impl FormatId {
             FormatId::Cbor => "cbor",
             FormatId::Bson => "bson",
             FormatId::Plist => "plist",
+            FormatId::Xlsx => "xlsx",
             FormatId::Markdown => "markdown",
             FormatId::Html => "html",
             FormatId::Text => "text",
+            FormatId::Docx => "docx",
         }
     }
 
@@ -211,9 +219,11 @@ impl FormatId {
             "cbor" => Some(FormatId::Cbor),
             "bson" => Some(FormatId::Bson),
             "plist" => Some(FormatId::Plist),
+            "xlsx" => Some(FormatId::Xlsx),
             "markdown" | "md" => Some(FormatId::Markdown),
             "html" | "htm" => Some(FormatId::Html),
             "text" | "txt" => Some(FormatId::Text),
+            "docx" => Some(FormatId::Docx),
             _ => None,
         }
     }
@@ -251,8 +261,11 @@ impl FormatId {
             | FormatId::Msgpack
             | FormatId::Cbor
             | FormatId::Bson
-            | FormatId::Plist => Class::Data,
-            FormatId::Markdown | FormatId::Html | FormatId::Text => Class::Document,
+            | FormatId::Plist
+            | FormatId::Xlsx => Class::Data,
+            FormatId::Markdown | FormatId::Html | FormatId::Text | FormatId::Docx => {
+                Class::Document
+            }
         }
     }
 }
@@ -316,14 +329,14 @@ mod tests {
         }
         for name in [
             "json", "yaml", "toml", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson",
-            "plist",
+            "plist", "xlsx",
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
-        for name in ["markdown", "html", "text"] {
+        for name in ["markdown", "html", "text", "docx"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 32);
+        assert_eq!(FormatId::ALL.len(), 34);
     }
 
     #[test]

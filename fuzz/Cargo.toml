@@ -43,6 +43,7 @@ primateria-format-msgpack = { path = "../formats/msgpack" }
 primateria-format-cbor = { path = "../formats/cbor" }
 primateria-format-bson = { path = "../formats/bson" }
 primateria-format-plist = { path = "../formats/plist" }
+primateria-format-ooxml = { path = "../formats/ooxml" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
 primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
@@ -270,6 +271,20 @@ bench = false
 [[bin]]
 name = "psd"
 path = "fuzz_targets/psd.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xlsx"
+path = "fuzz_targets/xlsx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "docx"
+path = "fuzz_targets/docx.rs"
 test = false
 doc = false
 bench = false
