@@ -8,9 +8,11 @@ copy_fixtures() {
     pattern=$2
     dest="fuzz/corpus/$target"
     mkdir -p "$dest"
-    for file in tests/fixtures/$pattern; do
+    for file in tests/fixtures/$pattern tests/corpus/ok/$pattern formats/*/tests/fixtures/$pattern; do
         [ -e "$file" ] || continue
-        cp -f "$file" "$dest/"
+        # Prefixed with its folder's name: the folders share file names with different content.
+        folder=${file%/*}
+        cp -f "$file" "$dest/${folder##*/}-${file##*/}"
     done
 }
 
@@ -60,3 +62,12 @@ mkdir -p fuzz/corpus/png
 cargo run --quiet -p primateria-cli -- convert tests/fixtures/bmp-rgb24.bmp     fuzz/corpus/png/from-bmp-rgb24.png
 cargo run --quiet -p primateria-cli -- convert tests/fixtures/bmp-palette8.bmp  fuzz/corpus/png/from-bmp-palette8.png
 cargo run --quiet -p primateria-cli -- convert tests/fixtures/gif89a-transparent.gif fuzz/corpus/png/from-gif-transparent.png
+
+# An empty corpus makes a fuzz run pass without testing anything, so fail here instead.
+for source in fuzz/fuzz_targets/*.rs; do
+    target=$(basename "$source" .rs)
+    if [ -z "$(ls "fuzz/corpus/$target" 2>/dev/null)" ]; then
+        echo "seed_corpus.sh: no seed for fuzz target '$target'" >&2
+        exit 1
+    fi
+done
