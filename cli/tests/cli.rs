@@ -48,10 +48,7 @@ fn bigtiff_fixture() -> PathBuf {
 }
 
 fn run(args: &[&str]) -> Output {
-    Command::new(BIN)
-        .args(args)
-        .output()
-        .expect("spawn prima")
+    Command::new(BIN).args(args).output().expect("spawn prima")
 }
 
 fn code(output: &Output) -> i32 {
