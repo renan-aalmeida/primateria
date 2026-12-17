@@ -1,6 +1,6 @@
 <div align="center">
 
-# Midas
+# 👑 Midas
 
 **A pure-Rust file-conversion engine for images, audio, data and documents.**
 
@@ -12,13 +12,13 @@ Every format decodes into one canonical IR and encodes from it, with readers and
 [![Formats: 25](https://img.shields.io/badge/formats-25-informational)](#formats)
 [![wasm32: ready](https://img.shields.io/badge/wasm32-ready-654ff0?logo=webassembly&logoColor=white)](#webassembly)
 
-[Quick start](#quick-start) · [Formats](#formats) · [Benchmarks](#how-it-compares) · [Architecture](#architecture) · [Changelog](CHANGELOG.md)
+🚀 [Quick start](#quick-start) · 🗂️ [Formats](#formats) · ⚖️ [Benchmarks](#how-it-compares) · 🏗️ [Architecture](#architecture) · 📝 [Changelog](CHANGELOG.md)
 
 </div>
 
 ---
 
-## Why Midas
+## ✨ Why Midas
 
 Midas is the conversion backbone you embed in a desktop app, a service, a CLI or a web page. A converter is a parser farm running on untrusted input, so Midas writes every reader and writer itself, in safe Rust.
 
@@ -34,28 +34,32 @@ flowchart LR
     P -.->|target of another class| CM[Error::ClassMismatch]
 ```
 
-- **One IR, no N×M matrix.** N decoders and M encoders meet in one IR instead of a converter for every pair.
-- **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7060 hostile inputs.
-- **No silent loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change.
-- **Small.** 3 runtime dependencies, where the popular crates for the same formats pull in 82. The CLI with all 25 formats is 1.5 MB.
-- **Deterministic.** The same input and options give the same bytes.
+- 🔁 **One IR, no N×M matrix.** N decoders and M encoders meet in one IR instead of a converter for every pair.
+- 🛡️ **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7060 hostile inputs.
+- 🚫 **No silent loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change.
+- 📦 **Small.** 3 runtime dependencies, where the popular crates for the same formats pull in 82. The CLI with all 25 formats is 1.5 MB.
+- 🎯 **Deterministic.** The same input and options give the same bytes.
 
-## Formats
+<a id="formats"></a>
+
+## 🗂️ Formats
 
 A file converts to any format of its own class that has an encoder. PNG → WAV is `Error::ClassMismatch`.
 
 | Class | Decode and encode | Decode only | Encode only |
 |---|---|---|---|
-| **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · PNM · QOI · TGA | | |
-| **Audio** | WAV · AIFF · FLAC · MP3 | Ogg Vorbis | |
-| **Data** | JSON · JSON Lines · YAML · TOML · CSV · XML · MessagePack · CBOR | | |
-| **Document** | | Markdown | HTML |
+| 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · PNM · QOI · TGA | | |
+| 🔊 **Audio** | WAV · AIFF · FLAC · MP3 | Ogg Vorbis | |
+| 📊 **Data** | JSON · JSON Lines · YAML · TOML · CSV · XML · MessagePack · CBOR | | |
+| 📄 **Document** | | Markdown | HTML |
 
-Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](docs/formats.md)**.
+🔎 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](docs/formats.md)**.
 
-**Not there yet:** animation, 16-bit output, ICC and metadata in the output, lossy WebP encoding, HEIC, AVIF, JPEG XL, Vorbis encoding, resampling, YAML tags, Markdown output and conversion across classes. [Full list](docs/formats.md#not-present-yet).
+🚧 **Not there yet:** animation, 16-bit output, ICC and metadata in the output, lossy WebP encoding, HEIC, AVIF, JPEG XL, Vorbis encoding, resampling, YAML tags, Markdown output and conversion across classes. [Full list](docs/formats.md#not-present-yet).
 
-## Quick start
+<a id="quick-start"></a>
+
+## 🚀 Quick start
 
 Midas is not on crates.io. Add the facade crate from git; it registers every format compiled into the build:
 
@@ -63,7 +67,7 @@ Midas is not on crates.io. Add the facade crate from git; it registers every for
 cargo add midas --git https://github.com/renan-aalmeida/Midas
 ```
 
-### Library
+### 📚 Library
 
 Inside a function returning `midas::Result<()>`:
 
@@ -119,7 +123,7 @@ let image = midas_format_png::PngDecoder.decode(&bytes, &DecodeContext::new(&Lim
 
 </details>
 
-### CLI
+### 💻 CLI
 
 The binary is `midas`. From a clone, run it with `cargo run -p midas-cli --`.
 
@@ -143,7 +147,9 @@ midas formats
 midas help
 ```
 
-### WebAssembly
+<a id="webassembly"></a>
+
+### 🌐 WebAssembly
 
 ```bash
 wasm-pack build wasm --target web --release
@@ -163,11 +169,13 @@ const name = probe(bytes);                                         // 'png', 'we
 
 There is no file name in wasm, so no extension hint: pass `from` when you know a text format's source. Errors are thrown as `Error` with a `midas:<code>:` prefix, such as `midas:unknown_format`, `midas:invalid_option`, `midas:class_mismatch` and `midas:would_lose_data`.
 
-## How it compares
+<a id="how-it-compares"></a>
+
+## ⚖️ How it compares
 
 Against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Midas's speed ÷ the crate's: above 1, Midas is faster. The run was on a machine in use, so a ratio that moves by less than 2× between runs is noise. Method, C libraries through Python, output sizes and memory: [docs/benchmarks.md](docs/benchmarks.md).
 
-**Speed: faster at data, about even at audio, slower at images.**
+⚡ **Speed: faster at data, about even at audio, slower at images.**
 
 | Class | Decode | Encode | Midas faster at | Midas slower at |
 |---|---:|---:|---|---|
@@ -177,7 +185,7 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 
 <sub>¹ Without one outlier: the `toml` crate takes 21.5 s to write a 7.8 MB file, 346× Midas's time. With it the average is 1.61×.</sub>
 
-**Reliability: as safe; stricter on TOML, behind on YAML.**
+✅ **Reliability: as safe; stricter on TOML, behind on YAML.**
 
 | | Midas | Popular crate |
 |---|---:|---:|
@@ -189,7 +197,7 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 
 <sub>² Duplicate keys are refused on purpose. ³ 89 cases use YAML features Midas leaves out: tags, directives, complex keys, multiple documents.</sub>
 
-**Footprint: much smaller.**
+📦 **Footprint: much smaller.**
 
 | | Midas | The 10 crates above |
 |---|---:|---:|
@@ -200,15 +208,17 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 
 <sub>⁴ Measured with 20 formats, before JSON Lines, MessagePack, CBOR, Markdown and HTML.</sub>
 
-### When to use it
+### 🧭 When to use it
 
-| Use Midas when | Use something else when |
+| ✅ Use Midas when | ❌ Use something else when |
 |---|---|
 | you embed conversion in an app, a service or a web page and want one small API for images, audio and data | speed is the point for images: `image` and Pillow decode them about 1.4× faster on average, JPEG about 2.5× |
 | the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 20–33× slower to write than with `image`, and lossless WebP files come out 1.9–4.2× bigger |
 | you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, animation, 16-bit images, HEIC, AVIF or JPEG XL |
 
-## Architecture
+<a id="architecture"></a>
+
+## 🏗️ Architecture
 
 ```mermaid
 flowchart LR
@@ -231,21 +241,25 @@ flowchart LR
 - The caller fills the registry, or `midas::registry()` does it with every format compiled into the build. The CLI and `midas-wasm` both use the facade.
 - Every crate, its scope and its internals: [docs/crates.md](docs/crates.md).
 
-## Guarantees
+<a id="guarantees"></a>
+
+## 🛡️ Guarantees
 
 These hold for the current code and are not to be traded away later.
 
 | Guarantee | Meaning |
 |---|---|
-| **Bytes in, bytes out** | The public API converts slices and returns `Vec<u8>`; filesystem access lives in the CLI. |
-| **Deterministic** | The same input and options produce the same output bytes. |
-| **No `unsafe`** | Every crate is `#![deny(unsafe_code)]`. |
-| **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
-| **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](docs/crates.md#midas-core--core). |
-| **Embeddable** | No filesystem, threads or OS-specific code outside the CLI. The core and format crates build for `wasm32-unknown-unknown` without a shim. |
-| **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG and TIFF. No C libraries. |
+| 📦 **Bytes in, bytes out** | The public API converts slices and returns `Vec<u8>`; filesystem access lives in the CLI. |
+| 🎯 **Deterministic** | The same input and options produce the same output bytes. |
+| 🔒 **No `unsafe`** | Every crate is `#![deny(unsafe_code)]`. |
+| 🚫 **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
+| 🧱 **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](docs/crates.md#midas-core--core). |
+| 🌐 **Embeddable** | No filesystem, threads or OS-specific code outside the CLI. The core and format crates build for `wasm32-unknown-unknown` without a shim. |
+| 🦀 **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG and TIFF. No C libraries. |
 
-## Development
+<a id="development"></a>
+
+## 🛠️ Development
 
 Requires **Rust 1.88** or newer.
 
@@ -256,14 +270,14 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt    --check
 ```
 
-- **1477 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
-- **Corpus:** 67 synthetic real-world files must convert to every format of their class, and 5 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](docs/crates.md#tests).
-- **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
-- **Benchmarks:** `compare/` measures Midas against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](docs/benchmarks.md).
+- 🧪 **1477 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
+- 📁 **Corpus:** 67 synthetic real-world files must convert to every format of their class, and 5 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](docs/crates.md#tests).
+- 🐛 **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
+- 📈 **Benchmarks:** `compare/` measures Midas against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](docs/benchmarks.md).
 
 The workspace has 29 crates at version `1.0.0`, edition 2021. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `midas-wasm`; `image` is a dev-dependency, used as a differential oracle.
 
-## Roadmap
+## 🗺️ Roadmap
 
 | | Milestone | Scope |
 |:-:|---|---|
@@ -273,8 +287,10 @@ The workspace has 29 crates at version `1.0.0`, edition 2021. Runtime dependenci
 | ⏳ | **Fidelity** | 16-bit and interlaced PNG encode, ICC passthrough, metadata preservation, streaming and tiled decode |
 | 🔭 | **Modern** | Animation; a decision on AVIF and JPEG XL (skip them, or use FFI) |
 
-Phases may move: this is a roadmap, not a promise.
+> ⚠️ Phases may move: this is a roadmap, not a promise.
 
-## License
+<a id="license"></a>
+
+## 📜 License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
