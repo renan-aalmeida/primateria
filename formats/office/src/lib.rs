@@ -17,6 +17,7 @@
 mod docx;
 mod docx_write;
 mod epub;
+mod epub_write;
 mod ods;
 mod odt;
 mod xlsx;
@@ -29,6 +30,7 @@ use primateria_core::{Confidence, Limits, Probe};
 pub use docx::DocxDecoder;
 pub use docx_write::DocxEncoder;
 pub use epub::EpubDecoder;
+pub use epub_write::EpubEncoder;
 pub use ods::OdsDecoder;
 pub use odt::OdtDecoder;
 pub use xlsx::XlsxDecoder;

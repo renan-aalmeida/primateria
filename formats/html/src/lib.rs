@@ -47,6 +47,25 @@ impl Encoder for HtmlEncoder {
     }
 }
 
+/// Blocks as the encoder writes a page's body, for formats that wrap pages
+/// in a package (EPUB). The markup is also well-formed XML: void elements
+/// close themselves (`<br />`) and text escapes `& < > "`.
+pub fn body(blocks: &[Block]) -> String {
+    let mut html = Html { out: String::new() };
+    html.blocks(blocks, false);
+    if !html.out.is_empty() {
+        html.cr();
+    }
+    html.out
+}
+
+/// Inlines as escaped plain text, as the encoder writes a page title.
+pub fn plain_text(inlines: &[Inline]) -> String {
+    let mut out = String::new();
+    plain(inlines, &mut out);
+    out
+}
+
 struct Html {
     out: String,
 }
