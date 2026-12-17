@@ -31,7 +31,7 @@ Workspace layout. Every crate below exists in this repository.
 | `midas-format-xml` | `formats/xml/` | ✅ now | XML 1.0 by the Midas XML convention, decode and encode |
 | `midas-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 decode (raw HTML stays text) |
 | `midas-format-html` | `formats/html/` | ✅ now | HTML5 page encode, safe-mode URLs |
-| `midas-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`), `probe`, `formats`, `help` |
+| `midas-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`), `probe`, `info`, `formats`, `help` |
 | `midas` | `midas/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
 | `midas-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |
 | `midas-benches` | `benches/` | ✅ now | criterion decode/encode throughput for PNG, WebP, JPEG, BMP, GIF and TIFF |
@@ -225,12 +225,12 @@ Decode **and** encode.
 
 ### `midas-cli` — `cli/`
 
-Binary `midas`, with `convert`, `probe`, `formats` and `help`, on top of `midas::registry()`.
+Binary `midas`, with `convert`, `probe`, `info`, `formats` and `help`, on top of `midas::registry()`. `info` decodes the input and prints `name: value` lines: format and class, then for an image `size` (as stored), `pixel format`, `orientation`, `dpi` (one decimal), `icc` (bytes and colour space) and `exif` (bytes), each `none` when absent; for audio `sample rate`, `channels`, `samples` and `duration`.
 
 | Exit code | Meaning |
 |---|---|
 | `0` | ok |
-| `1` | any runtime error (I/O, decode, encode, a class mismatch, a `WouldLoseData` refusal, an output extension that names no format, or an unknown `probe` input) |
+| `1` | any runtime error (I/O, decode, encode, a class mismatch, a `WouldLoseData` refusal, an output extension that names no format, or an unknown `probe` or `info` input) |
 | `2` | usage, including an unknown `--from` or `--to`, a `--quality` outside 1–100, a `--subsampling` other than 444, 422 or 420, and a `--background` that isn't six hex digits |
 
 The target format comes from `--to` or the output file extension. The source format comes from `--from`, which skips detection, or else from the content, with the input file's extension as the hint when no probe is `Certain`; `probe` uses the same hint. `jpg`, `tif`, `pbm`, `pgm`, `ppm`, `pam`, `aif`, `aifc`, `ogg`, `oga` and `yml` are accepted aliases. `--quality`, `--subsampling` and `--background` fill `EncodeOptions` for JPEG, `--bitrate` for MP3. The argument parser is hand-written. The `png`, `webp`, `jpeg`, `bmp`, `gif`, `tiff`, `ico`, `pnm`, `qoi`, `tga`, `wav`, `aiff`, `flac`, `mp3`, `vorbis`, `json`, `yaml`, `toml`, `csv` and `xml` cargo features (all on by default) forward to the facade's.

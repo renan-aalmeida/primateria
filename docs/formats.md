@@ -93,7 +93,7 @@ Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code)
 - No lossy WebP encoding: the WebP encoder is lossless `VP8L` only.
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
 - No HEIC, AVIF or JPEG XL.
-- No BMP output other than 32-bpp V4; no `info` command.
+- No BMP output other than 32-bpp V4.
 - No conversion across classes: an image never becomes audio or data.
 - No Vorbis encoding, no psychoacoustic model in the MP3 encoder, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8 and UTF-16 with a BOM.

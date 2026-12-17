@@ -1,7 +1,7 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use midas::{Error, FormatId, Limits, Registry, Result};
+use midas::{Error, FormatId, Limits, Object, Registry, Result, Samples};
 
 use crate::args::Command;
 
@@ -40,6 +40,16 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
                 }
             }
         }
+        Command::Info { input } => {
+            let bytes = std::fs::read(&input)?;
+            let Some(format) = registry.detect(&bytes, extension_format(&input)) else {
+                eprintln!("unknown: {}", input.display());
+                return Ok(1);
+            };
+            let object = registry.decode_from(&bytes, format, &Limits::default())?;
+            print!("{}", describe(format, &object));
+            Ok(0)
+        }
         Command::Formats => {
             for format in registry.formats() {
                 println!("{format}\t{}", format.class());
@@ -47,6 +57,76 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
             Ok(0)
         }
     }
+}
+
+/// `midas info`: one `name: value` line for the format and class, then what
+/// the class has. Images keep their stored pixels, so `size` is as stored and
+/// `orientation` says how to turn them upright.
+fn describe(format: FormatId, object: &Object<'_>) -> String {
+    let none = || "none".to_string();
+    let mut lines = vec![
+        format!("format: {format}"),
+        format!("class: {}", format.class()),
+    ];
+    match object {
+        Object::Image(image) => {
+            let (buffer, meta) = (&image.buffer, &image.meta);
+            // One decimal: PNG and BMP store whole pixels per metre, so 150 dpi
+            // comes back as 150.0124.
+            let dpi = |value: f32| (value * 10.0).round() / 10.0;
+            lines.extend([
+                format!("size: {}x{}", buffer.width, buffer.height),
+                format!("pixel format: {:?}", buffer.format),
+                format!(
+                    "orientation: {}",
+                    meta.orientation
+                        .map_or_else(none, |value| value.to_string())
+                ),
+                format!(
+                    "dpi: {}",
+                    meta.dpi
+                        .map_or_else(none, |(x, y)| format!("{} x {}", dpi(x), dpi(y)))
+                ),
+                format!(
+                    "icc: {}",
+                    meta.icc.as_ref().map_or_else(none, |icc| {
+                        let space = meta.icc_colour_space().unwrap_or(*b"????");
+                        format!(
+                            "{} bytes, {}",
+                            icc.len(),
+                            String::from_utf8_lossy(&space).trim()
+                        )
+                    })
+                ),
+                format!(
+                    "exif: {}",
+                    meta.exif
+                        .as_ref()
+                        .map_or_else(none, |exif| format!("{} bytes", exif.len()))
+                ),
+            ]);
+        }
+        Object::Audio(audio) => {
+            let buffer = &audio.buffer;
+            let samples = match buffer.samples {
+                Samples::U8(_) => "8-bit unsigned",
+                Samples::I16(_) => "16-bit",
+                Samples::I24(_) => "24-bit",
+                Samples::I32(_) => "32-bit",
+                Samples::F32(_) => "32-bit float",
+                _ => "other",
+            };
+            let seconds = buffer.frames() as f64 / f64::from(buffer.sample_rate.max(1));
+            lines.extend([
+                format!("sample rate: {} Hz", buffer.sample_rate),
+                format!("channels: {}", buffer.channels),
+                format!("samples: {samples}"),
+                format!("duration: {seconds:.3} s ({} frames)", buffer.frames()),
+            ]);
+        }
+        _ => {}
+    }
+    lines.join("\n") + "\n"
 }
 
 /// The format the file extension names, if any.
