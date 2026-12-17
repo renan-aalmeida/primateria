@@ -12,10 +12,13 @@ use crate::zip::Archive;
 /// Decodes the main document's text: paragraphs; headings, quotes and code
 /// blocks by paragraph style (the style's name: `heading 1` to `heading 6`
 /// or `Title`; `Quote`, `Intense Quote` or `Block Text`; `Source Code`,
-/// `HTML Preformatted` or `Plain Text`; so translated style ids work);
+/// `HTML Preformatted` or `Plain Text`; so translated style ids work; and
+/// LibreOffice's `Block Quotation` and `Preformatted Text`, in English or
+/// Brazilian Portuguese, since LibreOffice writes its interface's names);
 /// numbered and bulleted paragraphs as nested lists (ordered unless the
 /// level's format is `bullet`); bold, italic and code runs (a `Verbatim
-/// Char` or `HTML Code` style, or a monospace font); hyperlinks to external
+/// Char`, `HTML Code` or LibreOffice `Source Text` style, or a monospace
+/// font); hyperlinks to external
 /// targets; line breaks and tabs; a horizontal line (an empty paragraph with
 /// a bottom border, or a VML `hr` rule) as a thematic break; tables, a cell's
 /// paragraphs joined by line breaks, the first row a header when it repeats
@@ -117,9 +120,18 @@ fn styles(bytes: &[u8]) -> Result<Styles> {
                 let name = name.to_ascii_lowercase();
                 let kind = match name.as_str() {
                     "title" => Some(Kind::Heading(1)),
-                    "quote" | "intense quote" | "block text" => Some(Kind::Quote),
-                    "source code" | "html preformatted" | "plain text" => Some(Kind::Code),
-                    "verbatim char" | "html code" | "html typewriter" => {
+                    // LibreOffice names its own styles in its interface
+                    // language: English (`Quotations` in older versions) and pt-BR.
+                    "quote" | "intense quote" | "block text" | "quotations" | "block quotation"
+                    | "bloco de citação" => Some(Kind::Quote),
+                    "source code"
+                    | "html preformatted"
+                    | "plain text"
+                    | "preformatted text"
+                    | "texto préformatado" => Some(Kind::Code),
+                    // `Source_Text` is pandoc's ODT name, kept by LibreOffice.
+                    "verbatim char" | "html code" | "html typewriter" | "source text"
+                    | "source_text" | "código-fonte" => {
                         styles.code_runs.push(id.clone());
                         None
                     }

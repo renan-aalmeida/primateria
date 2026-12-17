@@ -10,9 +10,10 @@ use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
 
 /// Decodes the body text: headings (`text:h` by outline level),
-/// paragraphs, lists (numbered or bulleted as their list style says, from
-/// its start value), quotes and code blocks by paragraph style (`Quotations`,
-/// `Preformatted Text`, as LibreOffice and pandoc name them), a `Horizontal
+/// paragraphs, lists (numbered or bulleted as their list style, or an item's
+/// `text:style-override`, says, from its start value), quotes and code
+/// blocks by paragraph style (`Quotations`, `Preformatted Text`, as
+/// LibreOffice and pandoc name them), a `Horizontal
 /// Line` paragraph as a thematic break, bold, italic and code (a `Source
 /// Text` style or a monospace font) from styles, links, line breaks and
 /// tabs; tables as for DOCX, the first row a header when it is in
@@ -287,6 +288,8 @@ struct List {
     item_started: bool,
     /// The number the current item restarts at (`text:start-value`).
     restart: Option<u64>,
+    /// The current item's own list style (`text:style-override`).
+    item_style: Option<String>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -402,6 +405,7 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
                     depth,
                     item_started: false,
                     restart: None,
+                    item_style: None,
                 });
             }
             Token::End("text:list") => {
@@ -415,6 +419,7 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
                 if let Some(list) = lists.last_mut() {
                     list.item_started = false;
                     list.restart = attr(attrs, "text:start-value").and_then(|v| v.parse().ok());
+                    list.item_style = attr(attrs, "text:style-override").map(|s| s.into_owned());
                 }
             }
             Token::Start {
@@ -580,8 +585,9 @@ fn end_paragraph(
         }
         list.item_started = true;
         let (bullet, start) = list
-            .style
+            .item_style
             .as_ref()
+            .or(list.style.as_ref())
             .and_then(|s| styles.lists.get(&(s.clone(), list.depth)).copied())
             .unwrap_or((true, 1));
         let start = list.restart.unwrap_or(start);
@@ -607,5 +613,34 @@ fn end_paragraph(
         (Some(level), _) => out.block(Block::Heading { level, content }),
         (None, Some(Named::Paragraph(Kind::Quote))) => out.quote(content),
         _ => out.block(Block::Paragraph(content)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use primateria_core::{Inline, Limits};
+
+    use super::*;
+
+    #[test]
+    fn an_item_style_override_numbers_that_item() {
+        // As LibreOffice writes it: the list has no style of its own.
+        let content = br#"<office:document-content><office:automatic-styles>
+<text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1" text:start-value="4"/></text:list-style>
+</office:automatic-styles><office:body><office:text>
+<text:list><text:list-item text:style-override="L1"><text:p>four</text:p></text:list-item></text:list>
+</office:text></office:body></office:document-content>"#;
+        let mut styles = Styles::default();
+        styles.read(content).unwrap();
+        let mut out = Builder::default();
+        walk(content, &styles, &mut out).unwrap();
+        assert_eq!(
+            out.finish(&Limits::default()).unwrap(),
+            [Block::List {
+                start: Some(4),
+                tight: true,
+                items: vec![vec![Block::Paragraph(vec![Inline::Text("four".into())])]],
+            }]
+        );
     }
 }
