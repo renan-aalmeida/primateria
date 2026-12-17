@@ -1,0 +1,609 @@
+//! OpenDocument text (ODF 1.3, `content.xml` and `styles.xml`) into the
+//! document IR.
+
+use std::collections::HashMap;
+
+use primateria_core::{Block, DecodeContext, Decoder, Document, Error, Object, Result};
+
+use crate::docx::{code_line, inlines, Builder, Kind, Link, Piece, MONOSPACE};
+use crate::xml::{attr, Token, Tokens};
+use crate::zip::Archive;
+
+/// Decodes the body text: headings (`text:h` by outline level),
+/// paragraphs, lists (numbered or bulleted as their list style says, from
+/// its start value), quotes and code blocks by paragraph style (`Quotations`,
+/// `Preformatted Text`, as LibreOffice and pandoc name them), a `Horizontal
+/// Line` paragraph as a thematic break, bold, italic and code (a `Source
+/// Text` style or a monospace font) from styles, links, line breaks and
+/// tabs; a table row as one paragraph with cells joined by ` | `, as for
+/// DOCX. Left out: footnotes, comments, frames (images, text boxes), tables
+/// of contents, tracked deletions.
+///
+/// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
+/// package; core's `check_data_depth` for list nesting.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OdtDecoder;
+
+impl Decoder for OdtDecoder {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
+        let limits = ctx.limits();
+        limits.check_input_len(input.len())?;
+        let archive = Archive::open(input)?;
+        let content = archive
+            .read("content.xml", limits)?
+            .ok_or(Error::Corrupt("odt: no content.xml"))?;
+        let mut styles = Styles::default();
+        if let Some(bytes) = archive.read("styles.xml", limits)? {
+            styles.read(&bytes)?;
+        }
+        styles.read(&content)?;
+        let mut builder = Builder::default();
+        walk(&content, &styles, &mut builder)?;
+        Ok(Object::Document(Document {
+            blocks: builder.finish(limits)?,
+        }))
+    }
+}
+
+/// Text formatting a style sets; `None` inherits.
+#[derive(Default, Clone, Copy)]
+struct Props {
+    bold: Option<bool>,
+    italic: Option<bool>,
+    code: Option<bool>,
+}
+
+#[derive(Default)]
+struct Style {
+    parent: Option<String>,
+    props: Props,
+    /// What the style's own name makes of a paragraph or run.
+    kind: Option<Named>,
+    /// Draws a line under the paragraph: an empty one is a rule.
+    border: Option<bool>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Named {
+    Paragraph(Kind),
+    Rule,
+}
+
+#[derive(Default)]
+struct Styles {
+    styles: HashMap<String, Style>,
+    /// Fonts by declared name: fixed pitch or a known monospace family.
+    fixed_fonts: Vec<String>,
+    /// (list style, level from 1) → (bullet, start).
+    lists: HashMap<(String, u32), (bool, u64)>,
+}
+
+/// A style name as shown: ODF writes a space in a name as `_20_`.
+fn shown(name: &str) -> String {
+    name.replace("_20_", " ").to_ascii_lowercase()
+}
+
+impl Styles {
+    fn read(&mut self, bytes: &[u8]) -> Result<()> {
+        let mut tokens = Tokens::new(bytes)?;
+        let (mut current, mut list) = (None::<String>, None::<String>);
+        while let Some(token) = tokens.next_token()? {
+            match token {
+                Token::Start {
+                    name: "style:font-face",
+                    attrs,
+                    ..
+                } => {
+                    let family = attr(attrs, "svg:font-family").unwrap_or_default();
+                    let family = family.trim_matches(['\'', '"']).to_ascii_lowercase();
+                    let fixed = attr(attrs, "style:font-pitch").is_some_and(|p| p == "fixed")
+                        || MONOSPACE.contains(&family.as_str());
+                    if let (true, Some(name)) = (fixed, attr(attrs, "style:name")) {
+                        self.fixed_fonts.push(name.into_owned());
+                    }
+                }
+                Token::Start {
+                    name: "style:style",
+                    attrs,
+                    self_closing,
+                } => {
+                    let Some(name) = attr(attrs, "style:name").map(|n| n.into_owned()) else {
+                        continue;
+                    };
+                    let display = attr(attrs, "style:display-name")
+                        .map_or_else(|| shown(&name), |d| d.to_ascii_lowercase());
+                    let kind = match display.as_str() {
+                        "quotations" | "quote" | "block text" => {
+                            Some(Named::Paragraph(Kind::Quote))
+                        }
+                        "preformatted text" | "source code" => Some(Named::Paragraph(Kind::Code)),
+                        "horizontal line" => Some(Named::Rule),
+                        "title" => Some(Named::Paragraph(Kind::Heading(1))),
+                        _ => display
+                            .strip_prefix("heading ")
+                            .and_then(|n| n.parse().ok())
+                            .filter(|n| (1..=6).contains(n))
+                            .map(|n| Named::Paragraph(Kind::Heading(n))),
+                    };
+                    let mut props = Props::default();
+                    match display.as_str() {
+                        "source text" | "verbatim char" | "teletype" => props.code = Some(true),
+                        "strong emphasis" | "strong" => props.bold = Some(true),
+                        "emphasis" => props.italic = Some(true),
+                        _ => {}
+                    }
+                    let style = Style {
+                        parent: attr(attrs, "style:parent-style-name").map(|p| p.into_owned()),
+                        props,
+                        kind,
+                        border: None,
+                    };
+                    self.styles.insert(name.clone(), style);
+                    current = (!self_closing).then_some(name);
+                }
+                Token::End("style:style") => current = None,
+                Token::Start {
+                    name: "style:paragraph-properties",
+                    attrs,
+                    ..
+                } => {
+                    let Some(style) = current.as_ref().and_then(|c| self.styles.get_mut(c)) else {
+                        continue;
+                    };
+                    if let Some(line) =
+                        attr(attrs, "fo:border-bottom").or_else(|| attr(attrs, "fo:border"))
+                    {
+                        style.border = Some(line != "none");
+                    }
+                }
+                Token::Start {
+                    name: "style:text-properties",
+                    attrs,
+                    ..
+                } => {
+                    let Some(style) = current.as_ref().and_then(|c| self.styles.get_mut(c)) else {
+                        continue;
+                    };
+                    if let Some(weight) = attr(attrs, "fo:font-weight") {
+                        style.props.bold =
+                            Some(weight == "bold" || weight.parse::<u32>().is_ok_and(|w| w >= 600));
+                    }
+                    if let Some(slant) = attr(attrs, "fo:font-style") {
+                        style.props.italic = Some(slant == "italic" || slant == "oblique");
+                    }
+                    if let Some(font) = attr(attrs, "style:font-name") {
+                        style.props.code = Some(self.fixed_fonts.iter().any(|f| *f == font));
+                    }
+                }
+                Token::Start {
+                    name: "text:list-style",
+                    attrs,
+                    self_closing: false,
+                } => list = attr(attrs, "style:name").map(|n| n.into_owned()),
+                Token::End("text:list-style") => list = None,
+                Token::Start {
+                    name:
+                        tag @ ("text:list-level-style-number"
+                        | "text:list-level-style-bullet"
+                        | "text:list-level-style-image"),
+                    attrs,
+                    ..
+                } => {
+                    let (Some(list), Some(level)) = (
+                        &list,
+                        attr(attrs, "text:level").and_then(|l| l.parse().ok()),
+                    ) else {
+                        continue;
+                    };
+                    // A number style with no number shown (`num-format=""`) is a plain list.
+                    let numbered = tag == "text:list-level-style-number"
+                        && attr(attrs, "style:num-format").is_some_and(|f| !f.is_empty());
+                    let start = attr(attrs, "text:start-value")
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(1);
+                    self.lists.insert((list.clone(), level), (!numbered, start));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// A style's formatting with what its parents set, nearest first.
+    fn props(&self, name: &str) -> Props {
+        let mut props = Props::default();
+        let mut next = Some(name);
+        for _ in 0..16 {
+            let Some(style) = next.and_then(|n| self.styles.get(n)) else {
+                break;
+            };
+            props.bold = props.bold.or(style.props.bold);
+            props.italic = props.italic.or(style.props.italic);
+            props.code = props.code.or(style.props.code);
+            next = style.parent.as_deref();
+        }
+        props
+    }
+
+    /// Whether a paragraph style, or the parent it inherits from, draws a
+    /// line under it.
+    fn bordered(&self, name: &str) -> bool {
+        let mut next = Some(name);
+        for _ in 0..16 {
+            let Some(style) = next.and_then(|n| self.styles.get(n)) else {
+                break;
+            };
+            if let Some(border) = style.border {
+                return border;
+            }
+            next = style.parent.as_deref();
+        }
+        false
+    }
+
+    /// What the nearest named style in a paragraph style's chain makes of it.
+    fn kind(&self, name: &str) -> Option<Named> {
+        let mut next = Some(name);
+        for _ in 0..16 {
+            let style = self.styles.get(next?)?;
+            if style.kind.is_some() {
+                return style.kind;
+            }
+            next = style.parent.as_deref();
+        }
+        None
+    }
+}
+
+/// Elements whose content is not body text.
+const SKIP: [&str; 8] = [
+    "text:note",
+    "office:annotation",
+    "draw:frame",
+    "draw:custom-shape",
+    "text:tracked-changes",
+    "text:table-of-content",
+    "text:alphabetical-index",
+    "text:bibliography",
+];
+
+/// A paragraph being read.
+#[derive(Default)]
+struct Paragraph {
+    heading: Option<u8>,
+    style: Option<String>,
+    pieces: Vec<Piece>,
+    /// The last character was white space, which ODF collapses.
+    space: bool,
+}
+
+/// An open list: its style name, id, depth from 1, and whether the current
+/// item already has a paragraph.
+struct List {
+    style: Option<String>,
+    id: String,
+    depth: u32,
+    item_started: bool,
+    /// The number the current item restarts at (`text:start-value`).
+    restart: Option<u64>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Format {
+    bold: bool,
+    italic: bool,
+    code: bool,
+}
+
+fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
+    let mut tokens = Tokens::new(bytes)?;
+    let mut in_body = false;
+    let mut skip = 0u32;
+    let mut paragraph: Option<Paragraph> = None;
+    let mut formats: Vec<Format> = Vec::new();
+    let mut link: Option<Link> = None;
+    let mut lists: Vec<List> = Vec::new();
+    let mut list_count = 0u32;
+    let mut list_ids: HashMap<String, String> = HashMap::new();
+    let mut last_list: Option<String> = None;
+    let (mut table_depth, mut row, mut cell): (u32, Vec<Vec<Piece>>, Vec<Piece>) =
+        (0, Vec::new(), Vec::new());
+    while let Some(token) = tokens.next_token()? {
+        if !in_body {
+            in_body = matches!(
+                token,
+                Token::Start {
+                    name: "office:text",
+                    ..
+                }
+            );
+            continue;
+        }
+        if skip > 0 {
+            match token {
+                Token::Start {
+                    name,
+                    self_closing: false,
+                    ..
+                } if SKIP.contains(&name) => skip += 1,
+                Token::End(name) if SKIP.contains(&name) => skip -= 1,
+                _ => {}
+            }
+            continue;
+        }
+        let format = formats.last().copied().unwrap_or_default();
+        match token {
+            Token::End("office:text") => break,
+            Token::Start {
+                name,
+                self_closing: false,
+                ..
+            } if SKIP.contains(&name) => skip = 1,
+            Token::Start {
+                name: "table:table",
+                self_closing: false,
+                ..
+            } => table_depth += 1,
+            Token::End("table:table") => table_depth = table_depth.saturating_sub(1),
+            Token::End("table:table-cell") if table_depth == 1 => {
+                row.push(std::mem::take(&mut cell))
+            }
+            Token::End("table:table-row") if table_depth == 1 => {
+                let mut pieces = Vec::new();
+                for (i, cell) in std::mem::take(&mut row).into_iter().enumerate() {
+                    if i > 0 {
+                        pieces.push(text(" | ", Format::default(), None));
+                    }
+                    pieces.extend(cell);
+                }
+                let content = inlines(pieces);
+                if !content.is_empty() {
+                    out.block(Block::Paragraph(content));
+                }
+            }
+            Token::Start {
+                name: "text:list",
+                attrs,
+                self_closing: false,
+            } => {
+                let style = attr(attrs, "text:style-name")
+                    .map(|s| s.into_owned())
+                    .or_else(|| lists.last().and_then(|l| l.style.clone()));
+                // A list that continues another keeps its numbering: by
+                // `xml:id`, or the previous list for `continue-numbering`.
+                let continued = attr(attrs, "text:continue-list")
+                    .and_then(|other| list_ids.get(other.as_ref()).cloned())
+                    .or_else(|| {
+                        attr(attrs, "text:continue-numbering")
+                            .filter(|c| c == "true")
+                            .and(last_list.clone())
+                    });
+                let id = match (lists.last(), continued) {
+                    (Some(outer), _) => outer.id.clone(),
+                    (None, Some(id)) => id,
+                    (None, None) => {
+                        list_count += 1;
+                        list_count.to_string()
+                    }
+                };
+                if let Some(xml_id) = attr(attrs, "xml:id") {
+                    list_ids.insert(xml_id.into_owned(), id.clone());
+                }
+                last_list = Some(id.clone());
+                let depth = lists.len() as u32 + 1;
+                lists.push(List {
+                    style,
+                    id,
+                    depth,
+                    item_started: false,
+                    restart: None,
+                });
+            }
+            Token::End("text:list") => {
+                lists.pop();
+            }
+            Token::Start {
+                name: "text:list-item" | "text:list-header",
+                attrs,
+                ..
+            } => {
+                if let Some(list) = lists.last_mut() {
+                    list.item_started = false;
+                    list.restart = attr(attrs, "text:start-value").and_then(|v| v.parse().ok());
+                }
+            }
+            Token::Start {
+                name: name @ ("text:p" | "text:h"),
+                attrs,
+                self_closing,
+            } => {
+                let heading = (name == "text:h").then(|| {
+                    let level = attr(attrs, "text:outline-level")
+                        .and_then(|l| l.parse().ok())
+                        .unwrap_or(1u8);
+                    level.clamp(1, 6)
+                });
+                let p = Paragraph {
+                    heading,
+                    style: attr(attrs, "text:style-name").map(|s| s.into_owned()),
+                    pieces: Vec::new(),
+                    space: true,
+                };
+                formats.clear();
+                // A plain paragraph's style can make all of it bold or
+                // italic; a heading's or quote's look is its kind.
+                if let (None, Some(style)) = (p.heading, &p.style) {
+                    if styles.kind(style).is_none() {
+                        let props = styles.props(style);
+                        formats.push(Format {
+                            bold: props.bold.unwrap_or(false),
+                            italic: props.italic.unwrap_or(false),
+                            code: props.code.unwrap_or(false),
+                        });
+                    }
+                }
+                if self_closing {
+                    end_paragraph(p, styles, &mut lists, table_depth, &mut cell, out);
+                } else {
+                    paragraph = Some(p);
+                }
+            }
+            Token::End("text:p" | "text:h") => {
+                if let Some(p) = paragraph.take() {
+                    end_paragraph(p, styles, &mut lists, table_depth, &mut cell, out);
+                }
+                formats.clear();
+            }
+            Token::Start {
+                name: "text:span",
+                attrs,
+                self_closing: false,
+            } => {
+                let props = attr(attrs, "text:style-name")
+                    .map(|s| styles.props(&s))
+                    .unwrap_or_default();
+                formats.push(Format {
+                    bold: props.bold.unwrap_or(format.bold),
+                    italic: props.italic.unwrap_or(format.italic),
+                    code: props.code.unwrap_or(format.code),
+                });
+            }
+            Token::End("text:span") => {
+                formats.pop();
+            }
+            Token::Start {
+                name: "text:a",
+                attrs,
+                self_closing: false,
+            } => {
+                let url = attr(attrs, "xlink:href").unwrap_or_default().into_owned();
+                let title = attr(attrs, "office:title").unwrap_or_default().into_owned();
+                link = Some((url, title));
+            }
+            Token::End("text:a") => link = None,
+            Token::Start {
+                name: "text:s",
+                attrs,
+                ..
+            } => {
+                if let Some(p) = &mut paragraph {
+                    let count = attr(attrs, "text:c")
+                        .and_then(|c| c.parse().ok())
+                        .unwrap_or(1usize);
+                    p.pieces
+                        .push(text(&" ".repeat(count.min(1 << 16)), format, link.clone()));
+                    p.space = false;
+                }
+            }
+            Token::Start {
+                name: "text:tab", ..
+            } => {
+                if let Some(p) = &mut paragraph {
+                    p.pieces.push(text("\t", format, link.clone()));
+                    p.space = false;
+                }
+            }
+            Token::Start {
+                name: "text:line-break",
+                ..
+            } => {
+                if let Some(p) = &mut paragraph {
+                    p.pieces.push(Piece::Break { link: link.clone() });
+                    p.space = true;
+                }
+            }
+            Token::Text(t) => {
+                if let Some(p) = &mut paragraph {
+                    // ODF collapses white space runs to one space.
+                    let mut collapsed = String::with_capacity(t.len());
+                    for c in t.chars() {
+                        if matches!(c, ' ' | '\t' | '\n' | '\r') {
+                            if !p.space {
+                                collapsed.push(' ');
+                                p.space = true;
+                            }
+                        } else {
+                            collapsed.push(c);
+                            p.space = false;
+                        }
+                    }
+                    if !collapsed.is_empty() {
+                        p.pieces.push(text(&collapsed, format, link.clone()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn text(text: &str, format: Format, link: Option<Link>) -> Piece {
+    Piece::Text {
+        text: text.to_owned(),
+        bold: format.bold,
+        italic: format.italic,
+        code: format.code,
+        link,
+    }
+}
+
+fn end_paragraph(
+    p: Paragraph,
+    styles: &Styles,
+    lists: &mut [List],
+    table_depth: u32,
+    cell: &mut Vec<Piece>,
+    out: &mut Builder,
+) {
+    if table_depth > 0 {
+        if !cell.is_empty() && !p.pieces.is_empty() {
+            cell.push(text(" ", Format::default(), None));
+        }
+        cell.extend(p.pieces);
+        return;
+    }
+    let named = p.style.as_deref().and_then(|s| styles.kind(s));
+    if named == Some(Named::Paragraph(Kind::Code)) && lists.is_empty() {
+        out.code(code_line(p.pieces));
+        return;
+    }
+    let content = inlines(p.pieces);
+    if let Some(list) = lists.last_mut() {
+        if list.item_started {
+            if !content.is_empty() {
+                out.item_paragraph(content);
+            }
+            return;
+        }
+        list.item_started = true;
+        let (bullet, start) = list
+            .style
+            .as_ref()
+            .and_then(|s| styles.lists.get(&(s.clone(), list.depth)).copied())
+            .unwrap_or((true, 1));
+        let start = list.restart.unwrap_or(start);
+        out.list_item(
+            list.depth - 1,
+            &list.id,
+            (!bullet).then_some(start),
+            content,
+        );
+        return;
+    }
+    if content.is_empty() {
+        if named == Some(Named::Rule) || p.style.as_deref().is_some_and(|s| styles.bordered(s)) {
+            out.block(Block::ThematicBreak);
+        }
+        return;
+    }
+    let heading = p.heading.or(match named {
+        Some(Named::Paragraph(Kind::Heading(level))) => Some(level),
+        _ => None,
+    });
+    match (heading, named) {
+        (Some(level), _) => out.block(Block::Heading { level, content }),
+        (None, Some(Named::Paragraph(Kind::Quote))) => out.quote(content),
+        _ => out.block(Block::Paragraph(content)),
+    }
+}

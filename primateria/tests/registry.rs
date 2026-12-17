@@ -79,6 +79,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Plist);
     #[cfg(feature = "xlsx")]
     ids.push(FormatId::Xlsx);
+    #[cfg(feature = "ods")]
+    ids.push(FormatId::Ods);
     #[cfg(feature = "markdown")]
     ids.push(FormatId::Markdown);
     #[cfg(feature = "html")]
@@ -87,6 +89,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Text);
     #[cfg(feature = "docx")]
     ids.push(FormatId::Docx);
+    #[cfg(feature = "odt")]
+    ids.push(FormatId::Odt);
     ids
 }
 
@@ -127,10 +131,12 @@ fn registry_lists_every_enabled_format() {
     feature = "bson",
     feature = "plist",
     feature = "xlsx",
+    feature = "ods",
     feature = "markdown",
     feature = "html",
     feature = "text",
-    feature = "docx"
+    feature = "docx",
+    feature = "odt"
 ))]
 #[test]
 fn default_features_register_every_format() {
@@ -138,7 +144,7 @@ fn default_features_register_every_format() {
     assert_eq!(registry.formats(), FormatId::ALL);
     for &id in FormatId::ALL {
         assert!(registry.decoder(id).is_some(), "decoder for {id}");
-        let decode_only = id == FormatId::Vorbis;
+        let decode_only = matches!(id, FormatId::Vorbis | FormatId::Ods | FormatId::Odt);
         assert_eq!(
             registry.encoder(id).is_some(),
             !decode_only,
@@ -179,10 +185,12 @@ fn default_features_register_every_format() {
     feature = "bson",
     feature = "plist",
     feature = "xlsx",
+    feature = "ods",
     feature = "markdown",
     feature = "html",
     feature = "text",
-    feature = "docx"
+    feature = "docx",
+    feature = "odt"
 )))]
 #[test]
 fn no_features_registers_nothing() {

@@ -40,7 +40,8 @@ use primateria_wasm::{convert_bytes, probe_bytes};
     feature = "cbor",
     feature = "bson",
     feature = "plist",
-    feature = "xlsx"
+    feature = "xlsx",
+    feature = "ods"
 ))]
 use primateria_wasm::formats;
 
@@ -122,10 +123,12 @@ fn convert_target_is_case_insensitive() {
     feature = "bson",
     feature = "plist",
     feature = "xlsx",
+    feature = "ods",
     feature = "markdown",
     feature = "html",
     feature = "text",
-    feature = "docx"
+    feature = "docx",
+    feature = "odt"
 ))]
 #[test]
 fn formats_contains_all_default_formats() {
@@ -135,9 +138,9 @@ fn formats_contains_all_default_formats() {
         names,
         [
             "aiff", "au", "bmp", "bson", "cbor", "csv", "docx", "flac", "gif", "html", "ico",
-            "ini", "jpeg", "json", "jsonl", "markdown", "mp3", "msgpack", "pcx", "plist", "png",
-            "pnm", "psd", "qoi", "text", "tga", "tiff", "toml", "tsv", "vorbis", "wav", "webp",
-            "xlsx", "xml", "yaml"
+            "ini", "jpeg", "json", "jsonl", "markdown", "mp3", "msgpack", "ods", "odt", "pcx",
+            "plist", "png", "pnm", "psd", "qoi", "text", "tga", "tiff", "toml", "tsv", "vorbis",
+            "wav", "webp", "xlsx", "xml", "yaml"
         ]
     );
 }
