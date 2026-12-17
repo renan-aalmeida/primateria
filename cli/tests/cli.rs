@@ -774,6 +774,18 @@ fn no_arguments_prints_usage() {
 }
 
 #[test]
+fn version_prints_the_crate_version() {
+    for flag in ["--version", "-V", "version"] {
+        let output = run(&[flag]);
+        assert_eq!(code(&output), 0, "{flag}");
+        assert_eq!(
+            stdout(&output).trim_end(),
+            concat!("prima ", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}
+
+#[test]
 fn unknown_command_exits_2() {
     let output = run(&["frobnicate"]);
     assert_eq!(code(&output), 2);

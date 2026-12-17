@@ -26,6 +26,7 @@ pub(crate) enum Command {
 pub(crate) enum ParseOutcome {
     Run(Command),
     Help,
+    Version,
     UsageError(String),
 }
 
@@ -38,6 +39,7 @@ usage:
   prima info <input>
   prima formats
   prima help
+  prima --version
 
 convert, probe and info detect the source format from the content; when that
 is ambiguous, the input file's extension decides. info decodes the file and
@@ -70,6 +72,7 @@ pub(crate) fn parse(argv: &[String]) -> ParseOutcome {
     };
     match command.as_str() {
         "help" | "--help" | "-h" => ParseOutcome::Help,
+        "version" | "--version" | "-V" => ParseOutcome::Version,
         "convert" => parse_convert(&argv[1..]),
         "probe" => parse_input(&argv[1..], |input| Command::Probe { input }),
         "info" => parse_input(&argv[1..], |input| Command::Info { input }),

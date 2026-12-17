@@ -12,6 +12,10 @@ fn main() -> ExitCode {
             println!("{}", args::USAGE);
             ExitCode::SUCCESS
         }
+        args::ParseOutcome::Version => {
+            println!("prima {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
         args::ParseOutcome::UsageError(message) => {
             eprintln!("error: {message}");
             eprintln!("{}", args::USAGE);
