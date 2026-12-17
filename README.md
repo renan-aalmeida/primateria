@@ -61,10 +61,10 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 
 ## 🚀 Quick start
 
-Primateria is not on crates.io. Add the facade crate from git; it registers every format compiled into the build:
+Add the facade crate; it registers every format compiled into the build:
 
 ```bash
-cargo add primateria --git https://github.com/renan-aalmeida/primateria
+cargo add primateria
 ```
 
 ### 📚 Library
@@ -125,7 +125,7 @@ let image = primateria_format_png::PngDecoder.decode(&bytes, &DecodeContext::new
 
 ### 💻 CLI
 
-The binary is `prima`. From a clone, run it with `cargo run -p primateria-cli --`.
+The binary is `prima`. Install it with `cargo install primateria-cli`, or from a clone run it with `cargo run -p primateria-cli --`.
 
 ```bash
 prima convert photo.webp photo.png                           # target from the extension
