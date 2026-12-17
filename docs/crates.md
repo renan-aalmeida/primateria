@@ -1,6 +1,6 @@
 # Midas crates
 
-The per-crate reference: what each crate decodes and encodes, and how. The [README](../README.md) has the overview, the format tables and the guarantees.
+The per-crate reference: what each crate decodes and encodes, and how. The [README](../README.md) has the overview and the guarantees; [formats.md](formats.md) has the format tables.
 
 ## Workspace layout
 
