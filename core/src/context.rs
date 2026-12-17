@@ -30,6 +30,7 @@ impl<'a> DecodeContext<'a> {
         }
     }
 
+    /// The limits this decode must stay within.
     pub fn limits(&self) -> &Limits {
         &self.limits
     }

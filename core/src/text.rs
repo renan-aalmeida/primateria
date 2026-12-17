@@ -7,7 +7,9 @@ use std::borrow::Cow;
 /// Which encoding the input claimed and broke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InvalidText {
+    /// Read as UTF-8, and not valid UTF-8.
     Utf8,
+    /// A UTF-16 byte order mark, followed by invalid UTF-16.
     Utf16,
 }
 
