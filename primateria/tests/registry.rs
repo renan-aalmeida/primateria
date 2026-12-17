@@ -122,7 +122,7 @@ fn default_features_register_every_format() {
             !encode_only,
             "decoder for {id}"
         );
-        let decode_only = matches!(id, FormatId::Vorbis | FormatId::Markdown);
+        let decode_only = id == FormatId::Vorbis;
         assert_eq!(
             registry.encoder(id).is_some(),
             !decode_only,

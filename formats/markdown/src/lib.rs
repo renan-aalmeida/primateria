@@ -6,13 +6,17 @@
 //! is not recognized: `<div>` stays text, so an encoder escapes it instead of
 //! passing it through. Input is UTF-8 (a BOM is skipped); invalid UTF-8 is
 //! `Corrupt`. Block and inline nesting deeper than the data depth limit is
-//! `LimitExceeded("data depth")`. Encoding to Markdown is not supported yet.
+//! `LimitExceeded("data depth")`. Encoding (`MarkdownEncoder`) writes
+//! CommonMark that decodes back to the same document.
 
 mod blocks;
+mod encoder;
 mod entities;
 mod inlines;
 
 use primateria_core::{Confidence, DecodeContext, Decoder, Error, Object, Probe, Result};
+
+pub use encoder::MarkdownEncoder;
 
 const BOM: &[u8] = b"\xEF\xBB\xBF";
 

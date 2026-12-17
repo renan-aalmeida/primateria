@@ -8,6 +8,7 @@ The first release on crates.io. Until now the project was called Midas and was v
 
 ### Added
 
+- `MarkdownEncoder` in `primateria-format-markdown`: a document as CommonMark that the decoder reads back to the same document, checked on all 652 CommonMark spec examples. Registered by default, so HTML-free conversions now reach Markdown: `.txt → .md`, `.md → .md` (normalized).
 - `primateria-format-text`: plain text (`text`, alias `txt`) as a `Document`. Decoding splits paragraphs at blank lines and keeps every character as text; encoding lays a document out readably, keeping every word and URL (`text <url>`) and turning headings, quotes, lists and code into layout. Its probe runs after Markdown's, so unnamed text stays Markdown. Registered by default (feature `text`) with a `cargo-fuzz` target. Markdown → plain text and plain text → HTML now convert.
 - TSV (`tsv`) in `primateria-format-csv`: `TsvDecoder`, `TsvEncoder` and `TsvProbe` read and write tab-separated values with CSV's rules and Python's `excel-tab` output. TSV's probe runs before CSV's, so unnamed tab-separated text is TSV; a `.csv` name still picks CSV. Registered by default (feature `tsv`) with a `cargo-fuzz` target; the corpus gains a tab-separated sheet.
 - `primateria-format-au`: Sun/NeXT AU (`au`, alias `snd`). Decodes 8 to 32-bit PCM, 32-bit float, μ-law and A-law; encodes every sample format as PCM or float with ffmpeg's 32-byte header. Registered by default (feature `au`) with a `cargo-fuzz` target; the corpus gains a 16-bit stereo and a μ-law file.

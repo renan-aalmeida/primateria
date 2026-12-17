@@ -7,7 +7,7 @@ use std::borrow::Cow;
 use primateria_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object, Value};
 use primateria_format_html::HtmlEncoder;
 use primateria_format_json::JsonDecoder;
-use primateria_format_markdown::MarkdownDecoder;
+use primateria_format_markdown::{MarkdownDecoder, MarkdownEncoder};
 
 /// Examples that pass today; raise it when the parser improves.
 const FLOOR: usize = 580;
@@ -68,4 +68,52 @@ fn spec_examples() {
         println!("  fails: example {number} ({section})");
     }
     assert!(passed >= FLOOR, "{passed} pass, floor is {FLOOR}");
+}
+
+/// Round trips that pass today: Markdown → document → `MarkdownEncoder` →
+/// document gives the same document. Raise it when the encoder improves.
+const ROUND_TRIP_FLOOR: usize = 652;
+
+#[test]
+fn spec_examples_round_trip_through_the_encoder() {
+    let ctx = DecodeContext::new(&Limits::default());
+    let json = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/spec/spec.json"))
+        .expect("spec.json");
+    let Ok(Object::Data(Value::Array(examples))) = JsonDecoder.decode(&json, &ctx) else {
+        panic!("spec.json is not an array");
+    };
+    let mut failed = Vec::new();
+    for example in &examples {
+        let Value::Map(example) = example else {
+            panic!("{example:?}")
+        };
+        let markdown = text(field(example, "markdown"));
+        let Value::Int(number) = field(example, "example") else {
+            panic!("example number")
+        };
+        let document = MarkdownDecoder
+            .decode(markdown.as_bytes(), &ctx)
+            .expect("decode");
+        let written = MarkdownEncoder
+            .encode(&document, &EncodeOptions::default())
+            .expect("encode");
+        let again = MarkdownDecoder
+            .decode(&written, &ctx)
+            .expect("decode again");
+        if again != document {
+            failed.push(*number);
+            if std::env::var_os("ROUND_TRIP_SHOW").is_some() {
+                eprintln!(
+                    "--- example {number}\n{markdown:?}\n=> {:?}\n{document:?}\n!= {again:?}",
+                    String::from_utf8_lossy(&written)
+                );
+            }
+        }
+    }
+    let passed = examples.len() - failed.len();
+    eprintln!(
+        "round trip: {passed} of {} pass; failing: {failed:?}",
+        examples.len()
+    );
+    assert!(passed >= ROUND_TRIP_FLOOR, "{passed} < {ROUND_TRIP_FLOOR}");
 }

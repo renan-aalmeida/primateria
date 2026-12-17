@@ -46,7 +46,7 @@ pub use primateria_core::{
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
 /// - data: JSON, JSON Lines, XML, TOML, TSV, CSV, YAML, MessagePack and CBOR;
-/// - documents: Markdown (decode only), HTML (encode only) and plain text.
+/// - documents: Markdown, HTML (encode only) and plain text.
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -348,6 +348,10 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Markdown,
                 Box::new(primateria_format_markdown::MarkdownDecoder),
+            )
+            .register_encoder(
+                FormatId::Markdown,
+                Box::new(primateria_format_markdown::MarkdownEncoder),
             );
     }
 

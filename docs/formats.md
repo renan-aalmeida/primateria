@@ -80,11 +80,11 @@ Every data format decodes to one `Value` tree, and maps keep their key order, so
 
 ## Documents
 
-Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code) and inlines (emphasis, code, links, images, line breaks). HTML is the only target for now.
+Markdown and plain text decode to a tree of blocks (paragraphs, headings, lists, quotes, code) and inlines (emphasis, code, links, images, line breaks); Markdown, HTML and plain text are written from it.
 
 | Format | Decode | Encode |
 |---|---|---|
-| Markdown | CommonMark 0.31.2, after the reference implementation commonmark.js: all 580 spec examples without raw HTML pass. Raw HTML is not recognized: `<div>` stays text, so it comes out escaped instead of reaching the page. UTF-8 only | — |
+| Markdown | CommonMark 0.31.2, after the reference implementation commonmark.js: all 580 spec examples without raw HTML pass. Raw HTML is not recognized: `<div>` stays text, so it comes out escaped instead of reaching the page. UTF-8 only | CommonMark that reads back to the same document (all 652 spec examples round-trip): ATX headings (setext when a level 1–2 heading holds line breaks), `*`/`**` (`_`/`__` around nested emphasis), `-` and `1.` lists (`*` and `)` for a list right after another), `>` quotes, fenced code, `* * *` breaks; text is backslash-escaped where it would read as markup |
 | HTML | — | an HTML5 page with `<meta charset="utf-8">` and the first heading as `<title>`; the body is the reference renderer's output, byte for byte. As in cmark's safe mode, `javascript:`, `vbscript:`, `file:` and non-image `data:` URLs become an empty `href` or `src` |
 | Plain text (`.txt`) | UTF-8, or UTF-16 with a BOM; paragraphs split at blank lines, the lines of a paragraph joined by soft breaks; nothing is markup (`*a*` stays `*a*`). Its probe runs after Markdown's, so text with no name is Markdown and a `.txt` name picks plain text | readable layout that keeps every word and URL: level 1–2 headings underlined with `=`/`-`, quotes prefixed `> `, list items `- ` or numbered, code indented four spaces, `* * *` for a break, links and images as `text <url>`; emphasis and code-span markers are dropped |
 
@@ -100,4 +100,4 @@ Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code)
 - No conversion across classes: an image never becomes audio or data.
 - No Vorbis encoding, no psychoacoustic model in the MP3 encoder, and no Opus, AAC, ALAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8 and UTF-16 with a BOM.
-- No Markdown output and no HTML input; no GitHub extensions (tables, task lists, strikethrough); raw HTML in Markdown is escaped, never passed through; no PDF or DOCX.
+- No HTML input; no GitHub extensions (tables, task lists, strikethrough); raw HTML in Markdown is escaped, never passed through; no PDF or DOCX.
