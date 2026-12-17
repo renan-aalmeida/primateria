@@ -9,16 +9,19 @@ pub enum Confidence {
     Certain,
 }
 
-pub trait Probe {
+/// `Send + Sync` so a [`Registry`](crate::Registry) can be shared across threads.
+pub trait Probe: Send + Sync {
     /// Sees the whole input.
     fn probe(&self, input: &[u8]) -> Confidence;
 }
 
-pub trait Decoder {
+/// `Send + Sync` so a [`Registry`](crate::Registry) can be shared across threads.
+pub trait Decoder: Send + Sync {
     /// Text in a data value may borrow from `input`.
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>>;
 }
 
-pub trait Encoder {
+/// `Send + Sync` so a [`Registry`](crate::Registry) can be shared across threads.
+pub trait Encoder: Send + Sync {
     fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> Result<Vec<u8>>;
 }

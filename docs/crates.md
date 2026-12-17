@@ -73,6 +73,7 @@ pub trait Decoder { fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_
 pub trait Encoder { fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> Result<Vec<u8>>; }
 ```
 
+- `Probe`, `Decoder` and `Encoder` require `Send + Sync`, so one `Registry` can serve many threads (in an `Arc` or a `static`).
 - A probe sees the whole input. `Registry::probe` picks the highest `Confidence`; on a tie the first registered probe wins. `Registry::detect(input, hint)` does the same, except that a `hint` whose probe answers at least `Weak` wins when no probe is `Certain`.
 - `DecodeContext` carries the limits (`ctx.limits()`) and `ctx.decode_nested(id, bytes)`, which decodes an embedded payload with the registered decoder for `id`, at most two levels deep (`LimitExceeded("nesting")`). `DecodeContext::new(&limits)` makes one without a registry, for calling a decoder directly; nested payloads are then `UnsupportedFeature("nested image")`.
 - `EncodeOptions`: `with_quality(1..=100)` / `quality()`, `with_subsampling(Subsampling::Y444 | Y422 | Y420)` / `subsampling()`, `with_background([r, g, b])` / `background()` (white by default), `with_bitrate(kbps)` / `bitrate()`, and `validate()`, which returns `Error::InvalidOption`. Encoders ignore options they have no use for; only JPEG reads them today.
