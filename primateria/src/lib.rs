@@ -1,5 +1,37 @@
 #![deny(unsafe_code)]
-//! Primateria facade: the `primateria-core` API plus a registry with the default format set.
+#![warn(missing_docs)]
+//! Converts files between formats in pure Rust: images, audio, data and
+//! documents, through one API. This facade re-exports `primateria-core` and
+//! builds a [`Registry`] with every format compiled in.
+//!
+//! A file converts to any format of its own [`Class`] that has an encoder. A
+//! value the target can't hold is [`Error::WouldLoseData`], never a silent
+//! change.
+//!
+//! ```
+//! use primateria::{Class, EncodeOptions, Error, FormatId, Image, ImageBuffer, Object};
+//!
+//! let registry = primateria::registry();
+//!
+//! // The source format is detected; the target is named.
+//! let json = br#"{"name": "prima", "formats": 25}"#;
+//! let yaml = registry.convert(json, FormatId::Yaml)?;
+//! assert_eq!(yaml, b"name: prima\nformats: 25\n");
+//!
+//! // Conversion stays within a class: data never becomes an image.
+//! let err = registry.convert(json, FormatId::Png).unwrap_err();
+//! assert!(matches!(err, Error::ClassMismatch { from: Class::Data, to: Class::Image }));
+//!
+//! // Pixels in memory: encode them, then convert the file.
+//! let red_and_blue = ImageBuffer::rgba8(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255])?;
+//! let png = registry
+//!     .encoder(FormatId::Png)
+//!     .expect("png is a default feature")
+//!     .encode(&Object::Image(Image::new(red_and_blue)), &EncodeOptions::default())?;
+//! let bmp = registry.convert(&png, FormatId::Bmp)?;
+//! assert_eq!(registry.probe(&bmp), Some(FormatId::Bmp));
+//! # Ok::<(), Error>(())
+//! ```
 
 pub use primateria_core::{
     apply_orientation, exif, Audio, AudioBuffer, AudioMeta, Block, Class, ColorSpace, Confidence,

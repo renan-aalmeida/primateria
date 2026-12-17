@@ -2,16 +2,23 @@ use std::borrow::Cow;
 
 use crate::{Audio, Class, Document, Error, Result, Value};
 
+/// What a decoder produces and an encoder takes: one variant per [`Class`].
+/// Data may borrow text from the decoder's input (`'a`).
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Object<'a> {
+    /// A still image.
     Image(Image),
+    /// Sampled audio.
     Audio(Audio),
+    /// Structured data: JSON, YAML, TOML, CSV, XML, MessagePack, CBOR.
     Data(Value<'a>),
+    /// A text document: Markdown or HTML.
     Document(Document),
 }
 
 impl<'a> Object<'a> {
+    /// The class of this object.
     pub fn class(&self) -> Class {
         match self {
             Object::Image(_) => Class::Image,
@@ -21,6 +28,7 @@ impl<'a> Object<'a> {
         }
     }
 
+    /// The image, if this is one.
     pub fn as_image(&self) -> Option<&Image> {
         match self {
             Object::Image(image) => Some(image),
@@ -28,6 +36,7 @@ impl<'a> Object<'a> {
         }
     }
 
+    /// The audio, if this is audio.
     pub fn as_audio(&self) -> Option<&Audio> {
         match self {
             Object::Audio(audio) => Some(audio),
@@ -35,6 +44,7 @@ impl<'a> Object<'a> {
         }
     }
 
+    /// The value, if this is data.
     pub fn as_data(&self) -> Option<&Value<'a>> {
         match self {
             Object::Data(value) => Some(value),
@@ -42,6 +52,7 @@ impl<'a> Object<'a> {
         }
     }
 
+    /// The document, if this is one.
     pub fn as_document(&self) -> Option<&Document> {
         match self {
             Object::Document(document) => Some(document),
@@ -87,10 +98,14 @@ impl<'a> Object<'a> {
     }
 }
 
+/// A decoded image: its pixels, their colour space and the file's metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Image {
+    /// The pixels.
     pub buffer: ImageBuffer,
+    /// How to read the pixel values.
     pub color: ColorSpace,
+    /// ICC profile, EXIF, DPI and orientation from the source.
     pub meta: Metadata,
 }
 
@@ -110,11 +125,16 @@ impl Image {
     }
 }
 
+/// Pixels row by row, top row first, channels interleaved, no padding between rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageBuffer {
+    /// Width in pixels, at least 1.
     pub width: u32,
+    /// Height in pixels, at least 1.
     pub height: u32,
+    /// The layout of each pixel.
     pub format: PixelFormat,
+    /// `width * height * format.bytes_per_pixel()` bytes.
     pub data: Vec<u8>,
 }
 
@@ -136,6 +156,7 @@ impl ImageBuffer {
         }
     }
 
+    /// [`ImageBuffer::new`] with [`PixelFormat::Rgba8`].
     pub fn rgba8(width: u32, height: u32, data: Vec<u8>) -> Result<Self> {
         Self::new(width, height, PixelFormat::Rgba8, data)
     }
@@ -147,6 +168,7 @@ impl ImageBuffer {
         usize::try_from(bytes).ok()
     }
 
+    /// `width * height`.
     pub fn pixel_count(&self) -> u64 {
         u64::from(self.width) * u64::from(self.height)
     }
@@ -197,16 +219,22 @@ fn luma(r: u8, g: u8, b: u8) -> u8 {
     ((299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b) + 500) / 1000) as u8
 }
 
+/// Channels per pixel, 8 bits each, in the order of the name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum PixelFormat {
+    /// Red, green, blue and alpha.
     Rgba8,
+    /// Red, green and blue.
     Rgb8,
+    /// A grey level.
     Gray8,
+    /// A grey level and alpha.
     GrayAlpha8,
 }
 
 impl PixelFormat {
+    /// 4, 3, 1 or 2.
     pub const fn bytes_per_pixel(self) -> usize {
         match self {
             PixelFormat::Rgba8 => 4,
@@ -216,6 +244,7 @@ impl PixelFormat {
         }
     }
 
+    /// The same as `bytes_per_pixel`, at 8 bits per channel.
     pub const fn channels(self) -> u8 {
         match self {
             PixelFormat::Rgba8 => 4,
@@ -226,15 +255,20 @@ impl PixelFormat {
     }
 }
 
+/// How to read pixel values. Nothing converts between colour spaces; an ICC profile in [`Metadata`] may say more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum ColorSpace {
+    /// sRGB, gamma-encoded. The default.
     #[default]
     Srgb,
+    /// sRGB primaries with linear values (QOI colorspace 1).
     LinearSrgb,
+    /// Grey levels.
     Gray,
 }
 
+/// What an image file says besides its pixels. Each format reads and writes the fields it can hold.
 #[derive(Debug, Clone, PartialEq, Default)]
 #[non_exhaustive]
 pub struct Metadata {

@@ -3,6 +3,8 @@ use crate::{
     Probe, Result,
 };
 
+/// The formats a conversion can use: a probe, a decoder and an encoder per [`FormatId`], each optional.
+/// `primateria::registry()` returns one with every format compiled in.
 #[derive(Default)]
 pub struct Registry {
     probes: Vec<(FormatId, Box<dyn Probe>)>,
@@ -11,20 +13,24 @@ pub struct Registry {
 }
 
 impl Registry {
+    /// An empty registry.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Adds a probe for `id`. Probes answer in registration order; see [`Registry::detect`].
     pub fn register_probe(&mut self, id: FormatId, probe: Box<dyn Probe>) -> &mut Self {
         self.probes.push((id, probe));
         self
     }
 
+    /// Adds a decoder for `id`. If `id` already has one, the first stays in use.
     pub fn register_decoder(&mut self, id: FormatId, decoder: Box<dyn Decoder>) -> &mut Self {
         self.decoders.push((id, decoder));
         self
     }
 
+    /// Adds an encoder for `id`. If `id` already has one, the first stays in use.
     pub fn register_encoder(&mut self, id: FormatId, encoder: Box<dyn Encoder>) -> &mut Self {
         self.encoders.push((id, encoder));
         self
@@ -54,6 +60,7 @@ impl Registry {
         best.1
     }
 
+    /// The first decoder registered for `id`.
     pub fn decoder(&self, id: FormatId) -> Option<&dyn Decoder> {
         self.decoders
             .iter()
@@ -61,6 +68,7 @@ impl Registry {
             .map(|(_, decoder)| decoder.as_ref())
     }
 
+    /// The first encoder registered for `id`.
     pub fn encoder(&self, id: FormatId) -> Option<&dyn Encoder> {
         self.encoders
             .iter()

@@ -10,10 +10,15 @@ pub const DEFAULT_MAX_AUDIO_SAMPLES: u64 = 1 << 28;
 pub const DEFAULT_MAX_DATA_DEPTH: u32 = 128;
 pub const DEFAULT_MAX_DATA_NODES: u64 = 1 << 24;
 
+/// Caps a decode stays within, so hostile input can't exhaust memory or the stack.
+/// Going past one is `Error::LimitExceeded`. `Limits::default()` uses the `DEFAULT_*` constants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
+    /// Largest input accepted, in bytes.
     pub max_input_bytes: usize,
+    /// Largest image width or height, in pixels.
     pub max_dimension: u32,
+    /// Largest image area, width × height.
     pub max_pixels: u64,
     /// Samples across all channels.
     pub max_audio_samples: u64,

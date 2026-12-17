@@ -1,24 +1,39 @@
+/// `Result` with this crate's [`Error`].
 pub type Result<T> = std::result::Result<T, Error>;
 
 use crate::Class;
 
+/// Why a decode, encode or conversion failed. The text names the format and the cause, such as `"webp: lossy VP8"`.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    /// No probe recognises the input, or the format has no decoder or encoder compiled in.
     #[error("unsupported format")]
     UnsupportedFormat,
+    /// A valid input, or an option, uses something not implemented.
     #[error("unsupported feature: {0}")]
     UnsupportedFeature(&'static str),
+    /// The input breaks its format's rules.
     #[error("corrupt data: {0}")]
     Corrupt(&'static str),
+    /// The input goes past one of the [`Limits`](crate::Limits).
     #[error("limit exceeded: {0}")]
     LimitExceeded(&'static str),
+    /// An `EncodeOptions` value is out of range.
     #[error("invalid option: {0}")]
     InvalidOption(&'static str),
+    /// Source and target are of different classes, such as image to audio.
     #[error("cannot convert {from} to {to}")]
-    ClassMismatch { from: Class, to: Class },
+    ClassMismatch {
+        /// The source's class.
+        from: Class,
+        /// The target's class.
+        to: Class,
+    },
+    /// The target can't hold a value as it is, such as JSON `null` in TOML.
     #[error("conversion would lose data: {0}")]
     WouldLoseData(&'static str),
+    /// Reading or writing a file failed.
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
 }
