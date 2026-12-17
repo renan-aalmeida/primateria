@@ -138,12 +138,14 @@ midas convert data.txt data.yaml --from json                 # name the source f
 midas convert photo.webp out.wav                             # error: cannot convert image to audio
 
 midas probe photo.webp                                       # webp
+midas info photo.jpg                                         # size, orientation, DPI, ICC, EXIF; or rate and duration
 midas formats                                                # name and class, one per line
 ```
 
 ```text
 midas convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
 midas probe <input>
+midas info <input>
 midas formats
 midas help
 ```

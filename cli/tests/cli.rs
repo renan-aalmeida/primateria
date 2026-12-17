@@ -906,3 +906,90 @@ fn convert_background_fills_transparent_pixels() {
         }
     }
 }
+
+/// A 16x8 JPEG written by the library with a 3000-byte RGB profile, EXIF
+/// Orientation 6 and 300 x 150 dpi.
+fn jpeg_with_metadata() -> Vec<u8> {
+    let mut profile: Vec<u8> = (0..3000).map(|i| (i * 7) as u8).collect();
+    profile[16..20].copy_from_slice(b"RGB ");
+    let mut exif = b"II*\0\x08\0\0\0\x01\0".to_vec();
+    exif.extend_from_slice(&[0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]);
+    let buffer = midas::ImageBuffer::rgba8(16, 8, [9, 99, 199, 255].repeat(16 * 8)).unwrap();
+    let mut image = midas::Image::new(buffer);
+    image.meta.icc = Some(profile);
+    image.meta.exif = Some(exif);
+    image.meta.dpi = Some((300.0, 150.0));
+    let registry = midas::registry();
+    let encoder = registry.encoder(midas::FormatId::Jpeg).unwrap();
+    encoder
+        .encode(
+            &midas::Object::Image(image),
+            &midas::EncodeOptions::default(),
+        )
+        .unwrap()
+}
+
+#[test]
+fn info_prints_image_size_and_metadata() {
+    let input = TempPath::new("info.jpg");
+    std::fs::write(input.path(), jpeg_with_metadata()).unwrap();
+    let output = run(&["info", input.as_str()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "format: jpeg\nclass: image\nsize: 16x8\npixel format: Rgba8\norientation: 6\n\
+         dpi: 300 x 150\nicc: 3000 bytes, RGB\nexif: 26 bytes\n"
+    );
+
+    // Converting turns the pixels upright, and PNG keeps the rest.
+    let png = TempPath::new("info.png");
+    assert_eq!(code(&run(&["convert", input.as_str(), png.as_str()])), 0);
+    let output = run(&["info", png.as_str()]);
+    assert_eq!(
+        stdout(&output),
+        "format: png\nclass: image\nsize: 8x16\npixel format: Rgba8\norientation: 1\n\
+         dpi: 300 x 150\nicc: 3000 bytes, RGB\nexif: 26 bytes\n"
+    );
+}
+
+#[test]
+fn info_says_none_for_missing_metadata() {
+    let output = run(&["info", fixture().to_str().unwrap()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let text = stdout(&output);
+    for line in [
+        "format: webp",
+        "orientation: none",
+        "dpi: none",
+        "icc: none",
+        "exif: none",
+    ] {
+        assert!(text.lines().any(|l| l == line), "{line:?} in\n{text}");
+    }
+}
+
+#[test]
+fn info_prints_audio_rate_channels_and_duration() {
+    let flac = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/flac-6ch-l5.flac"
+    ));
+    let output = run(&["info", flac.to_str().unwrap()]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.starts_with("format: flac\nclass: audio\nsample rate: "),
+        "{text}"
+    );
+    assert!(text.contains("\nchannels: 6\n"), "{text}");
+    assert!(text.contains("\nduration: "), "{text}");
+}
+
+#[test]
+fn info_on_unknown_input_exits_1() {
+    let input = TempPath::new("unknown.bin");
+    std::fs::write(input.path(), b"\x00\x01 not a known format").unwrap();
+    let output = run(&["info", input.as_str()]);
+    assert_eq!(code(&output), 1);
+    assert!(stderr(&output).contains("unknown"), "{}", stderr(&output));
+}
