@@ -67,8 +67,8 @@ Use Midas when:
 
 Use something else when:
 
-- speed is the point: `image` and Pillow decode images about 3× faster, JPEG 6–8×;
-- you need small PNG or WebP files: Midas writes them 1.4–4× bigger today;
+- speed is the point for images: `image` and Pillow decode them about 1.4× faster on average, JPEG about 2.5×;
+- you write PNG or WebP in bulk: both are 20–33× slower to write than with `image`, and lossless WebP files come out 1.9–4.2× bigger;
 - you need full YAML, animation, 16-bit images, HEIC, AVIF or JPEG XL.
 
 The numbers behind this: [how it compares](#compare).
@@ -172,17 +172,17 @@ Markdown decodes to a tree of blocks (paragraphs, headings, lists, quotes, code)
 
 ## ⚖️ How it compares
 
-Measured against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Midas's speed ÷ the crate's: above 1 Midas is faster. Method, C libraries through Python, output sizes, memory and every table: [docs/benchmarks.md](docs/benchmarks.md).
+Measured against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Midas's speed ÷ the crate's: above 1 Midas is faster. The latest run was on a machine in use, so a ratio that moves by less than 2× between runs is noise. Method, C libraries through Python, output sizes, memory and every table: [docs/benchmarks.md](docs/benchmarks.md).
 
-**Speed: Midas is not the fast choice.**
+**Speed: faster at data, about even at audio, slower at images.**
 
 | Class | Decode | Encode | Midas faster at | Midas slower at |
 |---|---:|---:|---|---|
-| Images (`image`) | 0.35× | 0.50× | writing BMP, TGA, TIFF | JPEG decode (6–8×); PNG and WebP writing (12–25×, files 1.4–4× bigger) |
-| Audio (`symphonia`, `hound`, `flacenc`) | 0.76× | 1.37× | WAV and AIFF | FLAC, MP3 and Vorbis decode (about 3×) |
-| Data (`serde_json`, `serde_yaml`, `toml`, `csv`, `roxmltree`, `quick-xml`) | 0.84× | 0.83×¹ | YAML (2–4×), TOML | CSV and XML reading, JSON writing (2–4.5×) |
+| Images (`image`) | 0.70× | 0.46× | BMP and TGA; writing TIFF and JPEG | JPEG decode (about 2.5×); PNG and WebP writing (20–33×; lossless WebP files 1.9–4.2× bigger) |
+| Audio (`symphonia`, `hound`, `flacenc`) | 1.07× | 1.33× | WAV and AIFF | FLAC, MP3 and Vorbis decode (1.6–1.8×) |
+| Data (`serde_json`, `serde_yaml`, `toml`, `csv`, `roxmltree`, `quick-xml`) | 1.51× | 0.89×¹ | YAML (1.7–5.6×), TOML; reading JSON and CSV | XML reading (1.3–1.5×); JSON and CSV writing (2–4×) |
 
-¹ Without one outlier: the `toml` crate takes 15 s to write a 7.8 MB file, 286× Midas's time. With it the average is 1.49×.
+¹ Without one outlier: the `toml` crate takes 21.5 s to write a 7.8 MB file, 346× Midas's time. With it the average is 1.61×.
 
 **Reliability: as safe; stricter on TOML, behind on YAML.**
 
@@ -192,7 +192,7 @@ Measured against the popular Rust crate for each format, one thread each, on a 2
 | JSONTestSuite | 316 / 318² | 318 / 318 |
 | toml-test 1.0 | 717 / 717 | 708 / 717 |
 | yaml-test-suite | 279 / 402³ | 317 / 402 |
-| Panics, hangs or crashes on 6948 hostile inputs | 0 | 0 |
+| Panics, hangs or crashes on 7060 hostile inputs | 0 | 0 |
 
 ² Duplicate keys are refused on purpose. ³ 89 cases use YAML features Midas leaves out: tags, directives, complex keys, multiple documents.
 
@@ -202,8 +202,10 @@ Measured against the popular Rust crate for each format, one thread each, on a 2
 |---|---:|---:|
 | Runtime dependencies | 3 | 82 |
 | Crates with `unsafe` code | 0 | 43 |
-| CLI binary, all 20 formats | 1.1 MB | – |
-| WASM module | 0.95 MB | – |
+| CLI binary, all 25 formats | 1.5 MB | – |
+| WASM module | 0.95 MB⁴ | – |
+
+⁴ Measured with 20 formats, before JSON Lines, MessagePack, CBOR, Markdown and HTML.
 
 <a id="install"></a>
 

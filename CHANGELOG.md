@@ -68,6 +68,8 @@ The crates are not published on crates.io, so these changes keep version `1.0.0`
 
 ### Changed
 
+- `docs/benchmarks.md` and the README's comparison come from a new `compare/run.sh` run. Against the popular Rust crates, Midas now decodes data 1.51× as fast, audio 1.07× and images 0.70×, from 0.84×, 0.76× and 0.35×. That run was on a machine in use, and `docs/benchmarks.md` says how much code that did not change moved.
+- CI builds `midas-wasm` for `wasm32-unknown-unknown`, which the README promises.
 - **Breaking:** `Value<'a>` and `Object<'a>`: strings, datetimes and map keys are `Cow<'a, str>` and may borrow from the decoder's input. `Decoder::decode<'a>(&self, input: &'a [u8], ctx) -> Result<Object<'a>>`, and `Registry::decode`, `decode_from` and `DecodeContext::decode_nested` return an object tied to their input; `Value::into_owned` and `Object::into_owned` free one from it.
 - Faster decoding of CSV (−68%) and XML (−25–30%), with identical output (median on records-50k, master and branch alternated on one machine): their keys and text borrow from the input instead of being copied. UTF-16 input, XML with CR line ends, XML attribute names (`@name`) and text rewritten by quotes, references or attribute whitespace are still copied. JSON, YAML, TOML, MessagePack and CBOR still copy every string.
 - Faster XML decoding again (−30% on records-50k on top of the borrowed values, −48% in all), with identical output. The parser dispatches on the next byte instead of trying each token in turn, reads ASCII names a byte at a time, checks the `Char` production on bytes, and builds each element's map in a reused buffer, then moves it into one of the exact size: 70k reallocations become 15.
