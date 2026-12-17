@@ -6,9 +6,9 @@ A ratio is **Midas's speed ÷ the other library's speed**: above 1 Midas is fast
 
 ## The short answer
 
-- **Faster? Mostly not.** The popular Rust crates decode images about 3× faster (JPEG 6–8×), decode FLAC, MP3 and Vorbis about 3× faster, and read CSV and XML 3–4.5× faster. Midas is faster at WAV and AIFF, at writing uncompressed images (BMP, TGA, TIFF), at YAML (2–4× `serde_yaml`) and at TOML.
-- **More reliable? As reliable, stricter, not more.** On 6948 hostile inputs no library panicked, hung, ran out of memory or crashed, Midas included. Midas passes all of toml-test 1.0 and PngSuite, 316 of 318 JSONTestSuite cases (it refuses duplicate keys on purpose) and fewer yaml-test-suite cases than `serde_yaml`, because it leaves out YAML tags, directives, complex keys and multiple documents.
-- **Smaller and safer to embed? Yes.** Midas needs 3 runtime crates, none with `unsafe` code. The 10 libraries it was compared with pull 82 crates, 43 of them with `unsafe` code. The CLI with all 20 formats is 1.1 MB, the WASM module 0.95 MB.
+- **Faster? Sometimes now.** Against the popular Rust crates, Midas reads data faster on average (1.5×: YAML 4–5.6×, JSON and CSV 1.3–1.6×, TOML 1.1–1.3×; XML 0.67–0.75× of `roxmltree`) and decodes audio about as fast (1.07×: WAV 4×, AIFF 1.6×; FLAC, MP3 and Vorbis 0.57–0.63×). Images are still slower to decode (0.70×: JPEG about 0.4×, PNG 0.45–0.63×, WebP lossless 0.3–0.4×), except BMP and TGA (1.3–1.5×) and PNM (a tie), and PNG and WebP are 20–33× slower to write.
+- **More reliable? As reliable, stricter, not more.** On 7060 hostile inputs no library panicked, hung, ran out of memory or crashed, Midas included. Midas passes all of toml-test 1.0 and PngSuite, 316 of 318 JSONTestSuite cases (it refuses duplicate keys on purpose) and fewer yaml-test-suite cases than `serde_yaml`, because it leaves out YAML tags, directives, complex keys and multiple documents.
+- **Smaller and safer to embed? Yes.** Midas needs 3 runtime crates, none with `unsafe` code. The 10 libraries it was compared with pull 82 crates, 43 of them with `unsafe` code. The CLI with all 25 formats is 1.5 MB; the WASM module was 0.95 MB with 20 formats.
 
 ## How it was measured
 
@@ -16,10 +16,10 @@ A ratio is **Midas's speed ÷ the other library's speed**: above 1 Midas is fast
 - **Libraries:** `image` 0.25.10 (without `rayon`, so one thread like Midas), `symphonia` 0.6.1, `hound` 3.5.1, `flacenc` 0.5.1, `serde_json` 1.0.157, `serde_yaml` 0.9.34, `toml` 1.2.3, `csv` 1.4.0, `quick-xml` 0.42.0 and `roxmltree` 0.21.3. C references through Python 3.13.9: Pillow 13.0.0, libsndfile 1.2.2 (soundfile 0.14.0), CPython's `json` and `csv` modules, expat (`xml.etree`) and libyaml (PyYAML 6.0.4).
 - **Inputs:** three Kodak photos (768×512) and kodim23 scaled to 3072×2048 ("large"), each made into every image format with ffmpeg; 60 s of synthetic stereo music at 44.1 kHz in WAV, AIFF, FLAC, MP3 (192 kbit/s) and Ogg Vorbis (q5); 1 000 and 50 000 seeded records (0.15 and 7–9 MB) in JSON, YAML, TOML, CSV and XML.
 - **Same work:** same input bytes, one thread, decoded into memory and encoded back. Before timing, each case checks that both libraries produce the same pixels, samples or values; the difference goes in the row's note. Where the libraries do different work, the note says so (for example JPEG chroma subsampling or PNG compression level).
-- **Timing:** 10 passes in two runs of `run.sh`. Each pass runs every Rust crate and every C reference, a case for 0.6 s and at least 3 times; a case slower than 1 s gets 1 run. A cell is the median across passes.
-- **Stability:** the two runs agree within 5% on 116 of 156 ratios and within 23% on all of them; the averages per class and operation agree within 6%. Three ratios fell on different sides of 1 in the two runs, all between 0.89× and 1.05×: read those as a tie.
+- **Timing:** 5 passes in one run of `run.sh`. Each pass runs every Rust crate and every C reference, a case for 0.6 s and at least 3 times; a case slower than 1 s gets 1 run. A cell is the median across passes.
+- **Noise:** the machine was in use during this run. Against the previous run, earlier the same day, code that did not change ran 10–70% slower, and the ratios of unchanged code moved by up to 1.8× (JSON encode went from 0.28× to 0.51× against `serde_json` and from 1.43× to 0.86× against CPython). Read a ratio as an order of magnitude, and a move under 2× between runs as noise. The moves of 2–14× since that run (PNM, TGA, BMP, CSV, XML and JPEG decode) come from the decoder rewrites listed in the [CHANGELOG](../CHANGELOG.md).
 
-**What this does not cover:** one machine; single-threaded work only (Pillow, libvips and libjpeg-turbo can use more threads in real use); synthetic audio and data; libjpeg-turbo, libvips and ffmpeg called directly. The data numbers against Python include building Python objects, so they compare Midas with what a Python program gets, not with raw C.
+**What this does not cover:** one machine; single-threaded work only (Pillow, libvips and libjpeg-turbo can use more threads in real use); synthetic audio and data; libjpeg-turbo, libvips and ffmpeg called directly. The data numbers against Python include building Python objects, so they compare Midas with what a Python program gets, not with raw C. JSON Lines, MessagePack, CBOR, Markdown, HTML and MP3 encoding are not measured yet.
 
 ## Speed
 
@@ -27,22 +27,22 @@ Against the fastest popular Rust crate for each case. The average is a geometric
 
 | Class | Op | Average | Range | Midas faster at | Midas slower at |
 |---|---|---:|---|---|---|
-| Image | decode | 0.35× | 0.07–0.93× | nothing | JPEG 0.13–0.18×, PNG 0.26–0.38×, WebP lossless 0.29–0.34×, PNM 0.07–0.10×; lossy WebP is closest (0.72–0.93×) |
-| Image | encode | 0.50× | 0.04–6.0× | BMP 1.3–1.5×, TGA 4.4–6.0× (`image` writes RLE), TIFF 0.77–2.1× | WebP 0.04–0.06×, PNG 0.06–0.08×, PNM 0.17–0.21× |
-| Audio | decode | 0.76× | 0.31–4.1× | WAV 4.1×, AIFF 1.4× (`symphonia`) | FLAC 0.39×, MP3 0.37×, Vorbis 0.31× |
-| Audio | encode | 1.37× | 0.74–2.5× | WAV 2.5× (`hound`) | FLAC 0.74× (`flacenc`) |
-| Data | decode | 0.84× | 0.22–4.1× | YAML 4.0–4.1×, TOML 1.2×, JSON 1.1–1.2× | CSV 0.32×, XML 0.22–0.26× (`roxmltree` borrows text from the input) |
-| Data | encode | 0.83× without the `toml` outlier, 1.49× with it | 0.25–286× | YAML 2.0×, TOML 4.3×; the `toml` crate's writer takes 15 s on the 7.8 MB file (286×) | JSON 0.28–0.43×, CSV 0.25–0.33×; XML is a tie |
+| Image | decode | 0.70× | 0.30–1.49× | BMP 1.30–1.38×, TGA 1.30–1.49×; PNM is a tie (0.97–1.04×) | JPEG 0.37–0.43×, WebP lossless 0.30–0.38×, PNG 0.45–0.63×, TIFF 0.49–0.56×, GIF 0.51–0.64×; lossy WebP 0.80–0.91×, QOI 0.78–0.90× |
+| Image | encode | 0.46× | 0.03–6.7× | TGA 5.1–6.7× (`image` writes RLE), BMP 1.2–1.5×, JPEG 1.1–1.3× (4:4:4 against `image`'s 4:2:2), TIFF 0.91–2.0× | PNG 0.03× (zlib level 6 and a filter per row, against `image`'s fast deflate), WebP 0.04–0.05×, PNM 0.18–0.20×, QOI 0.54–0.66× |
+| Audio | decode | 1.07× | 0.57–3.95× | WAV 3.95×, AIFF 1.61× (`symphonia`) | FLAC 0.63×, MP3 0.57×, Vorbis 0.63× |
+| Audio | encode | 1.33× | 0.72–2.48× | WAV 2.48× (`hound`) | FLAC 0.72× (`flacenc`) |
+| Data | decode | 1.51× | 0.67–5.63× | YAML 4.0–5.6×, JSON 1.26–1.59×, CSV 1.26–1.48×, TOML 1.14–1.27× | XML 0.67–0.75× (`roxmltree`) |
+| Data | encode | 0.89× without the `toml` outlier, 1.61× with it | 0.23–346× | YAML 1.7–2.3×, TOML 4.9×, XML 1.00–1.16×; the `toml` crate's writer takes 21.5 s on the 7.8 MB file (346×) | JSON 0.41–0.51×, CSV 0.23–0.32× |
 
 Against C libraries through Python:
 
 | Class | Op | Average | Range | Note |
 |---|---|---:|---|---|
-| Image | decode | 0.35× | 0.12–0.82× | Pillow; JPEG (libjpeg-turbo) 0.12–0.16× |
-| Image | encode | 1.42× | 0.08–7.9× | Pillow; JPEG 0.08× (libjpeg-turbo, 4:2:0 against Midas's 4:4:4); PNG at the same zlib level 0.72–1.06× |
-| Audio | decode | 0.43× | 0.31–0.62× | libsndfile |
-| Audio | encode | 1.21× | 0.21–4.7× | libsndfile; FLAC 0.21×, WAV 1.8×, AIFF 4.7× |
-| Data | decode and encode | – | 0.84–34× | CPython `json` 1.1–1.5×, `csv` 1.1–2.3×, expat 0.84–1.03×; PyYAML with libyaml 23–34×, because PyYAML builds the tree in Python |
+| Image | decode | 0.72× | 0.27–2.09× | Pillow; JPEG (libjpeg-turbo) 0.30–0.38×; PNM 2.0–2.1×, TGA 1.1–1.6× |
+| Image | encode | 1.17× | 0.08–6.3× | Pillow; JPEG 0.08× (libjpeg-turbo, 4:2:0 against Midas's 4:4:4); PNG at the same zlib level 0.34–0.44× |
+| Audio | decode | 0.54× | 0.31–0.77× | libsndfile |
+| Audio | encode | 1.03× | 0.15–3.9× | libsndfile; FLAC 0.15×, WAV 1.9×, AIFF 3.9× |
+| Data | decode and encode | – | 0.86–31× | CPython `json` 0.86–1.2×, `csv` 2.1–4.7×, expat 2.6–2.7×; PyYAML with libyaml 20–31×, because PyYAML builds the tree in Python |
 
 ### Output size of the lossless encoders
 
@@ -50,7 +50,7 @@ Speed means little if the file is bigger. Bytes written for the same image:
 
 | Encoder | kodim23 (768×512) | large (3072×2048) |
 |---|---:|---:|
-| PNG: Midas | 813 762 | 11 259 629 |
+| PNG: Midas | 578 392 | 4 716 239 |
 | PNG: `image` | 598 913 | 5 559 101 |
 | PNG: Pillow | 576 661 | 4 649 387 |
 | WebP lossless: Midas | 930 378 | 13 881 588 |
@@ -60,15 +60,15 @@ Speed means little if the file is bigger. Bytes written for the same image:
 | FLAC: `flacenc` | 4 384 705 | |
 | FLAC: libsndfile | 4 347 409 | |
 
-Midas's PNG is 1.4–2.4× the size of the others: its PNG decoder always produces RGBA, so the re-encoded file carries an alpha channel the photo does not have, and it writes no PNG filters. Its WebP encoder uses no VP8L transforms, so files are 1.9–4.2× bigger. Its FLAC encoder uses fixed predictors only, no LPC, so files are about 7% bigger.
+Midas's PNG is within 1.5% of Pillow's and smaller than `image`'s: it writes the smallest colour type that holds the pixels exactly and gives each row the filter libpng's heuristic picks, at zlib level 6. Its WebP encoder uses no VP8L transforms, so files are 1.9–4.2× bigger. Its FLAC encoder uses fixed predictors only, no LPC, so files are about 7% bigger.
 
 ### Peak memory
 
 Peak heap during one call, from a counting allocator (Rust libraries only).
 
-- **Images, Midas uses more:** PNG decode of the large photo 90 MB against 19 MB for `image`, TIFF 78 against 38 MB, JPEG encode 21 against 1.3 MB.
+- **Images, Midas uses more:** PNG decode of the large photo 71 MB against 19 MB for `image`, TIFF 78 against 38 MB, JPEG encode 21 against 1.3 MB.
 - **Audio, Midas uses less:** WAV, AIFF and MP3 decode 10.6–10.7 MB against 19–20 MB for `symphonia`; FLAC encode 6 against 64 MB for `flacenc`.
-- **Data, mixed:** YAML decode of 50 000 records 45 against 309 MB for `serde_yaml`, TOML 79 against 303 MB; CSV 26 against 11 MB for `csv`.
+- **Data, mostly less:** YAML decode of 50 000 records 45 against 309 MB for `serde_yaml`, TOML 79 against 303 MB, XML 32 against 61 MB for `roxmltree`; CSV 22 against 11 MB for `csv`.
 
 ## Reliability
 
@@ -79,7 +79,7 @@ Peak heap during one call, from a counting allocator (Rust libraries only).
 | toml-test 1.0 | 717 / 717 | `toml` 708 / 717 (its 9 wrong accepts are valid TOML 1.1, which it implements) |
 | yaml-test-suite | 279 / 402 (89 use features Midas leaves out; 34 wrong) | `serde_yaml` 317 / 402 |
 
-6948 hostile inputs (truncated, byte-flipped and size-field-bombed copies of the corpus, and a 100 000-deep nesting file per data format), each decoded in a child process with a 1 GiB heap cap and a 5 s timeout: **0 panics, timeouts, over-memory or crashes for every library**. The test separates the libraries only by what they accept. Midas checks every PNG chunk's CRC and so rejects all 1008 damaged PNGs, where `image` decodes 50 of them; it rejects 267 of 448 damaged JPEGs, where `image` decodes 350 with missing data filled in.
+7060 hostile inputs (truncated, byte-flipped and size-field-bombed copies of the corpus, and a 100 000-deep nesting file per data format), each decoded in a child process with a 1 GiB heap cap and a 5 s timeout: **0 panics, timeouts, over-memory or crashes for every library**. The test separates the libraries only by what they accept. Midas checks every PNG chunk's CRC and so rejects all 1008 damaged PNGs, where `image` decodes 50 of them; it rejects 267 of 448 damaged JPEGs, where `image` decodes 350 with missing data filled in.
 
 ## Footprint
 
@@ -87,16 +87,17 @@ Peak heap during one call, from a counting allocator (Rust libraries only).
 |---|---:|---:|
 | Runtime dependencies (no proc-macros) | 3: `adler2`, `miniz_oxide`, `thiserror` | 82 |
 | Crates with `unsafe` code (comments not counted) | 0 | 43, with 3941 lines |
-| CLI binary, all 20 formats | 1.1 MB | – |
-| WASM module (`wasm32-unknown-unknown`, release, no `wasm-opt`) | 0.95 MB | – |
+| CLI binary, all 25 formats | 1.5 MB | – |
+| WASM module (`wasm32-unknown-unknown`, release, no `wasm-opt`) | 0.95 MB, measured with 20 formats | – |
 
 ## Where Midas loses, and why
 
-1. **JPEG decode, 6–8× slower:** a scalar integer IDCT per 8×8 block and colour conversion one pixel at a time, with no SIMD.
-2. **PNG and WebP encode, 12–25× slower and 1.4–4.2× bigger files:** RGBA output, no PNG filters, no VP8L transforms.
-3. **Image decode memory, 2–5× more:** the PNG decoder holds the compressed data, the whole inflated stream and the RGBA output at once. TIFF also peaks at about twice `image`; its cause was not measured.
-4. **FLAC, MP3 and Vorbis decode, about 3× slower:** not profiled yet.
-5. **CSV and XML decode, 3–4.5× slower:** Midas copies every string into its value tree (`Value::String(String)`); `csv` and `roxmltree` keep slices of the input.
+1. **JPEG decode, about 2.5× slower:** a scalar integer IDCT per 8×8 block, with no SIMD.
+2. **PNG and WebP encode, 20–33× slower than `image`:** PNG compresses at zlib level 6 and picks a filter per row, where `image` uses fast deflate (Midas is about 2.5× slower than Pillow at the same level); WebP writes no VP8L transforms, so its files are 1.9–4.2× bigger.
+3. **Image decode memory, 2–4× more:** the PNG decoder holds the compressed data, the whole inflated stream and the RGBA output at once. TIFF also peaks at about twice `image`; its cause was not measured.
+4. **FLAC, MP3 and Vorbis decode, 1.6–1.8× slower:** not profiled further; for MP3 a Huffman lookahead table gave no measurable gain.
+5. **XML decode, 1.3–1.5× slower than `roxmltree`:** Midas builds a tree of maps and allocates an owned `@name` key for every attribute (370 000 allocations for records-50k); `roxmltree` keeps its nodes and attributes in flat arrays.
+6. **JSON and CSV encode, 2–4× slower:** not profiled.
 
 ## Reproduce
 
@@ -112,128 +113,128 @@ compare/run.sh      # about 40 minutes on an idle 2-core machine; writes compare
 
 Measured on:
 
-    date: 2026-12-16T00:59Z
+    date: 2026-12-16T23:50Z
     cpu: Intel(R) Core(TM) i3-7100 CPU @ 3.90GHz
     os: MINGW64_NT-10.0-19045 3.4.7-ea781829.x86_64
     rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
     python: 3.13.9 Pillow 13.0.0 soundfile 0.14.0 libsndfile 1.2.2
     system python: 3.13.9 PyYAML 6.0.4 libyaml True
     crates: csv 1.4.0 flacenc 0.5.1 hound 3.5.1 image 0.25.10 quick-xml 0.42.0 roxmltree 0.21.3 serde_json 1.0.157 serde_yaml 0.9.34+deprecated symphonia 0.6.1 toml 1.2.3+spec-1.1.0
-    passes: 10 (run.sh twice), each cell the median across passes
+    passes: 5 (one run of run.sh), each cell the median across passes
 
 ### Speed: image
 
 | Format | Op | Input | Midas | Rust crate | Midas ÷ Rust | C via Python | Midas ÷ C | Peak Midas | Peak Rust | Note |
 |---|---|---|---:|---|---:|---|---:|---:|---:|---|
-| png | decode | kodim01 | 24.2 MP/s | 65.1 MP/s (image) | 0.37× | 36.1 MP/s (c:pillow) | 0.67× | 5.0 MB | 1.5 MB | exact |
-| jpeg | decode | kodim01 | 27.5 MP/s | 152.7 MP/s (image) | 0.18× | 174.8 MP/s (c:pillow) | 0.16× | 2.2 MB | 1.4 MB | max diff 13 mean 0.245 |
-| webp | decode | kodim01.lossy | 24.7 MP/s | 26.4 MP/s (image) | 0.93× | 31.1 MP/s (c:pillow) | 0.79× | 2.2 MB | 2.0 MB | max diff 0 mean 0.000 |
-| webp | decode | kodim01.lossless | 14.2 MP/s | 41.9 MP/s (image) | 0.34× | 28.4 MP/s (c:pillow) | 0.50× | 3.1 MB | 2.8 MB | exact |
-| bmp | decode | kodim01 | 134.6 MP/s | 269.8 MP/s (image) | 0.50× | 334.0 MP/s (c:pillow) | 0.40× | 1.6 MB | 1.2 MB | exact |
-| gif | decode | kodim01 | 49.0 MP/s | 92.5 MP/s (image) | 0.53× | 121.1 MP/s (c:pillow) | 0.40× | 2.6 MB | 2.0 MB | exact |
-| tiff | decode | kodim01 | 21.0 MP/s | 40.5 MP/s (image) | 0.52× | 67.1 MP/s (c:pillow) | 0.31× | 4.9 MB | 2.4 MB | exact |
-| qoi | decode | kodim01 | 96.1 MP/s | 156.1 MP/s (image) | 0.62× | – | – | 1.2 MB | 1.2 MB | exact |
-| tga | decode | kodim01 | 62.2 MP/s | 302.4 MP/s (image) | 0.21× | 302.2 MP/s (c:pillow) | 0.21× | 3.3 MB | 1.2 MB | exact |
-| pnm | decode | kodim01 | 106.3 MP/s | 1036.1 MP/s (image) | 0.10× | 539.9 MP/s (c:pillow) | 0.20× | 2.1 MB | 1.2 MB | exact |
-| png | decode | kodim05 | 27.4 MP/s | 71.9 MP/s (image) | 0.38× | 44.1 MP/s (c:pillow) | 0.62× | 5.0 MB | 1.5 MB | exact |
-| jpeg | decode | kodim05 | 28.2 MP/s | 152.6 MP/s (image) | 0.18× | 175.1 MP/s (c:pillow) | 0.16× | 2.2 MB | 1.4 MB | max diff 32 mean 0.573 |
-| webp | decode | kodim05.lossy | 24.7 MP/s | 27.8 MP/s (image) | 0.89× | 30.1 MP/s (c:pillow) | 0.82× | 2.2 MB | 2.0 MB | max diff 0 mean 0.000 |
-| webp | decode | kodim05.lossless | 13.9 MP/s | 43.2 MP/s (image) | 0.32× | 27.6 MP/s (c:pillow) | 0.50× | 3.1 MB | 2.9 MB | exact |
-| bmp | decode | kodim05 | 135.9 MP/s | 268.4 MP/s (image) | 0.51× | 340.8 MP/s (c:pillow) | 0.40× | 1.6 MB | 1.2 MB | exact |
-| gif | decode | kodim05 | 48.8 MP/s | 93.1 MP/s (image) | 0.52× | 118.1 MP/s (c:pillow) | 0.41× | 2.6 MB | 2.0 MB | exact |
-| tiff | decode | kodim05 | 19.5 MP/s | 36.7 MP/s (image) | 0.53× | 66.7 MP/s (c:pillow) | 0.29× | 4.9 MB | 2.4 MB | exact |
-| qoi | decode | kodim05 | 96.0 MP/s | 154.5 MP/s (image) | 0.62× | – | – | 1.2 MB | 1.2 MB | exact |
-| tga | decode | kodim05 | 61.9 MP/s | 314.0 MP/s (image) | 0.20× | 312.0 MP/s (c:pillow) | 0.20× | 3.3 MB | 1.2 MB | exact |
-| pnm | decode | kodim05 | 105.9 MP/s | 1021.3 MP/s (image) | 0.10× | 537.4 MP/s (c:pillow) | 0.20× | 2.1 MB | 1.2 MB | exact |
-| png | decode | kodim23 | 29.5 MP/s | 92.6 MP/s (image) | 0.32× | 51.9 MP/s (c:pillow) | 0.57× | 6.1 MB | 1.5 MB | exact |
-| jpeg | decode | kodim23 | 37.1 MP/s | 238.9 MP/s (image) | 0.16× | 249.0 MP/s (c:pillow) | 0.15× | 2.2 MB | 1.4 MB | max diff 38 mean 0.358 |
-| webp | decode | kodim23.lossy | 32.2 MP/s | 39.0 MP/s (image) | 0.83× | 43.8 MP/s (c:pillow) | 0.74× | 2.2 MB | 1.8 MB | max diff 0 mean 0.000 |
-| webp | decode | kodim23.lossless | 14.7 MP/s | 44.9 MP/s (image) | 0.33× | 30.6 MP/s (c:pillow) | 0.48× | 3.1 MB | 2.9 MB | exact |
-| bmp | decode | kodim23 | 135.1 MP/s | 273.7 MP/s (image) | 0.49× | 340.6 MP/s (c:pillow) | 0.40× | 1.6 MB | 1.2 MB | exact |
-| gif | decode | kodim23 | 63.9 MP/s | 108.4 MP/s (image) | 0.59× | 128.4 MP/s (c:pillow) | 0.50× | 2.4 MB | 2.0 MB | exact |
-| tiff | decode | kodim23 | 20.0 MP/s | 37.5 MP/s (image) | 0.53× | 65.3 MP/s (c:pillow) | 0.31× | 4.9 MB | 2.4 MB | exact |
-| qoi | decode | kodim23 | 91.4 MP/s | 143.8 MP/s (image) | 0.64× | – | – | 1.2 MB | 1.2 MB | exact |
-| tga | decode | kodim23 | 60.8 MP/s | 230.2 MP/s (image) | 0.26× | 233.5 MP/s (c:pillow) | 0.26× | 2.8 MB | 1.2 MB | exact |
-| pnm | decode | kodim23 | 106.0 MP/s | 1024.8 MP/s (image) | 0.10× | 537.3 MP/s (c:pillow) | 0.20× | 2.1 MB | 1.2 MB | exact |
-| png | decode | large | 30.1 MP/s | 116.1 MP/s (image) | 0.26× | 47.7 MP/s (c:pillow) | 0.63× | 90.0 MB | 19.2 MB | exact |
-| jpeg | decode | large | 40.7 MP/s | 308.3 MP/s (image) | 0.13× | 338.3 MP/s (c:pillow) | 0.12× | 34.6 MB | 19.7 MB | max diff 25 mean 0.084 |
-| webp | decode | large.lossy | 33.4 MP/s | 46.5 MP/s (image) | 0.72× | 56.5 MP/s (c:pillow) | 0.59× | 34.6 MB | 29.2 MB | max diff 0 mean 0.000 |
-| webp | decode | large.lossless | 21.7 MP/s | 74.4 MP/s (image) | 0.29× | 41.8 MP/s (c:pillow) | 0.52× | 50.3 MB | 44.5 MB | exact |
-| bmp | decode | large | 135.6 MP/s | 276.1 MP/s (image) | 0.49× | 355.0 MP/s (c:pillow) | 0.38× | 25.2 MB | 18.9 MB | exact |
-| gif | decode | large | 66.0 MP/s | 111.0 MP/s (image) | 0.59× | 142.0 MP/s (c:pillow) | 0.47× | 37.8 MB | 31.5 MB | exact |
-| tiff | decode | large | 19.4 MP/s | 36.6 MP/s (image) | 0.53× | 70.5 MP/s (c:pillow) | 0.28× | 77.6 MB | 37.8 MB | exact |
-| qoi | decode | large | 98.6 MP/s | 161.4 MP/s (image) | 0.61× | – | – | 18.9 MB | 18.9 MB | exact |
-| tga | decode | large | 55.2 MP/s | 187.6 MP/s (image) | 0.29× | 205.6 MP/s (c:pillow) | 0.27× | 52.4 MB | 18.9 MB | exact |
-| pnm | decode | large | 94.5 MP/s | 1271.9 MP/s (image) | 0.07× | 593.3 MP/s (c:pillow) | 0.16× | 33.6 MB | 18.9 MB | exact |
-| png | encode | kodim23 | 7.2 MP/s | 117.2 MP/s (image) | 0.06× | 10.0 MP/s (c:pillow) | 0.72× | 5.6 MB | 2.1 MB | midas: round trip exact / zlib level 6 / no filter / RGBA out; image: round trip exact / fast deflate / adaptive filter; c:pillow: round trip exact / zlib level 6 / adaptive filter |
-| jpeg | encode | kodim23 | 24.2 MP/s | 21.7 MP/s (image) | **1.12×** | 294.7 MP/s (c:pillow) | 0.08× | 1.4 MB | 0.2 MB | midas: q90 4:4:4; image: q90 4:2:2; c:pillow: q90 4:2:0 |
-| webp | encode | kodim23 | 6.0 MP/s | 100.1 MP/s (image) | 0.06× | 1.3 MP/s (c:pillow) | **4.73×** | 7.1 MB | 2.1 MB | midas: round trip exact / lossless / no transforms; image: round trip exact / lossless; c:pillow: round trip exact / libwebp method 4 |
-| bmp | encode | kodim23 | 375.1 MP/s | 298.5 MP/s (image) | **1.26×** | 167.6 MP/s (c:pillow) | **2.24×** | 1.6 MB | 2.1 MB | midas: round trip exact / 32 bpp; image: round trip exact / 24 bpp; c:pillow: round trip exact / 24 bpp |
-| tiff | encode | kodim23 | 803.5 MP/s | 1048.3 MP/s (image) | 0.77× | 175.0 MP/s (c:pillow) | **4.59×** | 1.6 MB | 2.0 MB | midas: round trip exact / uncompressed / RGBA; image: round trip exact / uncompressed; c:pillow: round trip exact / uncompressed |
-| qoi | encode | kodim23 | 84.9 MP/s | 126.6 MP/s (image) | 0.67× | – | – | 1.6 MB | 2.2 MB | midas: round trip exact; image: round trip exact |
-| tga | encode | kodim23 | 324.2 MP/s | 74.3 MP/s (image) | **4.36×** | 192.0 MP/s (c:pillow) | **1.69×** | 2.4 MB | 3.3 MB | midas: round trip exact / uncompressed; image: round trip exact / RLE; c:pillow: round trip exact / uncompressed |
-| pnm | encode | kodim23 | 215.8 MP/s | 1020.8 MP/s (image) | 0.21× | 246.3 MP/s (c:pillow) | 0.88× | 2.4 MB | 1.2 MB | midas: round trip exact / P6; image: round trip exact / P7 PAM; c:pillow: round trip exact / P6 |
-| png | encode | large | 8.4 MP/s | 106.1 MP/s (image) | 0.08× | 7.9 MP/s (c:pillow) | **1.06×** | 71.5 MB | 18.1 MB | midas: round trip exact / zlib level 6 / no filter / RGBA out; image: round trip exact / fast deflate / adaptive filter; c:pillow: round trip exact / zlib level 6 / adaptive filter |
-| jpeg | encode | large | 27.6 MP/s | 28.3 MP/s (image) | 0.97× | 339.1 MP/s (c:pillow) | 0.08× | 20.7 MB | 1.3 MB | midas: q90 4:4:4; image: q90 4:2:2; c:pillow: q90 4:2:0 |
-| webp | encode | large | 2.9 MP/s | 76.0 MP/s (image) | 0.04× | 1.2 MP/s (c:pillow) | **2.39×** | 55.8 MB | 33.6 MB | midas: round trip exact / lossless / no transforms; image: round trip exact / lossless; c:pillow: round trip exact / libwebp method 4 |
-| bmp | encode | large | 387.5 MP/s | 260.8 MP/s (image) | **1.49×** | 119.4 MP/s (c:pillow) | **3.25×** | 25.2 MB | 33.6 MB | midas: round trip exact / 32 bpp; image: round trip exact / 24 bpp; c:pillow: round trip exact / 24 bpp |
-| tiff | encode | large | 864.3 MP/s | 410.3 MP/s (image) | **2.11×** | 109.7 MP/s (c:pillow) | **7.88×** | 25.2 MB | 32.1 MB | midas: round trip exact / uncompressed / RGBA; image: round trip exact / uncompressed; c:pillow: round trip exact / uncompressed |
-| qoi | encode | large | 95.9 MP/s | 143.1 MP/s (image) | 0.67× | – | – | 25.2 MB | 32.1 MB | midas: round trip exact; image: round trip exact |
-| tga | encode | large | 348.0 MP/s | 57.8 MP/s (image) | **6.02×** | 114.4 MP/s (c:pillow) | **3.04×** | 37.7 MB | 52.4 MB | midas: round trip exact / uncompressed; image: round trip exact / RLE; c:pillow: round trip exact / uncompressed |
-| pnm | encode | large | 224.4 MP/s | 1289.9 MP/s (image) | 0.17× | 117.2 MP/s (c:pillow) | **1.91×** | 37.7 MB | 18.9 MB | midas: round trip exact / P6; image: round trip exact / P7 PAM; c:pillow: round trip exact / P6 |
+| png | decode | kodim01 | 35.0 MP/s | 55.9 MP/s (image) | 0.63× | 30.3 MP/s (c:pillow) | **1.16×** | 5.0 MB | 1.5 MB | exact |
+| jpeg | decode | kodim01 | 49.6 MP/s | 130.0 MP/s (image) | 0.38× | 163.5 MP/s (c:pillow) | 0.30× | 2.2 MB | 1.4 MB | max diff 13 mean 0.245 |
+| webp | decode | kodim01.lossy | 20.9 MP/s | 24.5 MP/s (image) | 0.85× | 27.2 MP/s (c:pillow) | 0.77× | 2.2 MB | 2.0 MB | max diff 0 mean 0.000 |
+| webp | decode | kodim01.lossless | 13.4 MP/s | 35.7 MP/s (image) | 0.38× | 24.5 MP/s (c:pillow) | 0.55× | 3.1 MB | 2.8 MB | exact |
+| bmp | decode | kodim01 | 338.2 MP/s | 245.2 MP/s (image) | **1.38×** | 316.6 MP/s (c:pillow) | **1.07×** | 1.6 MB | 1.2 MB | exact |
+| gif | decode | kodim01 | 42.0 MP/s | 79.3 MP/s (image) | 0.53× | 108.6 MP/s (c:pillow) | 0.39× | 2.6 MB | 2.0 MB | exact |
+| tiff | decode | kodim01 | 16.4 MP/s | 33.4 MP/s (image) | 0.49× | 58.8 MP/s (c:pillow) | 0.28× | 4.9 MB | 2.4 MB | exact |
+| qoi | decode | kodim01 | 111.3 MP/s | 142.3 MP/s (image) | 0.78× | – | – | 1.2 MB | 1.2 MB | exact |
+| tga | decode | kodim01 | 416.2 MP/s | 288.1 MP/s (image) | **1.44×** | 271.2 MP/s (c:pillow) | **1.53×** | 1.2 MB | 1.2 MB | exact |
+| pnm | decode | kodim01 | 1052.2 MP/s | 1087.1 MP/s (image) | 0.97× | 502.8 MP/s (c:pillow) | **2.09×** | 1.2 MB | 1.2 MB | exact |
+| png | decode | kodim05 | 36.9 MP/s | 61.8 MP/s (image) | 0.60× | 33.4 MP/s (c:pillow) | **1.11×** | 5.0 MB | 1.5 MB | exact |
+| jpeg | decode | kodim05 | 61.0 MP/s | 142.4 MP/s (image) | 0.43× | 159.5 MP/s (c:pillow) | 0.38× | 2.2 MB | 1.4 MB | max diff 32 mean 0.573 |
+| webp | decode | kodim05.lossy | 22.1 MP/s | 24.3 MP/s (image) | 0.91× | 27.0 MP/s (c:pillow) | 0.82× | 2.2 MB | 2.0 MB | max diff 0 mean 0.000 |
+| webp | decode | kodim05.lossless | 12.4 MP/s | 37.2 MP/s (image) | 0.33× | 24.1 MP/s (c:pillow) | 0.52× | 3.1 MB | 2.9 MB | exact |
+| bmp | decode | kodim05 | 330.4 MP/s | 254.8 MP/s (image) | **1.30×** | 318.1 MP/s (c:pillow) | **1.04×** | 1.6 MB | 1.2 MB | exact |
+| gif | decode | kodim05 | 42.8 MP/s | 83.8 MP/s (image) | 0.51× | 109.4 MP/s (c:pillow) | 0.39× | 2.6 MB | 2.0 MB | exact |
+| tiff | decode | kodim05 | 16.1 MP/s | 32.5 MP/s (image) | 0.50× | 59.7 MP/s (c:pillow) | 0.27× | 4.9 MB | 2.4 MB | exact |
+| qoi | decode | kodim05 | 119.1 MP/s | 146.4 MP/s (image) | 0.81× | – | – | 1.2 MB | 1.2 MB | exact |
+| tga | decode | kodim05 | 448.7 MP/s | 301.3 MP/s (image) | **1.49×** | 285.6 MP/s (c:pillow) | **1.57×** | 1.2 MB | 1.2 MB | exact |
+| pnm | decode | kodim05 | 1061.6 MP/s | 1079.7 MP/s (image) | 0.98× | 516.7 MP/s (c:pillow) | **2.05×** | 1.2 MB | 1.2 MB | exact |
+| png | decode | kodim23 | 42.0 MP/s | 78.5 MP/s (image) | 0.53× | 45.4 MP/s (c:pillow) | 0.92× | 5.0 MB | 1.5 MB | exact |
+| jpeg | decode | kodim23 | 87.7 MP/s | 222.4 MP/s (image) | 0.39× | 238.5 MP/s (c:pillow) | 0.37× | 2.2 MB | 1.4 MB | max diff 38 mean 0.358 |
+| webp | decode | kodim23.lossy | 28.1 MP/s | 32.0 MP/s (image) | 0.88× | 39.0 MP/s (c:pillow) | 0.72× | 2.2 MB | 1.8 MB | max diff 0 mean 0.000 |
+| webp | decode | kodim23.lossless | 13.1 MP/s | 40.0 MP/s (image) | 0.33× | 26.1 MP/s (c:pillow) | 0.50× | 3.1 MB | 2.9 MB | exact |
+| bmp | decode | kodim23 | 333.6 MP/s | 251.9 MP/s (image) | **1.32×** | 310.4 MP/s (c:pillow) | **1.07×** | 1.6 MB | 1.2 MB | exact |
+| gif | decode | kodim23 | 54.8 MP/s | 98.9 MP/s (image) | 0.55× | 113.0 MP/s (c:pillow) | 0.48× | 2.4 MB | 2.0 MB | exact |
+| tiff | decode | kodim23 | 17.4 MP/s | 31.0 MP/s (image) | 0.56× | 56.0 MP/s (c:pillow) | 0.31× | 4.9 MB | 2.4 MB | exact |
+| qoi | decode | kodim23 | 108.6 MP/s | 134.7 MP/s (image) | 0.81× | – | – | 1.2 MB | 1.2 MB | exact |
+| tga | decode | kodim23 | 312.9 MP/s | 221.6 MP/s (image) | **1.41×** | 209.3 MP/s (c:pillow) | **1.50×** | 1.2 MB | 1.2 MB | exact |
+| pnm | decode | kodim23 | 1044.1 MP/s | 1008.2 MP/s (image) | **1.04×** | 502.8 MP/s (c:pillow) | **2.08×** | 1.2 MB | 1.2 MB | exact |
+| png | decode | large | 42.8 MP/s | 95.9 MP/s (image) | 0.45× | 39.8 MP/s (c:pillow) | **1.08×** | 71.3 MB | 19.2 MB | exact |
+| jpeg | decode | large | 90.8 MP/s | 243.5 MP/s (image) | 0.37× | 269.8 MP/s (c:pillow) | 0.34× | 34.6 MB | 19.7 MB | max diff 25 mean 0.084 |
+| webp | decode | large.lossy | 31.8 MP/s | 39.5 MP/s (image) | 0.80× | 49.4 MP/s (c:pillow) | 0.64× | 34.6 MB | 29.2 MB | max diff 0 mean 0.000 |
+| webp | decode | large.lossless | 19.0 MP/s | 64.3 MP/s (image) | 0.30× | 36.8 MP/s (c:pillow) | 0.52× | 50.3 MB | 44.5 MB | exact |
+| bmp | decode | large | 304.0 MP/s | 226.2 MP/s (image) | **1.34×** | 290.7 MP/s (c:pillow) | **1.05×** | 25.2 MB | 18.9 MB | exact |
+| gif | decode | large | 56.7 MP/s | 89.2 MP/s (image) | 0.64× | 120.5 MP/s (c:pillow) | 0.47× | 37.8 MB | 31.5 MB | exact |
+| tiff | decode | large | 16.3 MP/s | 31.7 MP/s (image) | 0.51× | 57.8 MP/s (c:pillow) | 0.28× | 77.6 MB | 37.8 MB | exact |
+| qoi | decode | large | 115.8 MP/s | 129.0 MP/s (image) | 0.90× | – | – | 18.9 MB | 18.9 MB | exact |
+| tga | decode | large | 193.8 MP/s | 149.1 MP/s (image) | **1.30×** | 174.0 MP/s (c:pillow) | **1.11×** | 18.9 MB | 18.9 MB | exact |
+| pnm | decode | large | 959.4 MP/s | 964.5 MP/s (image) | 0.99× | 474.2 MP/s (c:pillow) | **2.02×** | 18.9 MB | 18.9 MB | exact |
+| png | encode | kodim23 | 2.8 MP/s | 89.8 MP/s (image) | 0.03× | 8.3 MP/s (c:pillow) | 0.34× | 4.7 MB | 2.1 MB | midas: round trip exact / zlib level 6 / adaptive filter / smallest colour type; image: round trip exact / fast deflate / adaptive filter; c:pillow: round trip exact / zlib level 6 / adaptive filter |
+| jpeg | encode | kodim23 | 22.4 MP/s | 17.8 MP/s (image) | **1.26×** | 272.5 MP/s (c:pillow) | 0.08× | 1.4 MB | 0.2 MB | midas: q90 4:4:4; image: q90 4:2:2; c:pillow: q90 4:2:0 |
+| webp | encode | kodim23 | 4.4 MP/s | 87.9 MP/s (image) | 0.05× | 1.0 MP/s (c:pillow) | **4.33×** | 7.1 MB | 2.1 MB | midas: round trip exact / lossless / no transforms; image: round trip exact / lossless; c:pillow: round trip exact / libwebp method 4 |
+| bmp | encode | kodim23 | 307.8 MP/s | 258.0 MP/s (image) | **1.19×** | 171.9 MP/s (c:pillow) | **1.79×** | 1.6 MB | 2.1 MB | midas: round trip exact / 32 bpp; image: round trip exact / 24 bpp; c:pillow: round trip exact / 24 bpp |
+| tiff | encode | kodim23 | 716.8 MP/s | 785.0 MP/s (image) | 0.91× | 165.8 MP/s (c:pillow) | **4.32×** | 1.6 MB | 2.0 MB | midas: round trip exact / uncompressed / RGBA; image: round trip exact / uncompressed; c:pillow: round trip exact / uncompressed |
+| qoi | encode | kodim23 | 61.1 MP/s | 113.2 MP/s (image) | 0.54× | – | – | 1.6 MB | 2.2 MB | midas: round trip exact; image: round trip exact |
+| tga | encode | kodim23 | 319.9 MP/s | 62.3 MP/s (image) | **5.14×** | 189.4 MP/s (c:pillow) | **1.69×** | 2.4 MB | 3.3 MB | midas: round trip exact / uncompressed; image: round trip exact / RLE; c:pillow: round trip exact / uncompressed |
+| pnm | encode | kodim23 | 193.9 MP/s | 1066.5 MP/s (image) | 0.18× | 212.2 MP/s (c:pillow) | 0.91× | 2.4 MB | 1.2 MB | midas: round trip exact / P6; image: round trip exact / P7 PAM; c:pillow: round trip exact / P6 |
+| png | encode | large | 3.0 MP/s | 87.3 MP/s (image) | 0.03× | 6.8 MP/s (c:pillow) | 0.44× | 61.3 MB | 18.1 MB | midas: round trip exact / zlib level 6 / adaptive filter / smallest colour type; image: round trip exact / fast deflate / adaptive filter; c:pillow: round trip exact / zlib level 6 / adaptive filter |
+| jpeg | encode | large | 23.8 MP/s | 21.1 MP/s (image) | **1.13×** | 286.6 MP/s (c:pillow) | 0.08× | 20.7 MB | 1.3 MB | midas: q90 4:4:4; image: q90 4:2:2; c:pillow: q90 4:2:0 |
+| webp | encode | large | 1.8 MP/s | 49.2 MP/s (image) | 0.04× | 0.9 MP/s (c:pillow) | **1.88×** | 55.8 MB | 33.6 MB | midas: round trip exact / lossless / no transforms; image: round trip exact / lossless; c:pillow: round trip exact / libwebp method 4 |
+| bmp | encode | large | 243.5 MP/s | 162.8 MP/s (image) | **1.50×** | 94.2 MP/s (c:pillow) | **2.58×** | 25.2 MB | 33.6 MB | midas: round trip exact / 32 bpp; image: round trip exact / 24 bpp; c:pillow: round trip exact / 24 bpp |
+| tiff | encode | large | 631.2 MP/s | 315.0 MP/s (image) | **2.00×** | 100.1 MP/s (c:pillow) | **6.30×** | 25.2 MB | 32.1 MB | midas: round trip exact / uncompressed / RGBA; image: round trip exact / uncompressed; c:pillow: round trip exact / uncompressed |
+| qoi | encode | large | 71.2 MP/s | 107.6 MP/s (image) | 0.66× | – | – | 25.2 MB | 32.1 MB | midas: round trip exact; image: round trip exact |
+| tga | encode | large | 277.2 MP/s | 41.2 MP/s (image) | **6.73×** | 92.9 MP/s (c:pillow) | **2.98×** | 37.7 MB | 52.4 MB | midas: round trip exact / uncompressed; image: round trip exact / RLE; c:pillow: round trip exact / uncompressed |
+| pnm | encode | large | 180.7 MP/s | 909.8 MP/s (image) | 0.20× | 98.8 MP/s (c:pillow) | **1.83×** | 37.7 MB | 18.9 MB | midas: round trip exact / P6; image: round trip exact / P7 PAM; c:pillow: round trip exact / P6 |
 
-- image decode, Midas ÷ Rust crates: **0.35×** (geometric mean of 40 cases; above 1 Midas is faster)
-- image encode, Midas ÷ Rust crates: **0.50×** (geometric mean of 16 cases; above 1 Midas is faster)
-- image decode, Midas ÷ C via Python: **0.35×** (geometric mean of 36 cases; above 1 Midas is faster)
-- image encode, Midas ÷ C via Python: **1.42×** (geometric mean of 14 cases; above 1 Midas is faster)
+- image decode, Midas ÷ Rust crates: **0.70×** (geometric mean of 40 cases; above 1 Midas is faster)
+- image encode, Midas ÷ Rust crates: **0.46×** (geometric mean of 16 cases; above 1 Midas is faster)
+- image decode, Midas ÷ C via Python: **0.72×** (geometric mean of 36 cases; above 1 Midas is faster)
+- image encode, Midas ÷ C via Python: **1.17×** (geometric mean of 14 cases; above 1 Midas is faster)
 
 ### Speed: audio
 
 | Format | Op | Input | Midas | Rust crate | Midas ÷ Rust | C via Python | Midas ÷ C | Peak Midas | Peak Rust | Note |
 |---|---|---|---:|---|---:|---|---:|---:|---:|---|
-| wav | decode | music | 1137.0 M samples/s | 280.2 M samples/s (symphonia) | **4.06×** | 1828.0 M samples/s (c:libsndfile) | 0.62× | 10.6 MB | 19.0 MB | exact vs symphonia; hound exact vs midas |
-| aiff | decode | music | 404.8 M samples/s | 290.3 M samples/s (symphonia) | **1.39×** | 1201.1 M samples/s (c:libsndfile) | 0.34× | 10.6 MB | 19.0 MB | exact vs symphonia; libsndfile exact vs wav |
-| flac | decode | music | 44.3 M samples/s | 112.5 M samples/s (symphonia) | 0.39× | 80.9 M samples/s (c:libsndfile) | 0.55× | 19.0 MB | 19.0 MB | exact vs symphonia; libsndfile exact vs wav |
-| mp3 | decode | music | 24.0 M samples/s | 64.1 M samples/s (symphonia) | 0.37× | 76.4 M samples/s (c:libsndfile) | 0.31× | 10.7 MB | 19.7 MB | max diff 1 LSB vs symphonia; sample counts match; libsndfile frames 2646000 vs wav 2646000 |
-| vorbis | decode | music | 22.1 M samples/s | 70.7 M samples/s (symphonia) | 0.31× | 54.8 M samples/s (c:libsndfile) | 0.40× | 12.2 MB | 15.9 MB | max diff 1 LSB vs symphonia; sample counts match; libsndfile frames 2646000 vs wav 2646000 |
-| wav | encode | music | 1684.5 M samples/s | 668.4 M samples/s (hound) | **2.52×** | 932.5 M samples/s (c:libsndfile) | **1.81×** | 10.6 MB | 21.2 MB | midas round trip exact; hound round trip exact; libsndfile round trip exact |
-| flac | encode | music | 4.1 M samples/s | 5.6 M samples/s (flacenc) | 0.74× | 20.1 M samples/s (c:libsndfile) | 0.21× | 6.0 MB | 64.1 MB | midas round trip exact; size 4676503 vs flacenc 4384705; flacenc symphonia cannot read it (unexpected end of file); round trip exact with midas; libsndfile round trip exact |
-| aiff | encode | music | 897.6 M samples/s | – | – | 189.5 M samples/s (c:libsndfile) | **4.74×** | 10.6 MB | – | midas round trip exact; libsndfile round trip exact |
+| wav | decode | music | 927.2 M samples/s | 234.6 M samples/s (symphonia) | **3.95×** | 1574.7 M samples/s (c:libsndfile) | 0.59× | 10.6 MB | 19.0 MB | exact vs symphonia; hound exact vs midas |
+| aiff | decode | music | 326.8 M samples/s | 202.5 M samples/s (symphonia) | **1.61×** | 1068.2 M samples/s (c:libsndfile) | 0.31× | 10.6 MB | 19.0 MB | exact vs symphonia; libsndfile exact vs wav |
+| flac | decode | music | 54.9 M samples/s | 87.0 M samples/s (symphonia) | 0.63× | 71.0 M samples/s (c:libsndfile) | 0.77× | 18.9 MB | 19.0 MB | exact vs symphonia; libsndfile exact vs wav |
+| mp3 | decode | music | 29.1 M samples/s | 51.3 M samples/s (symphonia) | 0.57× | 66.0 M samples/s (c:libsndfile) | 0.44× | 10.7 MB | 19.7 MB | max diff 1 LSB vs symphonia; sample counts match; libsndfile frames 2646000 vs wav 2646000 |
+| vorbis | decode | music | 34.9 M samples/s | 55.6 M samples/s (symphonia) | 0.63× | 45.4 M samples/s (c:libsndfile) | 0.77× | 12.6 MB | 15.9 MB | max diff 1 LSB vs symphonia; sample counts match; libsndfile frames 2646000 vs wav 2646000 |
+| wav | encode | music | 1336.2 M samples/s | 539.3 M samples/s (hound) | **2.48×** | 692.5 M samples/s (c:libsndfile) | **1.93×** | 10.6 MB | 21.2 MB | midas round trip exact; hound round trip exact; libsndfile round trip exact |
+| flac | encode | music | 2.5 M samples/s | 3.4 M samples/s (flacenc) | 0.72× | 16.8 M samples/s (c:libsndfile) | 0.15× | 6.0 MB | 64.1 MB | midas round trip exact; size 4676503 vs flacenc 4384705; flacenc symphonia cannot read it (unexpected end of file); round trip exact with midas; libsndfile round trip exact |
+| aiff | encode | music | 577.0 M samples/s | – | – | 146.9 M samples/s (c:libsndfile) | **3.93×** | 10.6 MB | – | midas round trip exact; libsndfile round trip exact |
 
-- audio decode, Midas ÷ Rust crates: **0.76×** (geometric mean of 5 cases; above 1 Midas is faster)
-- audio encode, Midas ÷ Rust crates: **1.37×** (geometric mean of 2 cases; above 1 Midas is faster)
-- audio decode, Midas ÷ C via Python: **0.43×** (geometric mean of 5 cases; above 1 Midas is faster)
-- audio encode, Midas ÷ C via Python: **1.21×** (geometric mean of 3 cases; above 1 Midas is faster)
+- audio decode, Midas ÷ Rust crates: **1.07×** (geometric mean of 5 cases; above 1 Midas is faster)
+- audio encode, Midas ÷ Rust crates: **1.33×** (geometric mean of 2 cases; above 1 Midas is faster)
+- audio decode, Midas ÷ C via Python: **0.54×** (geometric mean of 5 cases; above 1 Midas is faster)
+- audio encode, Midas ÷ C via Python: **1.03×** (geometric mean of 3 cases; above 1 Midas is faster)
 
 ### Speed: data
 
 | Format | Op | Input | Midas | Rust crate | Midas ÷ Rust | C via Python | Midas ÷ C | Peak Midas | Peak Rust | Note |
 |---|---|---|---:|---|---:|---|---:|---:|---:|---|
-| json | decode | records-1k | 83.0 MB/s | 75.7 MB/s (serde_json) | **1.10×** | 73.7 MB/s (c:cpython-json) | **1.13×** | 0.9 MB | 1.5 MB | same values; compact: CPython's C encoder only runs without indent |
-| json | encode | records-1k | 116.0 MB/s | 410.4 MB/s (serde_json) | 0.28× | 81.2 MB/s (c:cpython-json) | **1.43×** | 0.3 MB | 0.3 MB | both indent 2; round trip same; compact: CPython's C encoder only runs without indent |
-| yaml | decode | records-1k | 42.2 MB/s | 10.3 MB/s (serde_yaml) | **4.09×** | 1.8 MB/s (c:libyaml) | **23.60×** | 0.9 MB | 5.3 MB | same values; libyaml parses and emits; PyYAML builds the tree in Python |
-| yaml | encode | records-1k | 54.8 MB/s | 27.0 MB/s (serde_yaml) | **2.03×** | 2.0 MB/s (c:libyaml) | **27.16×** | 0.3 MB | 0.3 MB | round trip same; libyaml parses and emits; PyYAML builds the tree in Python |
-| toml | decode | records-1k | 29.9 MB/s | 24.4 MB/s (toml) | **1.23×** | – | – | 1.5 MB | 6.0 MB | same values |
-| toml | encode | records-1k | 191.3 MB/s | 44.2 MB/s (toml) | **4.32×** | – | – | 0.3 MB | 0.3 MB | round trip same |
-| csv | decode | records-1k | 57.3 MB/s | 176.9 MB/s (csv) | 0.32× | 54.2 MB/s (c:cpython-csv) | **1.06×** | 0.5 MB | 0.2 MB | csv keeps each row in one buffer and the header once; same values |
-| csv | encode | records-1k | 118.7 MB/s | 468.2 MB/s (csv) | 0.25× | 52.1 MB/s (c:cpython-csv) | **2.28×** | 0.1 MB | 0.1 MB | round trip same |
-| xml | decode | records-1k | 36.0 MB/s | 161.6 MB/s (roxmltree) | 0.22× | 42.7 MB/s (c:expat) | 0.84× | 1.1 MB | 1.2 MB | roxmltree borrows its text from the input; same values |
-| xml | encode | records-1k | 157.2 MB/s | 151.0 MB/s (quick-xml) | **1.04×** | – | – | 0.3 MB | 0.3 MB | quick-xml writes the roxmltree tree; both indent 2; round trip same |
-| json | decode | records-50k | 71.5 MB/s | 61.0 MB/s (serde_json) | **1.17×** | 58.1 MB/s (c:cpython-json) | **1.23×** | 46.3 MB | 74.1 MB | same values; compact: CPython's C encoder only runs without indent |
-| json | encode | records-50k | 98.4 MB/s | 227.5 MB/s (serde_json) | 0.43× | 65.6 MB/s (c:cpython-json) | **1.50×** | 16.8 MB | 16.8 MB | both indent 2; round trip same; compact: CPython's C encoder only runs without indent |
-| yaml | decode | records-50k | 38.4 MB/s | 9.6 MB/s (serde_yaml) | **4.01×** | 1.1 MB/s (c:libyaml) | **34.22×** | 44.5 MB | 308.8 MB | same values; libyaml parses and emits; PyYAML builds the tree in Python |
-| yaml | encode | records-50k | 50.7 MB/s | 25.9 MB/s (serde_yaml) | **1.96×** | 1.5 MB/s (c:libyaml) | **33.33×** | 8.4 MB | 8.4 MB | round trip same; libyaml parses and emits; PyYAML builds the tree in Python |
-| toml | decode | records-50k | 27.0 MB/s | 23.2 MB/s (toml) | **1.16×** | – | – | 78.5 MB | 303.4 MB | same values |
-| toml | encode | records-50k | 154.7 MB/s | 0.5 MB/s (toml) | **286.38×** | – | – | 8.4 MB | 17.6 MB | round trip same |
-| csv | decode | records-50k | 50.4 MB/s | 159.8 MB/s (csv) | 0.32× | 45.3 MB/s (c:cpython-csv) | **1.11×** | 25.9 MB | 10.9 MB | csv keeps each row in one buffer and the header once; same values |
-| csv | encode | records-50k | 103.8 MB/s | 313.6 MB/s (csv) | 0.33× | 48.6 MB/s (c:cpython-csv) | **2.14×** | 4.2 MB | 4.2 MB | round trip same |
-| xml | decode | records-50k | 34.1 MB/s | 131.2 MB/s (roxmltree) | 0.26× | 33.0 MB/s (c:expat) | **1.03×** | 57.8 MB | 60.5 MB | roxmltree borrows its text from the input; same values |
-| xml | encode | records-50k | 126.0 MB/s | 127.2 MB/s (quick-xml) | 0.99× | – | – | 20.4 MB | 18.9 MB | quick-xml writes the roxmltree tree; both indent 2; round trip same |
+| json | decode | records-1k | 64.4 MB/s | 40.5 MB/s (serde_json) | **1.59×** | 71.1 MB/s (c:cpython-json) | 0.91× | 0.9 MB | 1.5 MB | same values; compact: CPython's C encoder only runs without indent |
+| json | encode | records-1k | 64.7 MB/s | 127.6 MB/s (serde_json) | 0.51× | 75.5 MB/s (c:cpython-json) | 0.86× | 0.3 MB | 0.3 MB | both indent 2; round trip same; compact: CPython's C encoder only runs without indent |
+| yaml | decode | records-1k | 29.2 MB/s | 5.2 MB/s (serde_yaml) | **5.63×** | 1.5 MB/s (c:libyaml) | **19.84×** | 0.9 MB | 5.3 MB | same values; libyaml parses and emits; PyYAML builds the tree in Python |
+| yaml | encode | records-1k | 42.8 MB/s | 18.8 MB/s (serde_yaml) | **2.28×** | 1.6 MB/s (c:libyaml) | **26.58×** | 0.3 MB | 0.3 MB | round trip same; libyaml parses and emits; PyYAML builds the tree in Python |
+| toml | decode | records-1k | 21.0 MB/s | 18.4 MB/s (toml) | **1.14×** | – | – | 1.5 MB | 6.0 MB | same values |
+| toml | encode | records-1k | 158.1 MB/s | 32.0 MB/s (toml) | **4.94×** | – | – | 0.3 MB | 0.3 MB | round trip same |
+| csv | decode | records-1k | 249.5 MB/s | 168.8 MB/s (csv) | **1.48×** | 53.6 MB/s (c:cpython-csv) | **4.66×** | 0.4 MB | 0.2 MB | csv keeps each row in one buffer and the header once; same values |
+| csv | encode | records-1k | 108.0 MB/s | 463.5 MB/s (csv) | 0.23× | 50.3 MB/s (c:cpython-csv) | **2.15×** | 0.1 MB | 0.1 MB | round trip same |
+| xml | decode | records-1k | 96.2 MB/s | 143.0 MB/s (roxmltree) | 0.67× | 35.4 MB/s (c:expat) | **2.72×** | 0.6 MB | 1.2 MB | roxmltree borrows its text from the input; same values |
+| xml | encode | records-1k | 120.5 MB/s | 120.9 MB/s (quick-xml) | 1.00× | – | – | 0.3 MB | 0.3 MB | quick-xml writes the roxmltree tree; both indent 2; round trip same |
+| json | decode | records-50k | 55.3 MB/s | 44.0 MB/s (serde_json) | **1.26×** | 46.0 MB/s (c:cpython-json) | **1.20×** | 46.3 MB | 74.1 MB | same values; compact: CPython's C encoder only runs without indent |
+| json | encode | records-50k | 71.2 MB/s | 172.3 MB/s (serde_json) | 0.41× | 62.3 MB/s (c:cpython-json) | **1.14×** | 16.8 MB | 16.8 MB | both indent 2; round trip same; compact: CPython's C encoder only runs without indent |
+| yaml | decode | records-50k | 29.4 MB/s | 7.3 MB/s (serde_yaml) | **4.02×** | 1.0 MB/s (c:libyaml) | **30.88×** | 44.5 MB | 308.8 MB | same values; libyaml parses and emits; PyYAML builds the tree in Python |
+| yaml | encode | records-50k | 35.4 MB/s | 21.1 MB/s (serde_yaml) | **1.68×** | 1.3 MB/s (c:libyaml) | **28.21×** | 8.4 MB | 8.4 MB | round trip same; libyaml parses and emits; PyYAML builds the tree in Python |
+| toml | decode | records-50k | 23.6 MB/s | 18.6 MB/s (toml) | **1.27×** | – | – | 78.5 MB | 303.4 MB | same values |
+| toml | encode | records-50k | 126.0 MB/s | 0.4 MB/s (toml) | **346.07×** | – | – | 8.4 MB | 17.6 MB | round trip same |
+| csv | decode | records-50k | 165.6 MB/s | 131.6 MB/s (csv) | **1.26×** | 36.8 MB/s (c:cpython-csv) | **4.50×** | 21.7 MB | 10.9 MB | csv keeps each row in one buffer and the header once; same values |
+| csv | encode | records-50k | 85.3 MB/s | 268.1 MB/s (csv) | 0.32× | 40.5 MB/s (c:cpython-csv) | **2.11×** | 4.2 MB | 4.2 MB | round trip same |
+| xml | decode | records-50k | 80.4 MB/s | 106.5 MB/s (roxmltree) | 0.75× | 30.6 MB/s (c:expat) | **2.62×** | 31.5 MB | 60.5 MB | roxmltree borrows its text from the input; same values |
+| xml | encode | records-50k | 110.6 MB/s | 95.7 MB/s (quick-xml) | **1.16×** | – | – | 20.4 MB | 18.9 MB | quick-xml writes the roxmltree tree; both indent 2; round trip same |
 
-- data decode, Midas ÷ Rust crates: **0.84×** (geometric mean of 10 cases; above 1 Midas is faster)
-- data encode, Midas ÷ Rust crates: **1.49×** (geometric mean of 10 cases; above 1 Midas is faster)
-- data decode, Midas ÷ C via Python: **2.41×** (geometric mean of 8 cases; above 1 Midas is faster)
-- data encode, Midas ÷ C via Python: **4.60×** (geometric mean of 6 cases; above 1 Midas is faster)
+- data decode, Midas ÷ Rust crates: **1.51×** (geometric mean of 10 cases; above 1 Midas is faster)
+- data encode, Midas ÷ Rust crates: **1.61×** (geometric mean of 10 cases; above 1 Midas is faster)
+- data decode, Midas ÷ C via Python: **4.22×** (geometric mean of 8 cases; above 1 Midas is faster)
+- data encode, Midas ÷ C via Python: **3.86×** (geometric mean of 6 cases; above 1 Midas is faster)
 
 ### Conformance suites
 
@@ -256,43 +257,43 @@ Truncated, byte-flipped and size-field-bombed copies of the test corpus, plus on
 
 | Format | Lib | Cases | Ok | Error | Panic | Timeout | Over memory | Crash | Max ms |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| png | midas | 1008 | 0 | 1008 | 0 | 0 | 0 | 0 | 83 |
-| png | image | 1008 | 50 | 958 | 0 | 0 | 0 | 0 | 97 |
-| jpeg | midas | 448 | 181 | 267 | 0 | 0 | 0 | 0 | 80 |
-| jpeg | image | 448 | 350 | 98 | 0 | 0 | 0 | 0 | 87 |
-| webp | midas | 448 | 188 | 260 | 0 | 0 | 0 | 0 | 68 |
-| webp | image | 448 | 191 | 257 | 0 | 0 | 0 | 0 | 75 |
-| bmp | midas | 336 | 275 | 61 | 0 | 0 | 0 | 0 | 50 |
-| bmp | image | 336 | 275 | 61 | 0 | 0 | 0 | 0 | 52 |
-| gif | midas | 224 | 160 | 64 | 0 | 0 | 0 | 0 | 44 |
-| gif | image | 224 | 162 | 62 | 0 | 0 | 0 | 0 | 44 |
-| tiff | midas | 784 | 397 | 387 | 0 | 0 | 0 | 0 | 64 |
-| tiff | image | 784 | 332 | 452 | 0 | 0 | 0 | 0 | 61 |
-| ico | midas | 224 | 92 | 132 | 0 | 0 | 0 | 0 | 47 |
-| ico | image | 224 | 94 | 130 | 0 | 0 | 0 | 0 | 43 |
-| pnm | midas | 560 | 465 | 95 | 0 | 0 | 0 | 0 | 81 |
-| pnm | image | 560 | 466 | 94 | 0 | 0 | 0 | 0 | 87 |
-| qoi | midas | 224 | 111 | 113 | 0 | 0 | 0 | 0 | 69 |
-| qoi | image | 224 | 77 | 147 | 0 | 0 | 0 | 0 | 71 |
-| tga | midas | 560 | 431 | 129 | 0 | 0 | 0 | 0 | 53 |
-| tga | image | 560 | 460 | 100 | 0 | 0 | 0 | 0 | 59 |
-| wav | midas | 560 | 454 | 106 | 0 | 0 | 0 | 0 | 70 |
-| wav | symphonia | 560 | 450 | 110 | 0 | 0 | 0 | 0 | 71 |
-| aiff | midas | 448 | 355 | 93 | 0 | 0 | 0 | 0 | 232 |
+| png | midas | 1008 | 0 | 1008 | 0 | 0 | 0 | 0 | 48 |
+| png | image | 1008 | 50 | 958 | 0 | 0 | 0 | 0 | 50 |
+| jpeg | midas | 448 | 181 | 267 | 0 | 0 | 0 | 0 | 82 |
+| jpeg | image | 448 | 350 | 98 | 0 | 0 | 0 | 0 | 80 |
+| webp | midas | 448 | 188 | 260 | 0 | 0 | 0 | 0 | 47 |
+| webp | image | 448 | 191 | 257 | 0 | 0 | 0 | 0 | 52 |
+| bmp | midas | 336 | 275 | 61 | 0 | 0 | 0 | 0 | 47 |
+| bmp | image | 336 | 275 | 61 | 0 | 0 | 0 | 0 | 53 |
+| gif | midas | 224 | 160 | 64 | 0 | 0 | 0 | 0 | 52 |
+| gif | image | 224 | 162 | 62 | 0 | 0 | 0 | 0 | 54 |
+| tiff | midas | 784 | 397 | 387 | 0 | 0 | 0 | 0 | 141 |
+| tiff | image | 784 | 332 | 452 | 0 | 0 | 0 | 0 | 174 |
+| ico | midas | 224 | 92 | 132 | 0 | 0 | 0 | 0 | 179 |
+| ico | image | 224 | 94 | 130 | 0 | 0 | 0 | 0 | 131 |
+| pnm | midas | 560 | 465 | 95 | 0 | 0 | 0 | 0 | 48 |
+| pnm | image | 560 | 466 | 94 | 0 | 0 | 0 | 0 | 49 |
+| qoi | midas | 224 | 111 | 113 | 0 | 0 | 0 | 0 | 42 |
+| qoi | image | 224 | 77 | 147 | 0 | 0 | 0 | 0 | 45 |
+| tga | midas | 560 | 431 | 129 | 0 | 0 | 0 | 0 | 56 |
+| tga | image | 560 | 460 | 100 | 0 | 0 | 0 | 0 | 47 |
+| wav | midas | 560 | 454 | 106 | 0 | 0 | 0 | 0 | 43 |
+| wav | symphonia | 560 | 450 | 110 | 0 | 0 | 0 | 0 | 48 |
+| aiff | midas | 448 | 355 | 93 | 0 | 0 | 0 | 0 | 273 |
 | aiff | symphonia | 448 | 356 | 92 | 0 | 0 | 0 | 0 | 281 |
-| flac | midas | 224 | 154 | 70 | 0 | 0 | 0 | 0 | 65 |
-| flac | symphonia | 224 | 188 | 36 | 0 | 0 | 0 | 0 | 60 |
-| mp3 | midas | 112 | 109 | 3 | 0 | 0 | 0 | 0 | 240 |
-| mp3 | symphonia | 112 | 105 | 7 | 0 | 0 | 0 | 0 | 279 |
-| vorbis | midas | 112 | 1 | 111 | 0 | 0 | 0 | 0 | 63 |
-| vorbis | symphonia | 112 | 1 | 111 | 0 | 0 | 0 | 0 | 55 |
-| json | midas | 113 | 8 | 105 | 0 | 0 | 0 | 0 | 93 |
-| json | serde_json | 113 | 8 | 105 | 0 | 0 | 0 | 0 | 97 |
-| yaml | midas | 113 | 23 | 90 | 0 | 0 | 0 | 0 | 51 |
-| yaml | serde_yaml | 113 | 23 | 90 | 0 | 0 | 0 | 0 | 671 |
-| toml | midas | 113 | 18 | 95 | 0 | 0 | 0 | 0 | 53 |
-| toml | toml | 113 | 19 | 94 | 0 | 0 | 0 | 0 | 49 |
-| csv | midas | 224 | 51 | 173 | 0 | 0 | 0 | 0 | 49 |
-| csv | csv | 224 | 47 | 177 | 0 | 0 | 0 | 0 | 56 |
-| xml | midas | 113 | 9 | 104 | 0 | 0 | 0 | 0 | 58 |
-| xml | roxmltree | 113 | 11 | 102 | 0 | 0 | 0 | 0 | 54 |
+| flac | midas | 224 | 154 | 70 | 0 | 0 | 0 | 0 | 43 |
+| flac | symphonia | 224 | 188 | 36 | 0 | 0 | 0 | 0 | 43 |
+| mp3 | midas | 112 | 109 | 3 | 0 | 0 | 0 | 0 | 43 |
+| mp3 | symphonia | 112 | 105 | 7 | 0 | 0 | 0 | 0 | 44 |
+| vorbis | midas | 112 | 1 | 111 | 0 | 0 | 0 | 0 | 41 |
+| vorbis | symphonia | 112 | 1 | 111 | 0 | 0 | 0 | 0 | 41 |
+| json | midas | 113 | 8 | 105 | 0 | 0 | 0 | 0 | 43 |
+| json | serde_json | 113 | 8 | 105 | 0 | 0 | 0 | 0 | 42 |
+| yaml | midas | 113 | 23 | 90 | 0 | 0 | 0 | 0 | 46 |
+| yaml | serde_yaml | 113 | 23 | 90 | 0 | 0 | 0 | 0 | 610 |
+| toml | midas | 113 | 18 | 95 | 0 | 0 | 0 | 0 | 44 |
+| toml | toml | 113 | 19 | 94 | 0 | 0 | 0 | 0 | 42 |
+| csv | midas | 336 | 132 | 204 | 0 | 0 | 0 | 0 | 44 |
+| csv | csv | 336 | 53 | 283 | 0 | 0 | 0 | 0 | 46 |
+| xml | midas | 113 | 9 | 104 | 0 | 0 | 0 | 0 | 41 |
+| xml | roxmltree | 113 | 11 | 102 | 0 | 0 | 0 | 0 | 46 |
