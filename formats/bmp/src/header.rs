@@ -69,6 +69,9 @@ pub(crate) struct InfoHeader {
     pub masks: Option<RawMasks>,
     pub header_end: usize,
     pub palette_offset: usize,
+    /// `biXPelsPerMeter` and `biYPelsPerMeter` as dots per inch; none when
+    /// either is 0 or negative, or the header is too short to hold them.
+    pub dpi: Option<(f32, f32)>,
 }
 
 /// `Corrupt("bmp: bad signature")` for `input.len() < 2 || input[..2] != b"BM"`;
@@ -124,6 +127,7 @@ pub(crate) fn parse_info_header(input: &[u8]) -> Result<InfoHeader> {
             masks: None,
             header_end,
             palette_offset: header_end,
+            dpi: None,
         });
     }
 
@@ -206,6 +210,10 @@ pub(crate) fn parse_info_header(input: &[u8]) -> Result<InfoHeader> {
         masks,
         header_end,
         palette_offset,
+        dpi: (header_end >= 46)
+            .then(|| (le_i32(input, 38), le_i32(input, 42)))
+            .filter(|&(x, y)| x > 0 && y > 0)
+            .map(|(x, y)| (x as f32 * 0.0254, y as f32 * 0.0254)),
     })
 }
 

@@ -38,6 +38,7 @@ impl Decoder for WebpDecoder {
             return Err(Error::Corrupt("webp: canvas size mismatch"));
         }
         let mut image = Image::new(ImageBuffer::rgba8(width, height, bytes)?);
+        image.meta.icc = container.icc.map(<[u8]>::to_vec);
         if let Some(blob) = container.exif {
             image.meta.orientation = exif::orientation(blob);
             image.meta.exif = Some(blob.to_vec());

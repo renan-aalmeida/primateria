@@ -15,7 +15,10 @@ pub(crate) const ORIENTATION: u16 = 274;
 pub(crate) const SAMPLES_PER_PIXEL: u16 = 277;
 pub(crate) const ROWS_PER_STRIP: u16 = 278;
 pub(crate) const STRIP_BYTE_COUNTS: u16 = 279;
+pub(crate) const X_RESOLUTION: u16 = 282;
+pub(crate) const Y_RESOLUTION: u16 = 283;
 pub(crate) const PLANAR_CONFIGURATION: u16 = 284;
+pub(crate) const RESOLUTION_UNIT: u16 = 296;
 pub(crate) const PREDICTOR: u16 = 317;
 pub(crate) const COLOR_MAP: u16 = 320;
 pub(crate) const TILE_WIDTH: u16 = 322;
@@ -27,6 +30,7 @@ pub(crate) const SAMPLE_FORMAT: u16 = 339;
 pub(crate) const YCBCR_COEFFICIENTS: u16 = 529;
 pub(crate) const YCBCR_SUBSAMPLING: u16 = 530;
 pub(crate) const REFERENCE_BLACK_WHITE: u16 = 532;
+pub(crate) const ICC_PROFILE: u16 = 34675;
 
 pub(crate) const TYPE_BYTE: u16 = 1; // size 1
 pub(crate) const TYPE_ASCII: u16 = 2; // size 1
@@ -178,6 +182,17 @@ impl<'a> Ifd<'a> {
             _ => return Err(Error::Corrupt("tiff: tag type")),
         };
         Ok(Some(values))
+    }
+
+    /// The raw bytes of a BYTE or UNDEFINED tag.
+    pub(crate) fn bytes(&self, tag: u16) -> Result<Option<&[u8]>> {
+        let Some(entry) = self.find(tag) else {
+            return Ok(None);
+        };
+        if !matches!(entry.field_type, TYPE_BYTE | TYPE_UNDEFINED) {
+            return Err(Error::Corrupt("tiff: tag type"));
+        }
+        self.entry_bytes(entry).map(Some)
     }
 
     /// RATIONAL values as `numerator / denominator`; a zero denominator is

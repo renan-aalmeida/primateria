@@ -15,7 +15,9 @@ const GREEN_ALPHABET: usize = 256 + 24 + CACHE_SIZE;
 const DISTANCE_ALPHABET: usize = 40;
 const MAX_DIMENSION: u32 = 16_384;
 
-/// Writes `Object::Image` as a lossless VP8L WebP.
+/// Writes `Object::Image` as a lossless VP8L WebP. With `meta.exif` or an
+/// RGB `meta.icc` the file is extended (`VP8X`) and carries them as `EXIF`
+/// and `ICCP` chunks.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WebpEncoder;
 
@@ -38,7 +40,29 @@ impl Encoder for WebpEncoder {
         let pixels = pack_argb(&buffer.to_format(PixelFormat::Rgba8)?.data);
         let alpha_is_used = pixels.iter().any(|pixel| pixel >> 24 != 255);
         let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, &pixels);
-        container(payload)
+        // Lossless WebP is RGB(A), so only an RGB profile describes it.
+        let icc = image
+            .meta
+            .icc
+            .as_deref()
+            .filter(|_| image.meta.icc_colour_space() == Some(*b"RGB "));
+        let exif = image.meta.exif.as_deref();
+        if icc.is_none() && exif.is_none() {
+            return container(&[(*b"VP8L", &payload)]);
+        }
+        // VP8X: flags (ICC 0x20, alpha 0x10, EXIF 0x08), 3 reserved bytes,
+        // then the canvas width and height less one, 24-bit little-endian.
+        let flags = (0x20 * u8::from(icc.is_some()))
+            | (0x10 * u8::from(alpha_is_used))
+            | (0x08 * u8::from(exif.is_some()));
+        let mut vp8x = vec![flags, 0, 0, 0];
+        vp8x.extend_from_slice(&(buffer.width - 1).to_le_bytes()[..3]);
+        vp8x.extend_from_slice(&(buffer.height - 1).to_le_bytes()[..3]);
+        let mut chunks: Vec<([u8; 4], &[u8])> = vec![(*b"VP8X", &vp8x)];
+        chunks.extend(icc.map(|icc| (*b"ICCP", icc)));
+        chunks.push((*b"VP8L", &payload));
+        chunks.extend(exif.map(|exif| (*b"EXIF", exif)));
+        container(&chunks)
     }
 }
 
@@ -254,25 +278,26 @@ fn emit_tokens(writer: &mut BitWriter, width: u32, pixels: &[u32], alphabets: &A
     }
 }
 
-/// Wraps a VP8L payload in `RIFF | size | WEBP | VP8L | length | payload | pad`.
-fn container(payload: Vec<u8>) -> Result<Vec<u8>> {
-    let payload_len = u32::try_from(payload.len())
-        .map_err(|_| Error::LimitExceeded("webp: payload too large"))?;
-    let padding = u32::from(!payload.len().is_multiple_of(2));
-    let riff_size = payload_len
-        .checked_add(12)
-        .and_then(|size| size.checked_add(padding))
-        .ok_or(Error::LimitExceeded("webp: payload too large"))?;
+/// `RIFF | size | WEBP`, then each chunk as `fourcc | length | data | pad`.
+fn container(chunks: &[([u8; 4], &[u8])]) -> Result<Vec<u8>> {
+    let too_large = || Error::LimitExceeded("webp: payload too large");
+    let body: usize = chunks
+        .iter()
+        .map(|(_, data)| 8 + data.len().next_multiple_of(2))
+        .sum();
+    let riff_size = u32::try_from(body + 4).map_err(|_| too_large())?;
 
-    let mut out = Vec::with_capacity(12 + 8 + payload.len() + padding as usize);
+    let mut out = Vec::with_capacity(8 + riff_size as usize);
     out.extend_from_slice(b"RIFF");
     out.extend_from_slice(&riff_size.to_le_bytes());
     out.extend_from_slice(b"WEBP");
-    out.extend_from_slice(b"VP8L");
-    out.extend_from_slice(&payload_len.to_le_bytes());
-    out.extend_from_slice(&payload);
-    if padding != 0 {
-        out.push(0);
+    for (fourcc, data) in chunks {
+        out.extend_from_slice(fourcc);
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(data);
+        if data.len() % 2 == 1 {
+            out.push(0);
+        }
     }
     Ok(out)
 }

@@ -1,11 +1,8 @@
 //! Encoder: one deterministic shape, baseline little-endian uncompressed TIFF.
 
-use midas_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
-
-pub(crate) const PIXELS_OFFSET_RGB8: u32 = 140;
-pub(crate) const PIXELS_OFFSET_RGBA8: u32 = 154;
-pub(crate) const BITS_OFFSET_RGB8: u32 = 134;
-pub(crate) const BITS_OFFSET_RGBA8: u32 = 146;
+use midas_core::{
+    EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
+};
 
 const TAG_IMAGE_WIDTH: u16 = 256;
 const TAG_IMAGE_LENGTH: u16 = 257;
@@ -16,11 +13,17 @@ const TAG_STRIP_OFFSETS: u16 = 273;
 const TAG_SAMPLES_PER_PIXEL: u16 = 277;
 const TAG_ROWS_PER_STRIP: u16 = 278;
 const TAG_STRIP_BYTE_COUNTS: u16 = 279;
+const TAG_X_RESOLUTION: u16 = 282;
+const TAG_Y_RESOLUTION: u16 = 283;
 const TAG_PLANAR_CONFIGURATION: u16 = 284;
+const TAG_RESOLUTION_UNIT: u16 = 296;
 const TAG_EXTRA_SAMPLES: u16 = 338;
+const TAG_ICC_PROFILE: u16 = 34675;
 
 const TYPE_SHORT: u16 = 3;
 const TYPE_LONG: u16 = 4;
+const TYPE_RATIONAL: u16 = 5;
+const TYPE_UNDEFINED: u16 = 7;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TiffEncoder;
@@ -30,6 +33,9 @@ impl Encoder for TiffEncoder {
     /// other `PixelFormat` is
     /// `UnsupportedFeature("tiff: only Rgb8 and Rgba8 input is supported")`,
     /// and a non-image object is `ClassMismatch`.
+    ///
+    /// `meta.dpi` becomes `XResolution`/`YResolution` in inches and an RGB
+    /// `meta.icc` the `ICCProfile` tag; `meta.exif` is not written.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.image()?;
         let format = match image.buffer.format {
@@ -38,7 +44,13 @@ impl Encoder for TiffEncoder {
             other => other,
         };
         let buffer = image.buffer.to_format(format)?;
-        encode_image(buffer.width, buffer.height, buffer.format, &buffer.data)
+        encode_image(
+            buffer.width,
+            buffer.height,
+            buffer.format,
+            &buffer.data,
+            &image.meta,
+        )
     }
 }
 
@@ -49,6 +61,7 @@ pub(crate) fn encode_image(
     height: u32,
     format: PixelFormat,
     data: &[u8],
+    meta: &Metadata,
 ) -> Result<Vec<u8>> {
     if width == 0 || height == 0 {
         return Err(Error::Corrupt("dimensions: zero"));
@@ -78,62 +91,79 @@ pub(crate) fn encode_image(
     let height_short =
         u16::try_from(height).map_err(|_| Error::Corrupt("tiff: image too large"))?;
     let pixel_bytes = pixel_count as u32;
-    let (bits_offset, pixels_offset, entry_count) = if samples == 3 {
-        (BITS_OFFSET_RGB8, PIXELS_OFFSET_RGB8, 10u16)
-    } else {
-        (BITS_OFFSET_RGBA8, PIXELS_OFFSET_RGBA8, 11u16)
-    };
-    let total = pixels_offset
-        .checked_add(pixel_bytes)
-        .ok_or(Error::Corrupt("tiff: image too large"))?;
+
+    let bits: Vec<u8> = (0..samples).flat_map(|_| 8u16.to_le_bytes()).collect();
+    let mut fields = vec![
+        Field::inline(TAG_IMAGE_WIDTH, TYPE_SHORT, u32::from(width_short)),
+        Field::inline(TAG_IMAGE_LENGTH, TYPE_SHORT, u32::from(height_short)),
+        Field::data(TAG_BITS_PER_SAMPLE, TYPE_SHORT, samples, bits),
+        Field::inline(TAG_COMPRESSION, TYPE_SHORT, 1),
+        Field::inline(TAG_PHOTOMETRIC, TYPE_SHORT, 2),
+        // The strip offset is set once the size of the IFD and its data is known.
+        Field::inline(TAG_STRIP_OFFSETS, TYPE_LONG, 0),
+        Field::inline(TAG_SAMPLES_PER_PIXEL, TYPE_SHORT, samples),
+        Field::inline(TAG_ROWS_PER_STRIP, TYPE_LONG, u32::from(height_short)),
+        Field::inline(TAG_STRIP_BYTE_COUNTS, TYPE_LONG, pixel_bytes),
+    ];
+    let dpi = meta.dpi.filter(|&(x, y)| x >= 0.005 && y >= 0.005);
+    if let Some((x, y)) = dpi {
+        fields.push(Field::data(TAG_X_RESOLUTION, TYPE_RATIONAL, 1, rational(x)));
+        fields.push(Field::data(TAG_Y_RESOLUTION, TYPE_RATIONAL, 1, rational(y)));
+    }
+    fields.push(Field::inline(TAG_PLANAR_CONFIGURATION, TYPE_SHORT, 1));
+    if dpi.is_some() {
+        fields.push(Field::inline(TAG_RESOLUTION_UNIT, TYPE_SHORT, 2)); // inch
+    }
+    if samples == 4 {
+        fields.push(Field::inline(TAG_EXTRA_SAMPLES, TYPE_SHORT, 2));
+    }
+    // Photometric 2 is RGB, so only an RGB profile describes it.
+    if let Some(profile) = meta
+        .icc
+        .as_deref()
+        .filter(|_| meta.icc_colour_space() == Some(*b"RGB "))
+    {
+        let count =
+            u32::try_from(profile.len()).map_err(|_| Error::Corrupt("tiff: image too large"))?;
+        fields.push(Field::data(
+            TAG_ICC_PROFILE,
+            TYPE_UNDEFINED,
+            count,
+            profile.to_vec(),
+        ));
+    }
+
+    // Header, IFD, then each out-of-line value on a word boundary, then the pixels.
+    let too_large = || Error::Corrupt("tiff: image too large");
+    let ifd_end = 8 + 2 + 12 * fields.len() as u32 + 4;
+    let mut data_end = ifd_end;
+    for field in &mut fields {
+        if let Some(data) = &field.data {
+            field.value = data_end;
+            let len = u32::try_from(data.len().next_multiple_of(2)).map_err(|_| too_large())?;
+            data_end = data_end.checked_add(len).ok_or_else(too_large)?;
+        }
+    }
+    fields[5].value = data_end;
+    let total = data_end.checked_add(pixel_bytes).ok_or_else(too_large)?;
     let mut out = Vec::with_capacity(total as usize);
 
     out.extend_from_slice(b"II");
     push_u16(&mut out, 42);
     push_u32(&mut out, 8);
-    push_u16(&mut out, entry_count);
-
-    push_entry(
-        &mut out,
-        TAG_IMAGE_WIDTH,
-        TYPE_SHORT,
-        1,
-        u32::from(width_short),
-    );
-    push_entry(
-        &mut out,
-        TAG_IMAGE_LENGTH,
-        TYPE_SHORT,
-        1,
-        u32::from(height_short),
-    );
-    push_entry(
-        &mut out,
-        TAG_BITS_PER_SAMPLE,
-        TYPE_SHORT,
-        samples,
-        bits_offset,
-    );
-    push_entry(&mut out, TAG_COMPRESSION, TYPE_SHORT, 1, 1);
-    push_entry(&mut out, TAG_PHOTOMETRIC, TYPE_SHORT, 1, 2);
-    push_entry(&mut out, TAG_STRIP_OFFSETS, TYPE_LONG, 1, pixels_offset);
-    push_entry(&mut out, TAG_SAMPLES_PER_PIXEL, TYPE_SHORT, 1, samples);
-    push_entry(
-        &mut out,
-        TAG_ROWS_PER_STRIP,
-        TYPE_LONG,
-        1,
-        u32::from(height_short),
-    );
-    push_entry(&mut out, TAG_STRIP_BYTE_COUNTS, TYPE_LONG, 1, pixel_bytes);
-    push_entry(&mut out, TAG_PLANAR_CONFIGURATION, TYPE_SHORT, 1, 1);
-    if samples == 4 {
-        push_entry(&mut out, TAG_EXTRA_SAMPLES, TYPE_SHORT, 1, 2);
+    push_u16(&mut out, fields.len() as u16);
+    for field in &fields {
+        push_u16(&mut out, field.tag);
+        push_u16(&mut out, field.field_type);
+        push_u32(&mut out, field.count);
+        push_u32(&mut out, field.value);
     }
     push_u32(&mut out, 0);
-
-    for _ in 0..samples {
-        push_u16(&mut out, 8);
+    for data in fields.iter().filter_map(|field| field.data.as_deref()) {
+        out.extend_from_slice(data);
+        if data.len() % 2 == 1 {
+            out.push(0);
+        }
     }
     out.extend_from_slice(data);
 
@@ -141,11 +171,42 @@ pub(crate) fn encode_image(
     Ok(out)
 }
 
-fn push_entry(out: &mut Vec<u8>, tag: u16, field_type: u16, count: u32, value: u32) {
-    push_u16(out, tag);
-    push_u16(out, field_type);
-    push_u32(out, count);
-    push_u32(out, value);
+/// One IFD entry; `data` is a value too long for the 4-byte field, and
+/// `value` then becomes its offset.
+struct Field {
+    tag: u16,
+    field_type: u16,
+    count: u32,
+    value: u32,
+    data: Option<Vec<u8>>,
+}
+
+impl Field {
+    fn inline(tag: u16, field_type: u16, value: u32) -> Self {
+        Field {
+            tag,
+            field_type,
+            count: 1,
+            value,
+            data: None,
+        }
+    }
+
+    fn data(tag: u16, field_type: u16, count: u32, data: Vec<u8>) -> Self {
+        Field {
+            tag,
+            field_type,
+            count,
+            value: 0,
+            data: Some(data),
+        }
+    }
+}
+
+/// `dpi` as a RATIONAL in hundredths.
+fn rational(dpi: f32) -> Vec<u8> {
+    let hundredths = (f64::from(dpi) * 100.0).round().min(f64::from(u32::MAX)) as u32;
+    [hundredths.to_le_bytes(), 100u32.to_le_bytes()].concat()
 }
 
 fn push_u16(out: &mut Vec<u8>, value: u16) {
@@ -330,7 +391,7 @@ mod tests {
     #[test]
     fn rejects_zero_dimensions() {
         assert!(matches!(
-            encode_image(0, 1, PixelFormat::Rgb8, &[]),
+            encode_image(0, 1, PixelFormat::Rgb8, &[], &Metadata::default()),
             Err(Error::Corrupt("dimensions: zero"))
         ));
     }
@@ -338,7 +399,7 @@ mod tests {
     #[test]
     fn rejects_pixel_count_above_u32() {
         assert!(matches!(
-            encode_image(65536, 65536, PixelFormat::Rgba8, &[]),
+            encode_image(65536, 65536, PixelFormat::Rgba8, &[], &Metadata::default()),
             Err(Error::Corrupt("tiff: image too large"))
         ));
     }
@@ -346,7 +407,7 @@ mod tests {
     #[test]
     fn rejects_size_mismatch() {
         assert!(matches!(
-            encode_image(2, 2, PixelFormat::Rgb8, &[0; 11]),
+            encode_image(2, 2, PixelFormat::Rgb8, &[0; 11], &Metadata::default()),
             Err(Error::Corrupt("tiff: pixel data size mismatch"))
         ));
     }
