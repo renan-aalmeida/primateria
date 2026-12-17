@@ -310,6 +310,10 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Ods,
                 Box::new(primateria_format_office::OdsDecoder),
+            )
+            .register_encoder(
+                FormatId::Ods,
+                Box::new(primateria_format_office::OdsEncoder),
             );
     }
 

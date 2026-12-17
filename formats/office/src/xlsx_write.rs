@@ -307,7 +307,7 @@ fn cell(out: &mut String, at: &str, value: &Value<'_>, strings: &mut Strings) ->
 
 /// The shortest text that reads back as `float`, in the forms `xsd:double`
 /// allows.
-fn number(float: f64) -> String {
+pub(crate) fn number(float: f64) -> String {
     let magnitude = float.abs();
     if magnitude != 0.0 && !(1e-5..1e15).contains(&magnitude) {
         format!("{float:e}")
