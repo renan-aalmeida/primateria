@@ -32,6 +32,26 @@ jobs:
       # The README promises the core and format crates build for wasm32.
       - run: cargo build -p primateria-wasm --target wasm32-unknown-unknown
 
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: check
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+      # `cargo publish --workspace` needs cargo 1.90 or later; the check job keeps the 1.88 MSRV honest.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Docs build without warnings
+        run: cargo doc --no-deps --workspace
+        env:
+          RUSTDOCFLAGS: -D warnings
+      # Packages every published crate and builds each from its package, as crates.io will.
+      - name: Publish dry run
+        run: cargo publish --workspace --dry-run
+
   fuzz:
     runs-on: ubuntu-latest
     timeout-minutes: 25
