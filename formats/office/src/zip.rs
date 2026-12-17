@@ -40,7 +40,11 @@ impl<'a> Archive<'a> {
     pub(crate) fn open(input: &'a [u8]) -> Result<Self> {
         // The end record is 22 bytes plus a comment of up to 65535.
         let earliest = input.len().saturating_sub(22 + 65_535);
-        let eocd = (earliest..=input.len().saturating_sub(22))
+        let last = input
+            .len()
+            .checked_sub(22)
+            .ok_or(corrupt("zip: no end of central directory"))?;
+        let eocd = (earliest..=last)
             .rev()
             .find(|&at| u32_at(input, at) == Some(EOCD))
             .ok_or(corrupt("zip: no end of central directory"))?;
@@ -220,5 +224,13 @@ mod write_tests {
             );
         }
         assert_eq!(write(&parts).unwrap(), zip);
+    }
+
+    #[test]
+    fn an_end_record_signature_alone_is_corrupt() {
+        // Found by cargo-fuzz: the signature without the record after it.
+        for input in [&b"PK\x05\x06"[..], b"PK\x05\x06\0\0\0\0\0\0\x01\0"] {
+            assert!(matches!(Archive::open(input), Err(Error::Corrupt(_))));
+        }
     }
 }
