@@ -242,8 +242,8 @@ fn a_libreoffice_docx_keeps_quotes_and_code() {
     assert_eq!(docx.len(), odt.len());
     for (i, (docx, odt)) in docx.iter().zip(&odt).enumerate() {
         // LibreOffice gives each sub-item a numbering that overrides level 0
-        // only, so Word numbers them; pandoc's ODT table heading is bold.
-        if i != 3 && i != 10 {
+        // only, so Word numbers them.
+        if i != 3 {
             assert_eq!(docx, odt, "block {i}");
         }
     }
