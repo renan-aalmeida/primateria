@@ -7,11 +7,15 @@ use primateria_core::{Block, DecodeContext, Decoder, Document, Error, Inline, Ob
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
 
-/// Decodes the main document's text: paragraphs; headings by style (the
-/// style's name, `heading 1` to `heading 6` or `Title`, so localised style
-/// ids work); numbered and bulleted paragraphs as nested lists (ordered unless
-/// the level's format is `bullet`); bold and italic runs; hyperlinks to
-/// external targets; line breaks and tabs. A table row becomes one paragraph
+/// Decodes the main document's text: paragraphs; headings, quotes and code
+/// blocks by paragraph style (the style's name: `heading 1` to `heading 6`
+/// or `Title`; `Quote`, `Intense Quote` or `Block Text`; `Source Code`,
+/// `HTML Preformatted` or `Plain Text`; so translated style ids work);
+/// numbered and bulleted paragraphs as nested lists (ordered unless the
+/// level's format is `bullet`); bold, italic and code runs (a `Verbatim
+/// Char` or `HTML Code` style, or a monospace font); hyperlinks to external
+/// targets; line breaks and tabs; a horizontal line (an empty paragraph with
+/// a bottom border, or a VML `hr` rule) as a thematic break. A table row becomes one paragraph
 /// with its cells joined by ` | `. Left out: headers, footers, footnotes,
 /// comments, text boxes and drawings, deleted text and field codes (their
 /// displayed results stay).
@@ -33,16 +37,16 @@ impl Decoder for DocxDecoder {
             Some(bytes) => hyperlinks(&bytes)?,
             None => HashMap::new(),
         };
-        let headings = match archive.read("word/styles.xml", limits)? {
-            Some(bytes) => heading_styles(&bytes)?,
-            None => HashMap::new(),
+        let styles = match archive.read("word/styles.xml", limits)? {
+            Some(bytes) => styles(&bytes)?,
+            None => Styles::default(),
         };
         let numbering = match archive.read("word/numbering.xml", limits)? {
             Some(bytes) => numbering(&bytes)?,
             None => Numbering::default(),
         };
         let mut builder = Builder::default();
-        walk(&document, &links, &headings, &numbering, &mut builder)?;
+        walk(&document, &links, &styles, &numbering, &mut builder)?;
         builder.close_lists();
         let depth = builder.max_depth + 1;
         limits.check_data_depth(depth)?;
@@ -74,10 +78,25 @@ fn hyperlinks(bytes: &[u8]) -> Result<HashMap<String, String>> {
     Ok(links)
 }
 
-/// Heading level by paragraph style id, from each style's (English) name.
-fn heading_styles(bytes: &[u8]) -> Result<HashMap<String, u8>> {
+/// What a paragraph style makes of its paragraphs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    Heading(u8),
+    Quote,
+    Code,
+}
+
+/// Paragraph kinds and code character styles by style id, from each style's
+/// (English) name.
+#[derive(Default)]
+struct Styles {
+    paragraphs: HashMap<String, Kind>,
+    code_runs: Vec<String>,
+}
+
+fn styles(bytes: &[u8]) -> Result<Styles> {
     let mut tokens = Tokens::new(bytes)?;
-    let (mut headings, mut current) = (HashMap::new(), None);
+    let (mut styles, mut current) = (Styles::default(), None);
     while let Some(token) = tokens.next_token()? {
         match token {
             Token::Start {
@@ -94,19 +113,43 @@ fn heading_styles(bytes: &[u8]) -> Result<HashMap<String, u8>> {
                     continue;
                 };
                 let name = name.to_ascii_lowercase();
-                let level = match name.strip_prefix("heading ") {
-                    Some(n) => n.parse().ok().filter(|n| (1..=6).contains(n)),
-                    None => (name == "title").then_some(1),
+                let kind = match name.as_str() {
+                    "title" => Some(Kind::Heading(1)),
+                    "quote" | "intense quote" | "block text" => Some(Kind::Quote),
+                    "source code" | "html preformatted" | "plain text" => Some(Kind::Code),
+                    "verbatim char" | "html code" | "html typewriter" => {
+                        styles.code_runs.push(id.clone());
+                        None
+                    }
+                    _ => name
+                        .strip_prefix("heading ")
+                        .and_then(|n| n.parse().ok())
+                        .filter(|n| (1..=6).contains(n))
+                        .map(Kind::Heading),
                 };
-                if let Some(level) = level {
-                    headings.insert(id.clone(), level);
+                if let Some(kind) = kind {
+                    styles.paragraphs.insert(id.clone(), kind);
                 }
             }
             _ => {}
         }
     }
-    Ok(headings)
+    Ok(styles)
 }
+
+/// Fonts a run is code in.
+const MONOSPACE: [&str; 10] = [
+    "consolas",
+    "courier new",
+    "courier",
+    "menlo",
+    "monaco",
+    "lucida console",
+    "cascadia mono",
+    "cascadia code",
+    "dejavu sans mono",
+    "liberation mono",
+];
 
 /// List formats: numId → abstractNumId, and (abstractNumId, level) → (is
 /// bullet, start).
@@ -195,6 +238,7 @@ enum Piece {
         text: String,
         bold: bool,
         italic: bool,
+        code: bool,
         link: Option<String>,
     },
     Break {
@@ -205,6 +249,8 @@ enum Piece {
 #[derive(Default)]
 struct Paragraph {
     style: Option<String>,
+    /// A bottom border or a VML horizontal rule: a thematic break if empty.
+    rule: bool,
     num: Option<String>,
     level: Option<String>,
     pieces: Vec<Piece>,
@@ -221,16 +267,51 @@ struct Builder {
     /// Items so far per (numbering id, level): Word keeps counting a list
     /// across the paragraphs that interrupt it.
     counters: HashMap<(String, u32), u64>,
+    /// The last block is a quote or code block the next paragraph of the
+    /// same kind joins.
+    joinable: Option<Kind>,
     max_depth: u32,
 }
 
 impl Builder {
     fn block(&mut self, block: Block) {
         self.close_lists();
+        self.joinable = None;
         self.blocks.push(block);
     }
 
+    fn quote(&mut self, content: Vec<Inline>) {
+        let paragraph = Block::Paragraph(content);
+        if let (Some(Kind::Quote), Some(Block::Quote(blocks))) =
+            (self.joinable, self.blocks.last_mut())
+        {
+            blocks.push(paragraph);
+            return;
+        }
+        self.block(Block::Quote(vec![paragraph]));
+        self.joinable = Some(Kind::Quote);
+    }
+
+    fn code(&mut self, line: String) {
+        if let (Some(Kind::Code), Some(Block::Code { text, .. })) =
+            (self.joinable, self.blocks.last_mut())
+        {
+            text.push('\n');
+            text.push_str(&line);
+            return;
+        }
+        if line.is_empty() {
+            return;
+        }
+        self.block(Block::Code {
+            info: String::new(),
+            text: line,
+        });
+        self.joinable = Some(Kind::Code);
+    }
+
     fn list_item(&mut self, level: u32, num: &str, start: Option<u64>, content: Vec<Inline>) {
+        self.joinable = None;
         while self.lists.last().is_some_and(|(l, ..)| *l > level) {
             self.close_one();
         }
@@ -298,13 +379,14 @@ const SKIP: [&str; 9] = [
 fn walk(
     bytes: &[u8],
     links: &HashMap<String, String>,
-    headings: &HashMap<String, u8>,
+    styles: &Styles,
     numbering: &Numbering,
     out: &mut Builder,
 ) -> Result<()> {
     let mut tokens = Tokens::new(bytes)?;
     let mut paragraph: Option<Paragraph> = None;
-    let (mut bold, mut italic, mut in_run_props, mut in_text) = (false, false, false, false);
+    let (mut bold, mut italic, mut code) = (false, false, false);
+    let (mut in_run_props, mut in_text, mut in_borders) = (false, false, false);
     let mut link: Option<String> = None;
     let mut skip_depth = 0u32;
     // Table nesting, and the current row's cells while in a table.
@@ -319,6 +401,15 @@ fn walk(
                     ..
                 } if SKIP.contains(&name) => skip_depth += 1,
                 Token::End(name) if SKIP.contains(&name) => skip_depth -= 1,
+                Token::Start {
+                    name: "v:rect",
+                    attrs,
+                    ..
+                } => {
+                    if let (Some(p), Some("t")) = (&mut paragraph, attr(attrs, "o:hr").as_deref()) {
+                        p.rule = true;
+                    }
+                }
                 _ => {}
             }
             continue;
@@ -340,6 +431,7 @@ fn walk(
                             text: " | ".into(),
                             bold: false,
                             italic: false,
+                            code: false,
                             link: None,
                         });
                     }
@@ -365,14 +457,31 @@ fn walk(
                             text: " ".into(),
                             bold: false,
                             italic: false,
+                            code: false,
                             link: None,
                         });
                     }
                     cell.extend(p.pieces);
                     continue;
                 }
+                let kind = p
+                    .style
+                    .as_ref()
+                    .and_then(|s| styles.paragraphs.get(s))
+                    .copied();
+                if kind == Some(Kind::Code) {
+                    out.code(code_line(p.pieces));
+                    continue;
+                }
                 let content = inlines(p.pieces);
-                let heading = p.style.as_ref().and_then(|s| headings.get(s));
+                if content.is_empty() && p.rule {
+                    out.block(Block::ThematicBreak);
+                    continue;
+                }
+                let heading = match kind {
+                    Some(Kind::Heading(level)) => Some(level),
+                    _ => None,
+                };
                 if let (Some(num), None) = (&p.num, heading) {
                     if num != "0" {
                         let level = p.level.as_deref().unwrap_or("0");
@@ -384,9 +493,10 @@ fn walk(
                 if content.is_empty() {
                     continue;
                 }
-                match heading {
-                    Some(&level) => out.block(Block::Heading { level, content }),
-                    None => out.block(Block::Paragraph(content)),
+                match kind {
+                    Some(Kind::Heading(level)) => out.block(Block::Heading { level, content }),
+                    Some(Kind::Quote) => out.quote(content),
+                    _ => out.block(Block::Paragraph(content)),
                 }
             }
             Token::Start {
@@ -424,7 +534,38 @@ fn walk(
                 link = attr(attrs, "r:id").and_then(|id| links.get(id.as_ref()).cloned());
             }
             Token::End("w:hyperlink") => link = None,
-            Token::Start { name: "w:r", .. } => (bold, italic) = (false, false),
+            Token::Start { name: "w:r", .. } => (bold, italic, code) = (false, false, false),
+            Token::Start {
+                name: "w:rStyle",
+                attrs,
+                ..
+            } if in_run_props => {
+                code |= attr(attrs, "w:val")
+                    .is_some_and(|id| styles.code_runs.iter().any(|c| *c == id));
+            }
+            Token::Start {
+                name: "w:rFonts",
+                attrs,
+                ..
+            } if in_run_props => {
+                let font = attr(attrs, "w:ascii").map(|f| f.to_ascii_lowercase());
+                code |= font.is_some_and(|f| MONOSPACE.contains(&f.as_str()));
+            }
+            Token::Start {
+                name: "w:pBdr",
+                self_closing: false,
+                ..
+            } => in_borders = true,
+            Token::End("w:pBdr") => in_borders = false,
+            Token::Start {
+                name: "w:bottom",
+                attrs,
+                ..
+            } if in_borders => {
+                if let Some(p) = &mut paragraph {
+                    p.rule |= attr(attrs, "w:val").is_some_and(|v| v != "none" && v != "nil");
+                }
+            }
             Token::Start {
                 name: "w:rPr",
                 self_closing: false,
@@ -456,6 +597,7 @@ fn walk(
                         text: text.into_owned(),
                         bold,
                         italic,
+                        code,
                         link: link.clone(),
                     });
                 }
@@ -466,6 +608,7 @@ fn walk(
                         text: "\t".into(),
                         bold,
                         italic,
+                        code,
                         link: link.clone(),
                     });
                 }
@@ -498,9 +641,10 @@ fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
                 text,
                 bold,
                 italic,
+                code,
                 link,
             } => {
-                let format = (bold, italic);
+                let format = (bold, italic, code);
                 (link, Inline::Text(text), Some(format))
             }
             Piece::Break { link } => (link, Inline::HardBreak, None),
@@ -517,7 +661,11 @@ fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
                     target.push_str(&text);
                 }
             }
-            (Inline::Text(text), Some((bold, italic))) => {
+            (Inline::Text(text), Some(format @ (_, _, true))) => {
+                group.push(Inline::Code(text));
+                last_format = Some(format);
+            }
+            (Inline::Text(text), Some((bold, italic, false))) => {
                 let mut inline = Inline::Text(text);
                 if italic {
                     inline = Inline::Emphasis(vec![inline]);
@@ -526,7 +674,7 @@ fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
                     inline = Inline::Strong(vec![inline]);
                 }
                 group.push(inline);
-                last_format = Some((bold, italic));
+                last_format = Some((bold, italic, false));
             }
             (inline, _) => {
                 group.push(inline);
@@ -572,10 +720,23 @@ fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
     inlines
 }
 
-/// The text inside a run's `Text`, `Emphasis(Text)` or `Strong(..)` wrapper.
+/// A code paragraph's text, breaks as newlines, nothing trimmed.
+fn code_line(pieces: Vec<Piece>) -> String {
+    let mut line = String::new();
+    for piece in pieces {
+        match piece {
+            Piece::Text { text, .. } => line.push_str(&text),
+            Piece::Break { .. } => line.push('\n'),
+        }
+    }
+    line
+}
+
+/// The text inside a run's `Text`, `Code`, `Emphasis(Text)` or `Strong(..)`
+/// wrapper.
 fn innermost_text(inline: &mut Inline) -> Option<&mut String> {
     match inline {
-        Inline::Text(text) => Some(text),
+        Inline::Text(text) | Inline::Code(text) => Some(text),
         Inline::Emphasis(inner) | Inline::Strong(inner) => innermost_text(inner.last_mut()?),
         _ => None,
     }
