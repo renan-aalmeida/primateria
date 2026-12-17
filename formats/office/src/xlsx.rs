@@ -21,7 +21,7 @@ type Owned = Value<'static>;
 /// system); shared, inline and formula strings are `String`s; booleans
 /// `Bool`; errors their text (`#DIV/0!`).
 ///
-/// Errors: `Corrupt("ooxml: ...")`/`Corrupt("zip: ...")` for a damaged
+/// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; `UnsupportedFeature("xlsx: duplicate column name")`, as CSV.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct XlsxDecoder;
