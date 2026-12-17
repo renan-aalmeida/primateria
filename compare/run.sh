@@ -17,7 +17,7 @@ cargo build --release -q
 BIN=target/release/prima-compare
 {
     echo "date: $(date -u +%Y-%m-%dT%H:%MZ)"
-    echo "cpu: $( (wmic cpu get name 2>/dev/null || lscpu 2>/dev/null) | grep -v -i '^name' | grep -m1 -E '[A-Za-z]' | sed 's/^Model name: *//; s/ *$//')"
+    echo "cpu: $( (wmic cpu get name 2>/dev/null || lscpu 2>/dev/null | grep -i '^model name') | grep -v -i '^name' | grep -m1 -E '[A-Za-z]' | sed 's/^Model name: *//; s/ *$//')"
     echo "os: $(uname -s -r)"
     echo "rustc: $(rustc --version)"
     echo "python: $("$PY" -c 'import sys, PIL, soundfile; print(sys.version.split()[0], "Pillow", PIL.__version__, "soundfile", soundfile.__version__, "libsndfile", soundfile.__libsndfile_version__)')"

@@ -1,0 +1,55 @@
+name: Compare
+
+# Manual: compare/run.sh on a GitHub runner, the numbers in docs/benchmarks.md.
+# About an hour. The report lands in the run summary and the compare-results
+# artifact; two runs of the same commit, compared with compare/py/stability.py,
+# show how much the runner's noise moves each ratio.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: compare
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # ffmpeg (libwebp, libmp3lame, libvorbis) makes the inputs; PyYAML with
+      # libyaml is the c:libyaml reference and generates the data inputs.
+      - name: Install ffmpeg and PyYAML
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg
+          python -m pip install -q pyyaml
+          python -c "import yaml; assert yaml.__with_libyaml__, 'PyYAML without libyaml'"
+          ffmpeg -hide_banner -version | head -n 1
+      - name: Fetch photos, conformance suites and the Python venv
+        run: bash compare/fetch.sh
+      - name: Make the inputs
+        run: bash compare/inputs.sh
+      - name: Measure (5 passes, reliability, report)
+        run: bash compare/run.sh
+      - name: Report in the run summary
+        if: always()
+        run: |
+          if [ -f compare/results/report.md ]; then
+            cat compare/results/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compare-results
+          path: compare/results/
+          if-no-files-found: ignore
+          retention-days: 30
