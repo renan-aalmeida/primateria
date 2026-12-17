@@ -68,6 +68,8 @@ pub(crate) struct Container<'a> {
     pub bitstream: Bitstream<'a>,
     /// Payload of the first `EXIF` chunk after the image chunk of a `VP8X` file.
     pub exif: Option<&'a [u8]>,
+    /// Payload of the first `ICCP` chunk before the image chunk of a `VP8X` file.
+    pub icc: Option<&'a [u8]>,
 }
 
 const ANIMATION_FLAG: u8 = 0x02;
@@ -78,7 +80,7 @@ const ANIMATION_FLAG: u8 = 0x02;
 /// `Corrupt("webp: truncated chunk header")`, `Corrupt("webp: truncated chunk")`,
 /// `Corrupt("webp: truncated vp8x")`, `Corrupt("webp: missing image chunk")`,
 /// `UnsupportedFeature("webp: animation")` for the VP8X animation flag, `ANIM` or `ANMF`.
-/// `ICCP`, `XMP ` and unknown chunks are skipped. Chunks after the image chunk
+/// `XMP ` and unknown chunks are skipped. Chunks after the image chunk
 /// are only searched for `EXIF`, and only in `VP8X` files; a malformed one ends
 /// that search without an error.
 pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
@@ -101,6 +103,7 @@ pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
     let body = &input[RIFF_HEADER_LEN..end];
     let mut canvas = None;
     let mut alpha = None;
+    let mut icc = None;
     let mut chunks = ChunkIter::new(body);
     for chunk in chunks.by_ref() {
         let chunk = chunk?;
@@ -127,6 +130,10 @@ pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
                 alpha = alpha.or(Some(chunk.data));
                 continue;
             }
+            b"ICCP" => {
+                icc = icc.or(Some(chunk.data).filter(|data| !data.is_empty()));
+                continue;
+            }
             _ => continue,
         };
         // The container spec puts EXIF after the image data.
@@ -140,6 +147,7 @@ pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
             canvas,
             bitstream,
             exif,
+            icc: canvas.and(icc),
         });
     }
     Err(Error::Corrupt("webp: missing image chunk"))

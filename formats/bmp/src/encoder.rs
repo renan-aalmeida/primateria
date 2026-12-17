@@ -1,6 +1,8 @@
 //! Encoder: one deterministic shape — 32-bpp `BITMAPV4HEADER` `BI_BITFIELDS`.
 
-use midas_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
+use midas_core::{
+    EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
+};
 
 /// Length of `BITMAPFILEHEADER`.
 pub(crate) const FILE_HEADER_LEN: u32 = 14;
@@ -10,8 +12,6 @@ pub(crate) const V4_HEADER_LEN: u32 = 108;
 pub(crate) const MASK_BLOCK_LEN: u32 = 12;
 /// `bfOffBits`: file header + V4 header + mask block.
 pub(crate) const PIXELS_OFFSET: u32 = 134;
-/// `biXPelsPerMeter` / `biYPelsPerMeter` (72 dpi).
-pub(crate) const PELS_PER_METER: i32 = 2835;
 /// `bV4CSType` for `LCS_sRGB`, little-endian `'sRGB'`.
 pub(crate) const LCS_SRGB: u32 = 0x7352_4742;
 
@@ -20,11 +20,12 @@ pub struct BmpEncoder;
 
 impl Encoder for BmpEncoder {
     /// `UnsupportedFormat` for a non-image `Object`; otherwise converts the
-    /// input to `Rgba8` and returns the `encode_rgba8` errors.
+    /// input to `Rgba8` and returns the `encode_rgba8` errors. `meta.dpi`
+    /// sets the pixels per metre; ICC and EXIF have no place in this header.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.image()?;
         let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
-        encode_rgba8(buffer.width, buffer.height, &buffer.data)
+        encode_rgba8(buffer.width, buffer.height, &buffer.data, &image.meta)
     }
 }
 
@@ -35,7 +36,12 @@ impl Encoder for BmpEncoder {
 /// `LimitExceeded("bmp: dimension")` when a dimension exceeds `i32::MAX` or a
 /// byte count does not fit `u32`; `Corrupt("bmp: pixel data size mismatch")`
 /// when `data.len() != width * height * 4`.
-pub(crate) fn encode_rgba8(width: u32, height: u32, data: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn encode_rgba8(
+    width: u32,
+    height: u32,
+    data: &[u8],
+    meta: &Metadata,
+) -> Result<Vec<u8>> {
     if width == 0 || height == 0 {
         return Err(Error::Corrupt("dimensions: zero"));
     }
@@ -67,8 +73,15 @@ pub(crate) fn encode_rgba8(width: u32, height: u32, data: &[u8]) -> Result<Vec<u
     push_u16(&mut out, 32);
     push_u32(&mut out, 3);
     push_u32(&mut out, pixel_bytes);
-    push_i32(&mut out, PELS_PER_METER);
-    push_i32(&mut out, PELS_PER_METER);
+    // dpi / 0.0254 pixels per metre.
+    let per_metre = |dpi: f32| (f64::from(dpi) / 0.0254).round().min(f64::from(i32::MAX)) as i32;
+    let (x, y) = match meta.dpi {
+        Some((x, y)) if x >= 0.5 && y >= 0.5 => (per_metre(x), per_metre(y)),
+        // 0 is "not given": inventing 72 dpi would surface as real DPI later.
+        _ => (0, 0),
+    };
+    push_i32(&mut out, x);
+    push_i32(&mut out, y);
     push_u32(&mut out, 0);
     push_u32(&mut out, 0);
     push_u32(&mut out, 0x00FF_0000);
@@ -137,6 +150,31 @@ mod tests {
     }
 
     #[test]
+    fn dpi_round_trips_through_pels_per_metre() {
+        let mut image = Image::new(ImageBuffer::rgba8(1, 1, vec![1, 2, 3, 255]).unwrap());
+        image.meta.dpi = Some((300.0, 150.0));
+        let bmp = BmpEncoder
+            .encode(&Object::Image(image), &EncodeOptions::default())
+            .unwrap();
+        assert_eq!((le_u32(&bmp, 38), le_u32(&bmp, 42)), (11811, 5906));
+        let object = BmpDecoder
+            .decode(&bmp, &DecodeContext::new(&Limits::default()))
+            .unwrap();
+        // Whole pixels per metre: within half of one, 0.0127 dpi.
+        let (x, y) = object.as_image().unwrap().meta.dpi.unwrap();
+        assert!(
+            (x - 300.0).abs() < 0.0127 && (y - 150.0).abs() < 0.0127,
+            "{x} {y}"
+        );
+
+        let plain = encode(1, 1, vec![1, 2, 3, 255]);
+        let object = BmpDecoder
+            .decode(&plain, &DecodeContext::new(&Limits::default()))
+            .unwrap();
+        assert_eq!(object.as_image().unwrap().meta.dpi, None);
+    }
+
+    #[test]
     fn writes_exact_file_header() {
         let bmp = encode(2, 2, vec![0; 16]);
         assert_eq!(&bmp[..2], b"BM");
@@ -158,8 +196,9 @@ mod tests {
         expected.extend_from_slice(&32u16.to_le_bytes());
         expected.extend_from_slice(&3u32.to_le_bytes());
         expected.extend_from_slice(&16u32.to_le_bytes());
-        expected.extend_from_slice(&2835i32.to_le_bytes());
-        expected.extend_from_slice(&2835i32.to_le_bytes());
+        // No DPI: pixels per metre 0, "not given".
+        expected.extend_from_slice(&0i32.to_le_bytes());
+        expected.extend_from_slice(&0i32.to_le_bytes());
         expected.extend_from_slice(&0u32.to_le_bytes());
         expected.extend_from_slice(&0u32.to_le_bytes());
         expected.extend_from_slice(&0x00FF_0000u32.to_le_bytes());
@@ -228,7 +267,7 @@ mod tests {
     #[test]
     fn rejects_size_mismatch() {
         assert!(matches!(
-            encode_rgba8(2, 2, &[0; 15]),
+            encode_rgba8(2, 2, &[0; 15], &Metadata::default()),
             Err(Error::Corrupt("bmp: pixel data size mismatch"))
         ));
     }
@@ -236,7 +275,7 @@ mod tests {
     #[test]
     fn rejects_zero_dimensions() {
         assert!(matches!(
-            encode_rgba8(0, 1, &[]),
+            encode_rgba8(0, 1, &[], &Metadata::default()),
             Err(Error::Corrupt("dimensions: zero"))
         ));
     }
@@ -244,7 +283,7 @@ mod tests {
     #[test]
     fn rejects_dimension_above_i32_max() {
         assert!(matches!(
-            encode_rgba8(2_147_483_648, 1, &[]),
+            encode_rgba8(2_147_483_648, 1, &[], &Metadata::default()),
             Err(Error::LimitExceeded("bmp: dimension"))
         ));
     }

@@ -104,10 +104,10 @@ Image memory stays bounded by the pixel limits. Keep `max_data_depth` in the low
 Decode **and** encode.
 
 - `WebpProbe` is `Certain` for `RIFF....WEBP`.
-- `WebpDecoder` reads still images: `VP8L` (lossless), `VP8 ` (a lossy key frame, RFC 6386) and `VP8X` with an `ALPH` alpha plane (raw or VP8L-coded, any of the four filters). Output is `PixelFormat::Rgba8`. The first `EXIF` chunk of a `VP8X` file fills `meta.exif` and `meta.orientation`; `ICCP`, `XMP ` and unknown chunks are skipped.
+- `WebpDecoder` reads still images: `VP8L` (lossless), `VP8 ` (a lossy key frame, RFC 6386) and `VP8X` with an `ALPH` alpha plane (raw or VP8L-coded, any of the four filters). Output is `PixelFormat::Rgba8`. The first `EXIF` chunk of a `VP8X` file fills `meta.exif` and `meta.orientation`, and its first `ICCP` chunk `meta.icc`; `XMP ` and unknown chunks are skipped.
 - Lossy output matches `image` (image-webp) byte for byte on the 13 lossy fixtures and on a 3840×2160 ffmpeg/libwebp file.
 - Animation (`ANIM`, `ANMF` or the `VP8X` animation flag) is `UnsupportedFeature("webp: animation")`.
-- `WebpEncoder` writes lossless `VP8L` from any `PixelFormat`. There is no lossy encoder.
+- `WebpEncoder` writes lossless `VP8L` from any `PixelFormat`. There is no lossy encoder. With `meta.exif` or an RGB `meta.icc` the file becomes `VP8X` (ICC, alpha and EXIF flags) with `ICCP` before and `EXIF` after the `VP8L` chunk.
 
 <details>
 <summary><strong>Decoder internals</strong> — VP8L and VP8</summary>
@@ -163,10 +163,10 @@ Decode **and** encode.
 Decode **and** encode.
 
 - `BmpProbe` is `Certain` for `BM` followed by a DIB header size the decoder accepts, `Weak` for `BM` alone.
-- `BmpDecoder` reads `BITMAPCOREHEADER` (12 bytes: 1/4/8/24 bpp) and `BITMAPINFOHEADER`/V2/V3/V4/V5 (40/52/56/108/124 bytes: 1/4/8/16/24/32 bpp), with `BI_RGB` (0), `BI_BITFIELDS` (3), `BI_RLE8` (1) and `BI_RLE4` (2). Rows may be bottom-up or top-down; palettes (1/4/8 bpp), arbitrary contiguous channel masks, and an explicit alpha mask are supported. Output is `Rgba8` with `ColorSpace::Srgb`.
+- `BmpDecoder` reads `BITMAPCOREHEADER` (12 bytes: 1/4/8/24 bpp) and `BITMAPINFOHEADER`/V2/V3/V4/V5 (40/52/56/108/124 bytes: 1/4/8/16/24/32 bpp), with `BI_RGB` (0), `BI_BITFIELDS` (3), `BI_RLE8` (1) and `BI_RLE4` (2). Rows may be bottom-up or top-down; palettes (1/4/8 bpp), arbitrary contiguous channel masks, and an explicit alpha mask are supported. Output is `Rgba8` with `ColorSpace::Srgb`; positive `biXPelsPerMeter` and `biYPelsPerMeter` fill `meta.dpi`.
 - `BI_JPEG` and `BI_PNG` payloads are decoded by the registered JPEG or PNG decoder through `DecodeContext::decode_nested`; their size must match the BMP header's.
 - 32-bpp `BI_RGB` forces alpha to 255: legacy files put junk in the fourth byte. Only an explicit `BI_BITFIELDS` alpha mask is honoured.
-- `BmpEncoder` accepts every pixel format and writes a deterministic 32-bpp `BITMAPV4HEADER` `BI_BITFIELDS` file: `bfOffBits = 134`, the RGBA masks both inside the header and in the 12-byte block after it, `biCompression = 3`, `biSizeImage = width * height * 4`, and BGRA rows bottom-up. Alpha is preserved.
+- `BmpEncoder` accepts every pixel format and writes a deterministic 32-bpp `BITMAPV4HEADER` `BI_BITFIELDS` file: `bfOffBits = 134`, the RGBA masks both inside the header and in the 12-byte block after it, `biCompression = 3`, `biSizeImage = width * height * 4`, pixels per metre from `meta.dpi` (0, "not given", without it), and BGRA rows bottom-up. Alpha is preserved.
 - `BI_ALPHABITFIELDS`, CMYK (`BI_CMYK*`), the OS/2 v2 64-byte header and 2-bpp images are rejected; there is no encoder shape other than 32-bpp V4.
 
 ### `midas-format-gif` — `formats/gif/`
@@ -184,8 +184,8 @@ Decode **and** encode.
 Decode **and** encode.
 
 - `TiffProbe` is `Certain` for `II`/`MM` with magic 42 or 43.
-- `TiffDecoder` reads the first IFD of a classic little- or big-endian TIFF, in strips or tiles (partial edge tiles included), chunky or planar (`PlanarConfiguration` 2): 8 or 16 bits per sample (16-bit rounded to 8 as `(v + 128) / 257`), 1..=4 samples, photometric WhiteIsZero/BlackIsZero/RGB/Palette and 8-bit YCbCr (`YCbCrSubSampling` 1, 2 or 4), compression none/LZW/PackBits/Deflate, the horizontal predictor (`Predictor` 2), `ExtraSamples` 1 (un-premultiplied) or 2. It always emits `Rgba8` with `ColorSpace::Srgb`. The `Orientation` tag fills `meta.orientation`; the pixels stay as stored.
-- `TiffEncoder` accepts every pixel format (gray is written as RGB) and writes one uncompressed little-endian strip (`RowsPerStrip = height`, `Photometric = 2`, `BitsPerSample` after the IFD, pixel data at offset 140 for RGB and 154 for RGBA, `ExtraSamples = 2` when RGBA).
+- `TiffDecoder` reads the first IFD of a classic little- or big-endian TIFF, in strips or tiles (partial edge tiles included), chunky or planar (`PlanarConfiguration` 2): 8 or 16 bits per sample (16-bit rounded to 8 as `(v + 128) / 257`), 1..=4 samples, photometric WhiteIsZero/BlackIsZero/RGB/Palette and 8-bit YCbCr (`YCbCrSubSampling` 1, 2 or 4), compression none/LZW/PackBits/Deflate, the horizontal predictor (`Predictor` 2), `ExtraSamples` 1 (un-premultiplied) or 2. It always emits `Rgba8` with `ColorSpace::Srgb`. The `Orientation` tag fills `meta.orientation`; the pixels stay as stored. `ICCProfile` (34675) fills `meta.icc`, and `XResolution`/`YResolution` in inches (the default unit) or centimetres fill `meta.dpi`; unreadable tags read as none.
+- `TiffEncoder` accepts every pixel format (gray is written as RGB) and writes one uncompressed little-endian strip (`RowsPerStrip = height`, `Photometric = 2`, `BitsPerSample` after the IFD, pixel data at offset 140 for RGB and 154 for RGBA, `ExtraSamples = 2` when RGBA). `meta.dpi` adds `XResolution`/`YResolution` in hundredths with `ResolutionUnit = 2`, and an RGB `meta.icc` the `ICCProfile` tag; their values follow `BitsPerSample` and move the pixel data back. EXIF is not written.
 - BigTIFF is probed but `UnsupportedFeature("tiff: BigTIFF")`. 1/2/4/32-bit, signed and float samples, 16-bit palette and YCbCr, CMYK/CIELab, JPEG/CCITT compression, the floating-point predictor, subsampled YCbCr that is planar or predicted, and fill orders other than 1 are rejected; later pages are ignored.
 
 ### `midas-format-ico` — `formats/ico/`

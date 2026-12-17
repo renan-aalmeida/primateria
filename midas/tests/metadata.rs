@@ -1,7 +1,14 @@
-//! ICC, EXIF and DPI survive `Registry::convert` between PNG and JPEG, the
-//! way a phone photo (ICC, EXIF orientation, 72 dpi) is converted.
+//! ICC, EXIF and DPI survive `Registry::convert` between PNG, JPEG, TIFF,
+//! WebP and BMP, the way a phone photo (ICC, EXIF orientation, 72 dpi) is
+//! converted.
 
-#![cfg(all(feature = "png", feature = "jpeg"))]
+#![cfg(all(
+    feature = "png",
+    feature = "jpeg",
+    feature = "tiff",
+    feature = "webp",
+    feature = "bmp"
+))]
 
 use midas::{registry, EncodeOptions, FormatId, Image, ImageBuffer, Limits, Object};
 
@@ -69,4 +76,49 @@ fn png_to_jpeg_and_back_keeps_the_metadata() {
     assert_eq!(meta.icc, Some(profile(70_000)));
     assert_eq!(meta.exif, Some(exif(1)));
     assert_eq!(meta.dpi, Some((72.0, 72.0)));
+}
+
+/// What each format carries: ICC, EXIF, and DPI within this many dpi.
+const CARRIES: [(FormatId, bool, bool, Option<f32>); 4] = [
+    (FormatId::Png, true, true, Some(0.0127)),
+    (FormatId::Tiff, true, false, Some(0.005)),
+    (FormatId::Webp, true, true, None),
+    (FormatId::Bmp, false, false, Some(0.0127)),
+];
+
+#[test]
+fn each_format_keeps_what_it_can_hold() {
+    let jpeg = phone_jpeg();
+    for (format, icc, exif_kept, dpi) in CARRIES {
+        let converted = registry().convert(&jpeg, format).unwrap();
+        let meta = decode(&converted).meta;
+        assert_eq!(meta.icc.is_some(), icc, "{format:?} icc");
+        if icc {
+            assert_eq!(meta.icc, Some(profile(70_000)), "{format:?}");
+        }
+        assert_eq!(meta.exif, exif_kept.then(|| exif(1)), "{format:?} exif");
+        match (meta.dpi, dpi) {
+            (Some((x, y)), Some(within)) => {
+                assert!(
+                    (x - 72.0).abs() < within && (y - 72.0).abs() < within,
+                    "{format:?} {x} {y}"
+                );
+            }
+            (None, None) => {}
+            (got, want) => panic!("{format:?}: dpi {got:?}, expected within {want:?}"),
+        }
+    }
+}
+
+#[test]
+fn png_dpi_survives_tiff() {
+    let png = registry().convert(&phone_jpeg(), FormatId::Png).unwrap();
+    let (px, py) = decode(&png).meta.dpi.unwrap();
+    let tiff = registry().convert(&png, FormatId::Tiff).unwrap();
+    let (tx, ty) = decode(&tiff).meta.dpi.unwrap();
+    // TIFF stores hundredths of a dpi.
+    assert!(
+        (px - tx).abs() <= 0.005 && (py - ty).abs() <= 0.005,
+        "{px} {tx}"
+    );
 }
