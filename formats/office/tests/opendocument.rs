@@ -91,14 +91,17 @@ fn a_pandoc_text_document_reads_as_its_docx_does() {
             assert_eq!(odt, docx, "block {i}");
         }
     }
-    let strong = |t: &str| Inline::Strong(vec![Inline::Text(t.to_owned())]);
+    let cell = |t: &str| vec![Inline::Text(t.to_owned())];
+    let strong = |t: &str| vec![Inline::Strong(cell(t))];
     assert_eq!(
         odt[10],
-        Block::Paragraph(vec![
-            strong("Col A"),
-            Inline::Text(" | ".into()),
-            strong("Col B")
-        ])
+        Block::Table {
+            header: true,
+            rows: vec![
+                vec![strong("Col A"), strong("Col B")],
+                vec![cell("1"), cell("2")]
+            ]
+        }
     );
 }
 

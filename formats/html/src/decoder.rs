@@ -17,9 +17,8 @@ const HEAD: usize = 1024;
 ///
 /// Kept: paragraphs, `h1`–`h6`, `blockquote`, `ul`/`ol`/`li` (with `start`),
 /// `pre` (a `language-*` class on its `code` is the info string), `hr`,
-/// `em`/`i`, `strong`/`b`, `code`/`kbd`/`samp`, links, images and `br`. A
-/// table row becomes a paragraph with its cells joined by ` | `. Other
-/// elements (`div`, `span`, `section`, ...) pass their content through.
+/// `em`/`i`, `strong`/`b`, `code`/`kbd`/`samp`, links, images, `br` and
+/// tables: a first row in `thead`, or of `th` cells only, is the header. Other elements (`div`, `span`, `section`, ...) pass their content through.
 /// Dropped with their content: `head`, `script`, `style`, `template`,
 /// `noscript`, `iframe`, `svg`, `math`, `canvas`, `audio`, `video`, `object`,
 /// form controls. Whitespace collapses as a browser shows it; a line break in
@@ -172,6 +171,7 @@ fn block_node(node: &Node, out: &mut Vec<Block>, run: &mut Vec<Inline>) {
         "blockquote" => out.push(Block::Quote(blocks(&element.children))),
         "ul" | "ol" | "menu" | "dir" => out.push(list(element)),
         "pre" => out.push(code(element)),
+        "table" => table(element, out),
         "tr" => {
             let content = tidy(row(element));
             if !content.is_empty() {
@@ -263,6 +263,57 @@ fn text_content(children: &[Node], out: &mut String) {
             Node::Element(element) if SKIP.contains(&element.name.as_str()) => {}
             Node::Element(element) => text_content(&element.children, out),
         }
+    }
+}
+
+/// A table's rows from its `tr`, also inside `thead`, `tbody` and `tfoot`,
+/// after its `caption` as a paragraph. Nothing for a table without cells.
+fn table(element: &Element, out: &mut Vec<Block>) {
+    let mut rows: Vec<Vec<Vec<Inline>>> = Vec::new();
+    let mut header = false;
+    let mut add = |tr: &Element, in_head: bool| {
+        let mut all_th = true;
+        let mut cells = Vec::new();
+        for child in &tr.children {
+            if let Node::Element(cell) = child {
+                if matches!(cell.name.as_str(), "td" | "th") {
+                    all_th &= cell.name == "th";
+                    cells.push(tidy(inlines(&cell.children)));
+                }
+            }
+        }
+        if cells.is_empty() {
+            return;
+        }
+        if rows.is_empty() {
+            header = in_head || all_th;
+        }
+        rows.push(cells);
+    };
+    for child in &element.children {
+        let Node::Element(part) = child else { continue };
+        match part.name.as_str() {
+            "tr" => add(part, false),
+            "caption" => {
+                let caption = tidy(inlines(&part.children));
+                if !caption.is_empty() {
+                    out.push(Block::Paragraph(caption));
+                }
+            }
+            "thead" | "tbody" | "tfoot" => {
+                for row in &part.children {
+                    if let Node::Element(tr) = row {
+                        if tr.name == "tr" {
+                            add(tr, part.name == "thead");
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if !rows.is_empty() {
+        out.push(Block::Table { header, rows });
     }
 }
 
@@ -512,14 +563,40 @@ mod tests {
         Block::Paragraph(vec![text(s)])
     }
 
+    fn table(header: bool, rows: &[&[&str]]) -> Block {
+        Block::Table {
+            header,
+            rows: rows
+                .iter()
+                .map(|row| row.iter().map(|cell| vec![text(cell)]).collect())
+                .collect(),
+        }
+    }
+
     #[test]
-    fn indented_tables_keep_one_paragraph_per_row() {
+    fn tables_keep_rows_cells_and_header() {
         let page = "<table>\n<thead>\n<tr>\n<th>Col A</th>\n<th>Col B</th>\n</tr>\n</thead>\n\
             <tbody>\n<tr>\n  <td>1</td>\n  <td>2</td>\n</tr>\n</tbody>\n</table>\n";
         assert_eq!(
             decode(page),
-            vec![paragraph("Col A | Col B"), paragraph("1 | 2")]
+            vec![table(true, &[&["Col A", "Col B"], &["1", "2"]])]
         );
+        // A caption comes first; no `th` and no `thead`: no header.
+        let page = "<table><caption>Prices</caption><tr><td>a<td><b>b</b></tr><tr><td>c</table>";
+        assert_eq!(
+            decode(page),
+            vec![
+                paragraph("Prices"),
+                Block::Table {
+                    header: false,
+                    rows: vec![
+                        vec![vec![text("a")], vec![Inline::Strong(vec![text("b")])]],
+                        vec![vec![text("c")]],
+                    ],
+                },
+            ]
+        );
+        assert!(decode("<table><tr></tr></table>").is_empty());
     }
 
     #[test]
@@ -582,8 +659,7 @@ mod tests {
                     info: "rust".into(),
                     text: "fn main() {}\n".into(),
                 },
-                paragraph("k | v"),
-                paragraph("1 | 2"),
+                table(true, &[&["k", "v"], &["1", "2"]]),
                 Block::ThematicBreak,
                 paragraph("loose"),
                 paragraph("in span"),

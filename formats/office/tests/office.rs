@@ -166,17 +166,29 @@ fn a_word_document_reads_as_blocks() {
             items: vec![item("ponto")]
         }
     );
-    assert_eq!(blocks[6], Block::Paragraph(vec![text("A | B b2")]));
-    assert_eq!(blocks[7], Block::Paragraph(vec![text("1 | 2")]));
+    // A cell's two paragraphs join with a line break; no look or repeat: no header.
+    assert_eq!(
+        blocks[6],
+        Block::Table {
+            header: false,
+            rows: vec![
+                vec![
+                    vec![text("A")],
+                    vec![text("B"), Inline::HardBreak, text("b2")]
+                ],
+                vec![vec![text("1")], vec![text("2")]],
+            ]
+        }
+    );
     // The text box is left out, so the next block is the heading.
     assert_eq!(
-        blocks[8],
+        blocks[7],
         Block::Heading {
             level: 2,
             content: vec![text("Subtítulo")]
         }
     );
-    assert_eq!(blocks.len(), 9);
+    assert_eq!(blocks.len(), 8);
 }
 
 #[test]
@@ -235,8 +247,19 @@ fn a_pandoc_document_keeps_quotes_code_and_rules() {
         ])
     );
     assert_eq!(blocks[9], Block::ThematicBreak);
+    let cell = |t: &str| vec![text(t)];
     assert_eq!(
-        blocks[12],
+        blocks[10],
+        Block::Table {
+            header: true,
+            rows: vec![
+                vec![cell("Col A"), cell("Col B")],
+                vec![cell("1"), cell("2")]
+            ]
+        }
+    );
+    assert_eq!(
+        blocks[11],
         Block::Heading {
             level: 3,
             content: vec![text("Fim")]

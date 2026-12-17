@@ -107,6 +107,17 @@ fn a_chapter_per_top_heading_and_images_as_links() {
                 }],
             },
         ]),
+        Block::Table {
+            header: true,
+            rows: vec![
+                vec![vec![text("Foto")]],
+                vec![vec![Inline::Image {
+                    url: "cell.png".into(),
+                    title: String::new(),
+                    alt: vec![text("cell")],
+                }]],
+            ],
+        },
     ];
     let book = encode(original.clone()).unwrap();
     let names = String::from_utf8_lossy(&book);
@@ -124,6 +135,17 @@ fn a_chapter_per_top_heading_and_images_as_links() {
             content: vec![text("icon")],
         },
     ]);
+    expected[5] = Block::Table {
+        header: true,
+        rows: vec![
+            vec![vec![text("Foto")]],
+            vec![vec![Inline::Link {
+                url: "cell.png".into(),
+                title: String::new(),
+                content: vec![text("cell")],
+            }]],
+        ],
+    };
     assert_eq!(blocks(&EpubDecoder, &book), expected);
     // An empty document is a book with one empty chapter.
     assert_eq!(blocks(&EpubDecoder, &encode(Vec::new()).unwrap()), []);

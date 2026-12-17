@@ -44,6 +44,17 @@ pub enum Block {
         /// The code, as written.
         text: String,
     },
+    /// A table, row by row. Rows may hold different numbers of cells: a
+    /// missing cell is empty. Decoders do not pad rows, which would let a
+    /// wide row times many short ones take quadratic memory. A cell holds
+    /// inline content only: its paragraphs and lines are joined by hard
+    /// breaks. Spans, alignment and nested tables are not kept.
+    Table {
+        /// The first row is a header row.
+        header: bool,
+        /// Each row's cells, each cell's content.
+        rows: Vec<Vec<Vec<Inline>>>,
+    },
 }
 
 /// An element inside a paragraph or heading.
