@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 
 use primateria_core::{DecodeContext, Decoder, EncodeOptions, Encoder, Limits, Object, Value};
-use primateria_format_html::HtmlEncoder;
+use primateria_format_html::{HtmlDecoder, HtmlEncoder};
 use primateria_format_json::JsonDecoder;
 use primateria_format_markdown::{MarkdownDecoder, MarkdownEncoder};
 
@@ -116,4 +116,52 @@ fn spec_examples_round_trip_through_the_encoder() {
         examples.len()
     );
     assert!(passed >= ROUND_TRIP_FLOOR, "{passed} < {ROUND_TRIP_FLOOR}");
+}
+
+/// Spec examples whose HTML, read back by `HtmlDecoder`, gives the document
+/// Markdown gave. The other 31 lose what HTML does not carry: URLs come back
+/// percent-encoded, image alt text flat, only the first word of a fence's
+/// info string, and runs of spaces collapsed.
+const HTML_BACK_FLOOR: usize = 621;
+
+#[test]
+fn spec_examples_read_back_from_html() {
+    let ctx = DecodeContext::new(&Limits::default());
+    let json = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/spec/spec.json"))
+        .expect("spec.json");
+    let Ok(Object::Data(Value::Array(examples))) = JsonDecoder.decode(&json, &ctx) else {
+        panic!("spec.json is not an array");
+    };
+    let mut failed = Vec::new();
+    for example in &examples {
+        let Value::Map(example) = example else {
+            panic!("{example:?}")
+        };
+        let markdown = text(field(example, "markdown"));
+        let Value::Int(number) = field(example, "example") else {
+            panic!("example number")
+        };
+        let document = MarkdownDecoder
+            .decode(markdown.as_bytes(), &ctx)
+            .expect("decode");
+        let page = HtmlEncoder
+            .encode(&document, &EncodeOptions::default())
+            .expect("encode");
+        let again = HtmlDecoder.decode(&page, &ctx).expect("decode HTML");
+        if again != document {
+            failed.push(*number);
+            if std::env::var_os("HTML_BACK_SHOW").is_some() {
+                eprintln!(
+                    "--- example {number}\n{markdown:?}\n=> {:?}\n{document:?}\n!= {again:?}",
+                    body(&String::from_utf8_lossy(&page))
+                );
+            }
+        }
+    }
+    let passed = examples.len() - failed.len();
+    eprintln!(
+        "HTML read-back: {passed} of {} pass; failing: {failed:?}",
+        examples.len()
+    );
+    assert!(passed >= HTML_BACK_FLOOR, "{passed} < {HTML_BACK_FLOOR}");
 }

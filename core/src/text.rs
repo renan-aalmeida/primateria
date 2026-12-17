@@ -30,6 +30,26 @@ pub fn decode_text_head(input: &[u8], max: usize) -> Option<Cow<'_, str>> {
     decode(&input[..input.len().min(max)], input.len() > max).ok()
 }
 
+/// Windows-1252 bytes as text, which is how browsers read a page that is
+/// not UTF-8 and names no charset. 0x81, 0x8D, 0x8F, 0x90 and 0x9D, unassigned,
+/// become the C1 controls of the same value, as in the WHATWG encoding standard.
+pub fn decode_windows_1252(bytes: &[u8]) -> String {
+    const HIGH: [char; 32] = [
+        '\u{20AC}', '\u{81}', '\u{201A}', '\u{192}', '\u{201E}', '\u{2026}', '\u{2020}',
+        '\u{2021}', '\u{2C6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8D}', '\u{17D}',
+        '\u{8F}', '\u{90}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}',
+        '\u{2014}', '\u{2DC}', '\u{2122}', '\u{161}', '\u{203A}', '\u{153}', '\u{9D}', '\u{17E}',
+        '\u{178}',
+    ];
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0x80..=0x9F => HIGH[usize::from(b - 0x80)],
+            _ => char::from(b),
+        })
+        .collect()
+}
+
 fn decode(bytes: &[u8], cut: bool) -> Result<Cow<'_, str>, InvalidText> {
     if let Some(body) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         return utf16(body, u16::from_le_bytes, cut).map(Cow::Owned);
@@ -70,6 +90,14 @@ fn utf16(body: &[u8], unit: fn([u8; 2]) -> u16, cut: bool) -> Result<String, Inv
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_1252_maps_the_high_bytes() {
+        assert_eq!(
+            decode_windows_1252(b"\xA9 Caf\xE9 \x80 \x93ok\x94 \x81"),
+            "\u{A9} Caf\u{E9} \u{20AC} \u{201C}ok\u{201D} \u{81}"
+        );
+    }
 
     fn le(text: &str) -> Vec<u8> {
         let mut out = vec![0xFF, 0xFE];

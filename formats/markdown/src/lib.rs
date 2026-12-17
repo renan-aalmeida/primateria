@@ -11,7 +11,6 @@
 
 mod blocks;
 mod encoder;
-mod entities;
 mod inlines;
 
 use primateria_core::{Confidence, DecodeContext, Decoder, Error, Object, Probe, Result};

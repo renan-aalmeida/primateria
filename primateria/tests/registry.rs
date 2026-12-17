@@ -116,12 +116,7 @@ fn default_features_register_every_format() {
     let registry = primateria::registry();
     assert_eq!(registry.formats(), FormatId::ALL);
     for &id in FormatId::ALL {
-        let encode_only = id == FormatId::Html;
-        assert_eq!(
-            registry.decoder(id).is_some(),
-            !encode_only,
-            "decoder for {id}"
-        );
+        assert!(registry.decoder(id).is_some(), "decoder for {id}");
         let decode_only = id == FormatId::Vorbis;
         assert_eq!(
             registry.encoder(id).is_some(),

@@ -8,6 +8,7 @@ mod audio;
 mod context;
 mod data;
 mod document;
+pub mod entities;
 mod error;
 pub mod exif;
 mod format;

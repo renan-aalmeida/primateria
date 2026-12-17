@@ -32,6 +32,7 @@ primateria-format-toml = { path = "../formats/toml" }
 primateria-format-csv = { path = "../formats/csv" }
 primateria-format-xml = { path = "../formats/xml" }
 primateria-format-markdown = { path = "../formats/markdown" }
+primateria-format-html = { path = "../formats/html" }
 primateria-format-text = { path = "../formats/text" }
 primateria-format-yaml = { path = "../formats/yaml" }
 primateria-format-flac = { path = "../formats/flac" }
@@ -230,6 +231,13 @@ bench = false
 [[bin]]
 name = "text"
 path = "fuzz_targets/text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "html"
+path = "fuzz_targets/html.rs"
 test = false
 doc = false
 bench = false
