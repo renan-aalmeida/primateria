@@ -45,7 +45,7 @@ pub use primateria_core::{
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI and TGA;
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
-/// - data: JSON, JSON Lines, XML, TOML, TSV, CSV, YAML, MessagePack and CBOR;
+/// - data: JSON, JSON Lines, XML, TOML, TSV, CSV, YAML, MessagePack, CBOR and BSON;
 /// - documents: Markdown, HTML and plain text.
 ///
 /// With no format features it is empty and every `convert` returns
@@ -333,6 +333,20 @@ pub fn registry() -> Registry {
             .register_encoder(
                 FormatId::Cbor,
                 Box::new(primateria_format_cbor::CborEncoder),
+            );
+    }
+
+    #[cfg(feature = "bson")]
+    {
+        registry
+            .register_probe(FormatId::Bson, Box::new(primateria_format_bson::BsonProbe))
+            .register_decoder(
+                FormatId::Bson,
+                Box::new(primateria_format_bson::BsonDecoder),
+            )
+            .register_encoder(
+                FormatId::Bson,
+                Box::new(primateria_format_bson::BsonEncoder),
             );
     }
 

@@ -141,6 +141,8 @@ printf 'id,name,note\n1,Ana,"hello, world"\n2,Bruno,"say ""hi"""\n' > "$stage/cs
 printf 'produto\tpreço\tobs\r\nCafé\t12,50\tmoído, 500 g\r\nAçúcar\t4,99\t"pacote\tcom aba"\r\n' > "$stage/tsv-sheet.tsv"
 printf 'Querida Ana,\r\n\r\nSegue a lista do mercado:\r\ncafé, açúcar e *pão*.\r\n\r\nAbraços,\r\nJoão\r\n' > "$stage/text-letter.txt"
 printf '<!DOCTYPE html>\r\n<html lang="pt-BR">\r\n<head><meta charset="utf-8"><title>Receita</title>\r\n<style>body { font: 16px serif }</style></head>\r\n<body>\r\n<h1>P&atilde;o de queijo</h1>\r\n<p>Rende <b>20</b> unidades.<br>Forno a 180&deg;C.\r\n<h2>Ingredientes</h2>\r\n<ul><li>500 g de polvilho<li>2 ovos<li>1 x&iacute;cara de leite</ul>\r\n<p>Veja <a href="https://example.com/receitas">mais receitas</a>.\r\n<script>console.log("<p>ignorado</p>")</script>\r\n</body>\r\n</html>\r\n' > "$stage/html-recipe.html"
+# Two documents back to back, as mongodump writes a collection.
+printf '\x5c\x00\x00\x00\x07\x5f\x69\x64\x00\x65\xf1\xc0\xde\x00\x00\x00\x00\x00\x00\x00\xa1\x02\x6e\x6f\x6d\x65\x00\x06\x00\x00\x00\x4a\x6f\xc3\xa3\x6f\x00\x09\x63\x72\x69\x61\x64\x6f\x00\xfa\x9e\x06\x34\x8f\x01\x00\x00\x04\x69\x74\x65\x6e\x73\x00\x17\x00\x00\x00\x10\x30\x00\x01\x00\x00\x00\x01\x31\x00\x00\x00\x00\x00\x00\x00\x04\x40\x00\x08\x61\x74\x69\x76\x6f\x00\x01\x00\x5a\x00\x00\x00\x07\x5f\x69\x64\x00\x65\xf1\xc0\xde\x00\x00\x00\x00\x00\x00\x00\xa2\x02\x6e\x6f\x6d\x65\x00\x04\x00\x00\x00\x5a\xc3\xa9\x00\x09\x63\x72\x69\x61\x64\x6f\x00\x00\x68\xe5\xcf\x8b\x01\x00\x00\x04\x69\x74\x65\x6e\x73\x00\x17\x00\x00\x00\x10\x30\x00\x01\x00\x00\x00\x01\x31\x00\x00\x00\x00\x00\x00\x00\x04\x40\x00\x08\x61\x74\x69\x76\x6f\x00\x00\x00' > "$stage/bson-dump.bson"
 cat > "$stage/xml-feed.xml" <<'DATA'
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -210,6 +212,7 @@ for f in "$stage"/*; do
     # Byte strings have no text form: check the binary formats on each other.
     *.msgpack) out=out.cbor ;;
     *.cbor) out=out.msgpack ;;
+    *.bson) out=out.json ;;
     *.md | *.txt) out=out.html ;;
     *.html) out=out.md ;;
     *) out=out.png ;;

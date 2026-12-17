@@ -377,6 +377,7 @@ dependencies = [
  "primateria-format-aiff",
  "primateria-format-au",
  "primateria-format-bmp",
+ "primateria-format-bson",
  "primateria-format-cbor",
  "primateria-format-csv",
  "primateria-format-flac",
@@ -450,6 +451,13 @@ name = "primateria-format-bmp"
 version = "0.1.0"
 dependencies = [
  "image",
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-bson"
+version = "0.1.0"
+dependencies = [
  "primateria-core",
 ]
 

@@ -25,6 +25,7 @@ members = [
     "formats/xml",
     "formats/msgpack",
     "formats/cbor",
+    "formats/bson",
     "formats/markdown",
     "formats/html",
     "formats/text",
@@ -68,6 +69,7 @@ primateria-format-csv = { path = "formats/csv", version = "0.1.0" }
 primateria-format-xml = { path = "formats/xml", version = "0.1.0" }
 primateria-format-msgpack = { path = "formats/msgpack", version = "0.1.0" }
 primateria-format-cbor = { path = "formats/cbor", version = "0.1.0" }
+primateria-format-bson = { path = "formats/bson", version = "0.1.0" }
 primateria-format-markdown = { path = "formats/markdown", version = "0.1.0" }
 primateria-format-html = { path = "formats/html", version = "0.1.0" }
 primateria-format-text = { path = "formats/text", version = "0.1.0" }

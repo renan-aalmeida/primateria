@@ -113,6 +113,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-bson"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-cbor"
 version = "0.1.0"
 dependencies = [
@@ -284,6 +291,7 @@ dependencies = [
  "primateria-format-aiff",
  "primateria-format-au",
  "primateria-format-bmp",
+ "primateria-format-bson",
  "primateria-format-cbor",
  "primateria-format-csv",
  "primateria-format-flac",
