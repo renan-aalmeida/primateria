@@ -50,7 +50,7 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 |---|---|---|---|
 | 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · PNM · QOI · TGA · PCX · PSD | | |
 | 🔊 **Audio** | WAV · AIFF · AU · FLAC · MP3 | Ogg Vorbis | |
-| 📊 **Data** | JSON · JSON Lines · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · SRT · WebVTT | ODS | |
+| 📊 **Data** | JSON · JSON Lines · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT | | |
 | 📄 **Document** | Markdown · HTML · Plain text · DOCX · EPUB | ODT | |
 
 🔎 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](docs/formats.md)**.

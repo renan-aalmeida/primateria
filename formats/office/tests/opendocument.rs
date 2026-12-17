@@ -5,10 +5,11 @@
 //! text document of this crate's DOCX of `odt-pandoc.odt`.
 
 use primateria_core::{
-    Block, Confidence, DecodeContext, Decoder, Document, Inline, Limits, Object, Probe, Value,
+    Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
+    Limits, Object, Probe, Value,
 };
 use primateria_format_office::{
-    DocxDecoder, DocxProbe, OdsDecoder, OdsProbe, OdtDecoder, OdtProbe, XlsxProbe,
+    DocxDecoder, DocxProbe, OdsDecoder, OdsEncoder, OdsProbe, OdtDecoder, OdtProbe, XlsxProbe,
 };
 
 const ODS: &[u8] = include_bytes!("fixtures/ods-libreoffice.ods");
@@ -130,4 +131,113 @@ fn probes_tell_the_packages_apart() {
             &DecodeContext::new(&Limits::default())
         )
         .is_err());
+}
+
+fn ods(value: Value<'static>) -> Result<Vec<u8>, Error> {
+    OdsEncoder.encode(&Object::Data(value), &EncodeOptions::default())
+}
+
+fn row(cells: &[(&str, Value<'static>)]) -> Value<'static> {
+    Value::Map(
+        cells
+            .iter()
+            .map(|(k, v)| ((*k).to_owned().into(), v.clone()))
+            .collect(),
+    )
+}
+
+#[test]
+fn spreadsheets_round_trip_with_their_types() {
+    let rows = Value::Array(vec![
+        row(&[
+            ("text", s("  two  spaces\tand a tab\nsecond line")),
+            ("int", Value::Int(-7)),
+            ("float", Value::Float(1e20)),
+            ("bool", Value::Bool(true)),
+            ("date", date("1899-12-30")),
+            ("at", date("2024-05-01T18:30:00.25")),
+            ("time", date("23:59:59.5")),
+            ("empty", Value::Null),
+        ]),
+        row(&[
+            ("text", s("Pão & <b>")),
+            ("int", Value::Int(1 << 53)),
+            ("float", Value::Float(0.1)),
+            ("bool", Value::Bool(false)),
+            ("date", date("2024-05-01")),
+            ("at", date("2024-05-01T07:00:00")),
+            ("time", date("08:15:00")),
+            ("empty", Value::Null),
+        ]),
+    ]);
+    let file = ods(rows.clone()).unwrap();
+    assert_eq!(OdsProbe.probe(&file), Confidence::Certain);
+    // An empty cell reads as "", as in CSV.
+    let Value::Array(mut expected) = rows.clone() else {
+        panic!()
+    };
+    for row in &mut expected {
+        let Value::Map(cells) = row else { panic!() };
+        cells.last_mut().unwrap().1 = s("");
+    }
+    assert_eq!(
+        decode(&OdsDecoder, &file),
+        Object::Data(Value::Array(expected))
+    );
+    assert_eq!(ods(rows).unwrap(), file);
+    // LibreOffice's own spreadsheet comes back the same through ours.
+    let libreoffice = decode(&OdsDecoder, ODS);
+    let Object::Data(value) = &libreoffice else {
+        panic!()
+    };
+    assert_eq!(
+        decode(&OdsDecoder, &ods(value.clone()).unwrap()),
+        libreoffice
+    );
+}
+
+#[test]
+fn what_spreadsheets_cannot_hold_is_text() {
+    let rows = Value::Map(vec![(
+        "Big".into(),
+        Value::Array(vec![row(&[
+            ("int", Value::Int((1 << 53) + 1)),
+            ("zoned", date("2024-05-01T18:30:00Z")),
+        ])]),
+    )]);
+    assert_eq!(
+        decode(&OdsDecoder, &ods(rows).unwrap()),
+        Object::Data(Value::Array(vec![row(&[
+            ("int", s("9007199254740993")),
+            ("zoned", s("2024-05-01T18:30:00Z")),
+        ])]))
+    );
+}
+
+#[test]
+fn ods_refusals() {
+    let lose = |value: Value<'static>| matches!(ods(value), Err(Error::WouldLoseData(_)));
+    let sheet = |name: &str| Value::Map(vec![(name.to_owned().into(), Value::Array(Vec::new()))]);
+    assert!(lose(s("x")));
+    assert!(lose(Value::Map(Vec::new())));
+    for name in ["", "a/b", "'quoted'", "a[1]"] {
+        assert!(lose(sheet(name)), "{name:?}");
+    }
+    assert!(lose(Value::Map(vec![
+        ("S".into(), Value::Array(Vec::new())),
+        ("s".into(), Value::Array(Vec::new())),
+    ])));
+    assert!(lose(Value::Array(vec![row(&[(
+        "a",
+        Value::Array(Vec::new())
+    )])])));
+    assert!(lose(Value::Array(vec![row(&[(
+        "a",
+        Value::Float(f64::NAN)
+    )])])));
+    assert!(lose(Value::Array(vec![row(&[("a", s("bell\u{7}"))])])));
+    assert!(lose(Value::Array(vec![
+        row(&[("a", Value::Int(1))]),
+        row(&[("b", Value::Int(1))]),
+    ])));
 }
