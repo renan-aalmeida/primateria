@@ -201,3 +201,71 @@ fn refusals_and_probes() {
     assert_eq!(DocxProbe.probe(PEOPLE), Confidence::No);
     assert_eq!(DocxProbe.probe(b"PK\x03\x04"), Confidence::No);
 }
+
+/// `docx-pandoc.docx` is pandoc 3.4's rendering of `docx-pandoc.md`: real
+/// Word markup with pandoc's style names.
+#[test]
+fn a_pandoc_document_keeps_quotes_code_and_rules() {
+    let blocks = document(include_bytes!("fixtures/docx-pandoc.docx")).blocks;
+    let text = |t: &str| Inline::Text(t.to_owned());
+    assert_eq!(
+        blocks[6],
+        Block::Quote(vec![Block::Paragraph(vec![text(
+            "Uma citação em duas linhas."
+        )])])
+    );
+    assert_eq!(
+        blocks[7],
+        Block::Code {
+            info: String::new(),
+            text: "fn main() {}".into()
+        }
+    );
+    assert_eq!(
+        blocks[8],
+        Block::Paragraph(vec![
+            text("Linha um"),
+            Inline::HardBreak,
+            text("linha dois com "),
+            Inline::Code("código".into()),
+            text("."),
+        ])
+    );
+    assert_eq!(blocks[9], Block::ThematicBreak);
+    assert_eq!(
+        blocks[12],
+        Block::Heading {
+            level: 3,
+            content: vec![text("Fim")]
+        }
+    );
+}
+
+/// `xlsx-libreoffice.xlsx` is LibreOffice Calc 24.2's import of
+/// `xlsx-libreoffice.csv` (US number format), saved as Excel 2007 XML.
+#[test]
+fn a_libreoffice_workbook_keeps_types_dates_and_times() {
+    let Value::Array(rows) = data(include_bytes!("fixtures/xlsx-libreoffice.xlsx")).unwrap() else {
+        panic!()
+    };
+    let first = Value::Map(vec![
+        ("Nome".into(), s("João")),
+        ("Nascimento".into(), date("2024-05-01")),
+        ("Saldo".into(), Value::Float(1234.5)),
+        ("Ativo".into(), Value::Bool(true)),
+        ("Quando".into(), date("2024-05-01T18:30:00")),
+    ]);
+    assert_eq!(rows[0], first);
+    let Value::Map(second) = &rows[1] else {
+        panic!()
+    };
+    assert_eq!(second[2].1, Value::Int(-7));
+    assert_eq!(second[4].1, date("12:00:00"));
+    let Value::Map(third) = &rows[2] else {
+        panic!()
+    };
+    assert_eq!(third[0].1, s("Vírgula, aspas \"x\""));
+    assert_eq!(third[1].1, s(""));
+    assert_eq!(third[2].1, Value::Float(0.001));
+    assert_eq!(rows.len(), 3);
+}

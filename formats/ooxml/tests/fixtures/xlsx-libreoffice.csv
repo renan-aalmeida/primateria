@@ -1,0 +1,4 @@
+Nome,Nascimento,Saldo,Ativo,Quando
+João,2024-05-01,1234.5,TRUE,2024-05-01 18:30
+Zé,1999-12-31,-7,FALSE,12:00
+"Vírgula, aspas ""x""",,0.001,,
