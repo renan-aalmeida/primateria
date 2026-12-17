@@ -10,6 +10,8 @@ pub(crate) enum Command {
         from: Option<FormatId>,
         to: Option<FormatId>,
         options: EncodeOptions,
+        /// The workbook sheet to convert, by name or number from 1.
+        sheet: Option<String>,
     },
     Probe {
         input: PathBuf,
@@ -31,6 +33,7 @@ pub(crate) const USAGE: &str = "\
 usage:
   prima convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>]
                 [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
+                [--sheet <name|number>]
   prima probe <input>
   prima info <input>
   prima formats
@@ -52,6 +55,9 @@ convert options:
                          without alpha (JPEG); default ffffff
   --bitrate <kbps>       MP3 bitrate: 32, 40, 48, 56, 64, 80, 96, 112, 128, 160,
                          192, 224, 256 or 320; default 192
+  --sheet <name|number>  the XLSX or ODS sheet to convert, by name or by
+                         number from 1; needed for targets that hold one
+                         table (CSV, TSV) when the workbook has several
 
 run 'prima formats' to list the formats compiled into this build, with their class
 (a file converts only to formats of its own class)
@@ -83,6 +89,7 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
     let mut from: Option<FormatId> = None;
     let mut to: Option<FormatId> = None;
     let mut options = EncodeOptions::default();
+    let mut sheet: Option<String> = None;
     let mut seen: Vec<&str> = Vec::new();
     let mut index = 0;
 
@@ -90,7 +97,13 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
         let arg = args[index].as_str();
         if !matches!(
             arg,
-            "--from" | "--to" | "--quality" | "--subsampling" | "--background" | "--bitrate"
+            "--from"
+                | "--to"
+                | "--quality"
+                | "--subsampling"
+                | "--background"
+                | "--bitrate"
+                | "--sheet"
         ) {
             operands.push(PathBuf::from(arg));
             index += 1;
@@ -130,6 +143,7 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
                     ))
                 }
             },
+            "--sheet" => sheet = Some(value.clone()),
             "--bitrate" => match value.parse::<u16>() {
                 // The encoder checks the value against its own list.
                 Ok(kbps) => options = options.with_bitrate(kbps),
@@ -163,6 +177,7 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
                 from,
                 to,
                 options,
+                sheet,
             })
         }
         _ => ParseOutcome::UsageError(format!("unexpected argument: {}", operands[2].display())),
@@ -207,6 +222,7 @@ mod tests {
                 from: None,
                 to: None,
                 options: EncodeOptions::default(),
+                sheet: None,
             })
         );
     }
@@ -222,6 +238,7 @@ mod tests {
                 from: None,
                 to: Some(FormatId::Png),
                 options: EncodeOptions::default(),
+                sheet: None,
             })
         );
     }
@@ -247,7 +264,23 @@ mod tests {
                 options: EncodeOptions::default()
                     .with_quality(75)
                     .with_background([0x00, 0xFF, 0x80]),
+                sheet: None,
             })
+        );
+    }
+
+    #[test]
+    fn parses_sheet() {
+        let outcome = parse(&argv(&[
+            "convert", "a.xlsx", "b.csv", "--sheet", "Vendas 2",
+        ]));
+        assert!(matches!(
+            outcome,
+            ParseOutcome::Run(Command::Convert { sheet: Some(sheet), .. }) if sheet == "Vendas 2"
+        ));
+        assert_eq!(
+            usage_error(&["convert", "a", "b", "--sheet"]),
+            "missing value for --sheet"
         );
     }
 

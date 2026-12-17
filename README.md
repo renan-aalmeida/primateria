@@ -133,6 +133,7 @@ prima convert photo.png photo.jpg --quality 80 --background 000000
 prima convert photo.png photo.jpg --subsampling 420          # smaller JPEG, as phones write it
 prima convert track.wav track.flac                           # lossless
 prima convert config.json config.yaml
+prima convert vendas.xlsx vendas.csv --sheet Março             # one sheet of several, by name or number
 prima convert notes.md notes.html
 prima convert data.txt data.yaml --from json                 # name the source format
 prima convert photo.webp out.wav                             # error: cannot convert image to audio
@@ -143,7 +144,7 @@ prima formats                                                # name and class, o
 ```
 
 ```text
-prima convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
+prima convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>] [--sheet <name|number>]
 prima probe <input>
 prima info <input>
 prima formats
