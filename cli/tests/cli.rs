@@ -995,3 +995,42 @@ fn info_on_unknown_input_exits_1() {
     assert_eq!(code(&output), 1);
     assert!(stderr(&output).contains("unknown"), "{}", stderr(&output));
 }
+
+#[test]
+fn sheet_picks_one_sheet_of_a_workbook() {
+    let workbook = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../formats/office/tests/fixtures/xlsx-two-sheets.xlsx"
+    );
+    let csv = TempPath::new("sheet.csv");
+    // Several sheets do not fit one CSV: the hint names them.
+    let output = run(&["convert", workbook, csv.as_str()]);
+    assert_eq!(code(&output), 1);
+    assert!(
+        stderr(&output).contains("hint: the workbook has 2 sheets: \"Um\", \"Dois\""),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!csv.path().exists());
+    for (sheet, expected) in [("Dois", "Nome\n1904-01-01\n"), ("1", "Total\n1\n")] {
+        let output = run(&["convert", workbook, csv.as_str(), "--sheet", sheet]);
+        assert_eq!(code(&output), 0, "{}", stderr(&output));
+        let text = std::fs::read_to_string(csv.path()).unwrap();
+        assert_eq!(text.replace("\r\n", "\n"), expected);
+    }
+    let output = run(&["convert", workbook, csv.as_str(), "--sheet", "3"]);
+    assert_eq!(code(&output), 1);
+    assert!(
+        stderr(&output).contains("no sheet \"3\""),
+        "{}",
+        stderr(&output)
+    );
+    // ODS goes the same way.
+    let ods = TempPath::new("sheet.ods");
+    assert_eq!(code(&run(&["convert", workbook, ods.as_str()])), 0);
+    let output = run(&["convert", ods.as_str(), csv.as_str(), "--sheet", "Um"]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let output = run(&["convert", csv.as_str(), "x.json", "--sheet", "1"]);
+    assert_eq!(code(&output), 1);
+    assert!(stderr(&output).contains("--sheet applies to XLSX and ODS"));
+}
