@@ -1,11 +1,13 @@
-//! VP8L (lossless) encoder: literals + LZ77 + colour cache, no transforms.
+//! VP8L (lossless) encoder: subtract-green and predictor transforms, then literals +
+//! LZ77 + colour cache.
 
 use primateria_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
 
 use crate::bitwriter::BitWriter;
-use crate::decoder::{prefix_code_for, ColorCache, DistanceCodes};
+use crate::decoder::{prefix_code_for, ColorCache, DistanceCodes, StreamLevel};
 use crate::huffman_writer::{canonical_codes, huffman_lengths, write_huffman_code};
 use crate::matcher::Matcher;
+use crate::transforms::{choose_predictors, predictor_forward, subtract_green_forward};
 
 /// Colour-cache size written in the 4-bit field (the decoder accepts 1..=11).
 const CACHE_BITS: u8 = 8;
@@ -14,6 +16,8 @@ const CACHE_SIZE: usize = 1 << CACHE_BITS;
 const GREEN_ALPHABET: usize = 256 + 24 + CACHE_SIZE;
 const DISTANCE_ALPHABET: usize = 40;
 const MAX_DIMENSION: u32 = 16_384;
+/// Each block of `1 << PREDICTOR_BITS` pixels squared has its own predictor.
+const PREDICTOR_BITS: u32 = 4;
 
 /// Writes `Object::Image` as a lossless VP8L WebP. With `meta.exif` or an
 /// RGB `meta.icc` the file is extended (`VP8X`) and carries them as `EXIF`
@@ -39,7 +43,7 @@ impl Encoder for WebpEncoder {
 
         let pixels = pack_argb(&buffer.to_format(PixelFormat::Rgba8)?.data);
         let alpha_is_used = pixels.iter().any(|pixel| pixel >> 24 != 255);
-        let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, &pixels);
+        let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, pixels)?;
         // Lossless WebP is RGB(A), so only an RGB profile describes it.
         let icc = image
             .meta
@@ -209,7 +213,72 @@ impl Alphabet {
     }
 }
 
-fn encode_vp8l(width: u32, height: u32, alpha_is_used: bool, pixels: &[u32]) -> Vec<u8> {
+fn encode_vp8l(
+    width: u32,
+    height: u32,
+    alpha_is_used: bool,
+    mut pixels: Vec<u32>,
+) -> Result<Vec<u8>> {
+    let mut writer = BitWriter::new();
+    writer.push_bits(0x2f, 8);
+    writer.push_bits(width - 1, 14);
+    writer.push_bits(height - 1, 14);
+    writer.push_bits(u32::from(alpha_is_used), 1);
+    writer.push_bits(0, 3); // version
+
+    // The transforms can hide the repeats of a flat or few-colour image from the colour
+    // cache and the match finder, so such an image is also coded without them.
+    let untransformed = (!is_photo(&pixels)).then(|| {
+        let mut writer = writer.clone();
+        writer.push_bits(0, 1); // no transform
+        write_image(&mut writer, width, &pixels, StreamLevel::Main);
+        writer.finish()
+    });
+
+    writer.push_bits(1, 1);
+    writer.push_bits(2, 2); // subtract green
+    subtract_green_forward(&mut pixels);
+    writer.push_bits(1, 1);
+    writer.push_bits(0, 2); // predictor
+    writer.push_bits(PREDICTOR_BITS - 2, 3);
+    let modes = choose_predictors(&pixels, width, height, PREDICTOR_BITS)?;
+    write_image(&mut writer, modes.width, &modes.pixels, StreamLevel::Sub);
+    predictor_forward(&mut pixels, width, height, PREDICTOR_BITS, &modes)?;
+    writer.push_bits(0, 1); // no more transforms
+    write_image(&mut writer, width, &pixels, StreamLevel::Main);
+    let transformed = writer.finish();
+
+    Ok(match untransformed {
+        Some(bytes) if bytes.len() <= transformed.len() => bytes,
+        _ => transformed,
+    })
+}
+
+/// Whether more than a quarter of the pixels bring both a colour and a pair of
+/// neighbours not seen lately, as in a photo, which the transforms make smaller.
+/// Small images are `false`: coding them twice is cheap.
+// shortcut: a photo tiled further apart than `pairs` remembers passes too, and can come
+// out larger than untransformed; give `pairs` more bits if such images matter.
+fn is_photo(pixels: &[u32]) -> bool {
+    let mut colours = ColorCache::new(11);
+    let mut pairs = ColorCache::new(16);
+    let is_new = |cache: &mut ColorCache, key: u32| {
+        let new = cache.lookup(cache.index(key)) != key;
+        cache.insert(key);
+        new
+    };
+    let new = pixels
+        .windows(2)
+        .filter(|pair| {
+            is_new(&mut colours, pair[1])
+                & is_new(&mut pairs, pair[0].rotate_left(5).wrapping_add(pair[1]))
+        })
+        .count();
+    pixels.len() > 1 << 14 && new > pixels.len() / 4
+}
+
+/// Writes one image: colour-cache size, prefix codes, then the coded pixels.
+fn write_image(writer: &mut BitWriter, width: u32, pixels: &[u32], level: StreamLevel) {
     let mut tokenizer = Tokenizer::new(pixels, width);
     let mut tokens = Vec::with_capacity(pixels.len());
     tokens.extend(std::iter::from_fn(|| tokenizer.next_token()));
@@ -222,25 +291,19 @@ fn encode_vp8l(width: u32, height: u32, alpha_is_used: bool, pixels: &[u32]) -> 
         distance: Alphabet::build(&histograms.distance),
     };
 
-    let mut writer = BitWriter::new();
-    writer.push_bits(0x2f, 8);
-    writer.push_bits(width - 1, 14);
-    writer.push_bits(height - 1, 14);
-    writer.push_bits(u32::from(alpha_is_used), 1);
-    writer.push_bits(0, 3); // version
-    writer.push_bits(0, 1); // no transform
     writer.push_bits(1, 1); // colour cache present
     writer.push_bits(u32::from(CACHE_BITS), 4);
-    writer.push_bits(0, 1); // one meta-group
+    if level == StreamLevel::Main {
+        writer.push_bits(0, 1); // one meta-group
+    }
 
-    alphabets.green.write_definition(&mut writer);
-    alphabets.red.write_definition(&mut writer);
-    alphabets.blue.write_definition(&mut writer);
-    alphabets.alpha.write_definition(&mut writer);
-    alphabets.distance.write_definition(&mut writer);
+    alphabets.green.write_definition(writer);
+    alphabets.red.write_definition(writer);
+    alphabets.blue.write_definition(writer);
+    alphabets.alpha.write_definition(writer);
+    alphabets.distance.write_definition(writer);
 
-    emit_tokens(&mut writer, &tokens, &alphabets);
-    writer.finish()
+    emit_tokens(writer, &tokens, &alphabets);
 }
 
 struct Alphabets {
@@ -392,6 +455,43 @@ mod tests {
         }
         let obj = object(width, height, PixelFormat::Rgba8, data.clone());
         assert_roundtrip(&obj, width, height, &data);
+    }
+
+    /// Whether the VP8L stream starts with a transform: the bit after its 40-bit header.
+    fn is_transformed(webp: &[u8]) -> bool {
+        webp[20 + 5] & 1 == 1
+    }
+
+    #[test]
+    fn transforms_are_left_out_where_they_cost_bytes() {
+        let (width, height) = (200u32, 100u32);
+        let mut state = 1u32;
+        let mut noise = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            state >> 24
+        };
+        let four_colours: Vec<u8> = (0..width * height)
+            .flat_map(|_| {
+                [[9, 80, 200, 255], [250, 3, 77, 255], [0; 4], [31; 4]][noise() as usize % 4]
+            })
+            .collect();
+        let photo_like: Vec<u8> = (0..width * height)
+            .flat_map(|i| {
+                let (x, y) = (i % width, i / width);
+                [
+                    x + noise() % 8,
+                    x / 2 + y + noise() % 8,
+                    y + noise() % 8,
+                    255,
+                ]
+                .map(|v| v as u8)
+            })
+            .collect();
+        for (data, transformed) in [(four_colours, false), (photo_like, true)] {
+            let obj = object(width, height, PixelFormat::Rgba8, data.clone());
+            assert_roundtrip(&obj, width, height, &data);
+            assert_eq!(is_transformed(&encode(&obj)), transformed);
+        }
     }
 
     #[test]
