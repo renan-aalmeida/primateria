@@ -133,7 +133,8 @@ fn convert_target_is_case_insensitive() {
     feature = "text",
     feature = "docx",
     feature = "odt",
-    feature = "epub"
+    feature = "epub",
+    feature = "pdf"
 ))]
 #[test]
 fn formats_contains_all_default_formats() {
@@ -144,8 +145,8 @@ fn formats_contains_all_default_formats() {
         [
             "aiff", "au", "bmp", "bson", "cbor", "csv", "docx", "epub", "flac", "gif", "html",
             "ico", "ini", "jpeg", "json", "jsonl", "markdown", "mp3", "msgpack", "ods", "odt",
-            "pcx", "plist", "png", "pnm", "psd", "qoi", "srt", "text", "tga", "tiff", "toml",
-            "tsv", "vorbis", "vtt", "wav", "webp", "xlsx", "xml", "yaml"
+            "pcx", "pdf", "plist", "png", "pnm", "psd", "qoi", "srt", "text", "tga", "tiff",
+            "toml", "tsv", "vorbis", "vtt", "wav", "webp", "xlsx", "xml", "yaml"
         ]
     );
 }

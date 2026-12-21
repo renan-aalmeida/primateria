@@ -84,7 +84,7 @@ jobs:
         run: sh fuzz/seed_corpus.sh
       - name: Fuzz each decoder
         run: |
-          for target in png webp jpeg bmp gif tiff ico pnm qoi tga pcx psd wav aiff flac mp3 vorbis au json yaml toml ini srt vtt csv tsv xml jsonl msgpack cbor bson plist xlsx ods markdown html text docx odt epub; do
+          for target in png webp jpeg bmp gif tiff ico pnm qoi tga pcx psd wav aiff flac mp3 vorbis au json yaml toml ini srt vtt csv tsv xml jsonl msgpack cbor bson plist xlsx ods markdown html text docx odt epub pdf; do
             echo "::group::fuzz $target"
             cargo fuzz run "$target" -- \
               -runs=20000 -max_total_time=90 -timeout=10 -rss_limit_mb=2048 -seed=1

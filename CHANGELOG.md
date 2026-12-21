@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- `primateria-format-pdf`: the text of a PDF (`pdf`) as a document, decode only, so a PDF converts to DOCX, ODT, EPUB, Markdown, HTML and plain text. Paragraphs, headings, lists and code are worked out from where the glyphs are; bold, italic, fixed-width text and web links are kept. Tables come out as lines of text. Encrypted files, scanned pages and fonts that do not name their characters are `UnsupportedFeature`. On twelve PDFs of four documents, as LibreOffice, Edge and Typst write them, the words outside tables come out in the source's order at least as well as `pdftotext` 4.00 has them, 99.8% or better except in one file whose page cuts text off. Registered by default (feature `pdf`) with a `cargo-fuzz` target.
+
 ### Changed
 
 - Lossless WebP files of photos are 39–76% smaller: the encoder applies the subtract-green and predictor transforms, the predictor chosen per 16x16 block. `kodim23` goes from 930,378 to 459,102 bytes and a 3072x2048 photo from 13,881,588 to 3,360,070, smaller than the PNG `primateria` writes for them. Photos also encode 1.3–6x faster (master and branch alternated on one machine), since the encoder looks for matches once instead of twice. Images that repeat a few colours are coded with and without the transforms and keep the smaller result, so they are never bigger than before but take up to 3.2x as long. Pure noise can grow by a few hundred bytes, and a photo strip repeated every 100 rows, which the encoder takes for a photo, grew by 45%. Peak memory for the 3072x2048 photo rises from 56 to 86 MB.

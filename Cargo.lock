@@ -392,6 +392,7 @@ dependencies = [
  "primateria-format-msgpack",
  "primateria-format-office",
  "primateria-format-pcx",
+ "primateria-format-pdf",
  "primateria-format-plist",
  "primateria-format-png",
  "primateria-format-pnm",
@@ -571,6 +572,15 @@ name = "primateria-format-pcx"
 version = "0.1.0"
 dependencies = [
  "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-pdf"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide 0.9.1",
+ "primateria-core",
+ "primateria-format-markdown",
 ]
 
 [[package]]
