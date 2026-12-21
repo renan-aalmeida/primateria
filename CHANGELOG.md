@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - Lossless WebP files of photos are 39–76% smaller: the encoder applies the subtract-green and predictor transforms, the predictor chosen per 16x16 block. `kodim23` goes from 930,378 to 459,102 bytes and a 3072x2048 photo from 13,881,588 to 3,360,070, smaller than the PNG `primateria` writes for them. Photos also encode 1.3–6x faster (master and branch alternated on one machine), since the encoder looks for matches once instead of twice. Images that repeat a few colours are coded with and without the transforms and keep the smaller result, so they are never bigger than before but take up to 3.2x as long. Pure noise can grow by a few hundred bytes, and a photo strip repeated every 100 rows, which the encoder takes for a photo, grew by 45%. Peak memory for the 3072x2048 photo rises from 56 to 86 MB.
+- PNG encoding is about 3x faster for smooth photos, and their files usually shrink: `kodim23` goes from 2.9 to 8.9 MP/s and from 578,392 to 568,634 bytes, a 3072x2048 photo from 3.0 to 10.1 MP/s and from 4,716,239 to 4,648,192 (master and branch alternated on one machine). When more than a third of the filtered bytes are ±1 or ±2, DEFLATE looks at one match candidate per position and drops matches under 6 bytes; smooth photos decoded from JPEG or enlarged can come out up to 7% bigger. Every other picture (detailed photos, screenshots, few colours) keeps zlib level 6, its speed and its exact bytes.
 
 ## [0.1.0] - 2026-12-18
 

@@ -35,7 +35,7 @@ const ENCODES: [(&str, bool, &str, &str); 8] = [
     (
         "png",
         true,
-        "zlib level 6 / adaptive filter / smallest colour type",
+        "zlib level 6, one probe if smooth / adaptive filter / smallest colour type",
         "fast deflate / adaptive filter",
     ),
     ("jpeg", false, "q90 4:4:4", "q90 4:2:2"),
