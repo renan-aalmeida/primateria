@@ -17,18 +17,13 @@ pub(crate) struct Matcher {
     prev: Vec<u32>,
 }
 
-impl Default for Matcher {
-    fn default() -> Self {
+impl Matcher {
+    /// A finder for an image of `len` pixels.
+    pub(crate) fn new(len: usize) -> Self {
         Matcher {
             head: vec![NONE; HASH_SIZE],
-            prev: vec![NONE; RING_SIZE],
+            prev: vec![NONE; len.min(RING_SIZE)],
         }
-    }
-}
-
-impl Matcher {
-    pub(crate) fn new() -> Self {
-        Self::default()
     }
 
     /// Hashes the pixel's low three bytes into `0..HASH_SIZE`.
@@ -104,7 +99,7 @@ mod tests {
     #[test]
     fn finds_a_repeated_run() {
         let pixels = [10u32, 20, 30, 40, 10, 20, 30, 40, 10, 20, 30, 40];
-        let mut matcher = Matcher::new();
+        let mut matcher = Matcher::new(pixels.len());
         for (pos, &pixel) in pixels.iter().enumerate().take(4) {
             matcher.insert(pos, pixel);
         }
@@ -114,7 +109,7 @@ mod tests {
     #[test]
     fn match_length_is_capped_at_4096() {
         let pixels = vec![7u32; 5000];
-        let mut matcher = Matcher::new();
+        let mut matcher = Matcher::new(pixels.len());
         for (pos, &pixel) in pixels.iter().enumerate().take(10) {
             matcher.insert(pos, pixel);
         }
@@ -124,7 +119,7 @@ mod tests {
     #[test]
     fn unique_pixels_have_no_match() {
         let pixels = [1u32, 2, 3, 4, 5, 6, 7, 8];
-        let mut matcher = Matcher::new();
+        let mut matcher = Matcher::new(pixels.len());
         for (pos, &pixel) in pixels.iter().enumerate().take(7) {
             matcher.insert(pos, pixel);
         }
@@ -135,7 +130,7 @@ mod tests {
     fn prefers_the_smaller_distance_on_equal_length() {
         // Two length-3 matches at distances 4 and 8: keep the nearer one.
         let pixels = [1u32, 2, 3, 9, 1, 2, 3, 8, 1, 2, 3, 7];
-        let mut matcher = Matcher::new();
+        let mut matcher = Matcher::new(pixels.len());
         for (pos, &pixel) in pixels.iter().enumerate().take(8) {
             matcher.insert(pos, pixel);
         }
@@ -149,7 +144,7 @@ mod tests {
         let mut pixels = vec![1u32; 103];
         pixels[0..3].copy_from_slice(&[9, 8, 7]);
         pixels[100..103].copy_from_slice(&[9, 8, 7]);
-        let mut matcher = Matcher::new();
+        let mut matcher = Matcher::new(pixels.len());
         for (pos, &pixel) in pixels.iter().enumerate().take(100) {
             matcher.insert(pos, pixel);
         }
