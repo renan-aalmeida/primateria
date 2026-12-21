@@ -78,12 +78,11 @@ fn pack_argb(rgba: &[u8]) -> Vec<u32> {
 /// One encoding decision: a literal, an LZ77 copy, or a colour-cache hit.
 enum Token {
     Literal(u32),
-    Copy { len: usize, distance_code: u32 },
-    Cache(usize),
+    Copy { len: u16, distance_code: u32 },
+    Cache(u16),
 }
 
-/// The deterministic greedy tokenizer both passes replay. It owns the match finder
-/// and colour cache so pass 1 and pass 2 see byte-identical decisions.
+/// The deterministic greedy tokenizer, with its match finder and colour cache.
 struct Tokenizer<'a> {
     pixels: &'a [u32],
     pos: usize,
@@ -97,7 +96,7 @@ impl<'a> Tokenizer<'a> {
         Tokenizer {
             pixels,
             pos: 0,
-            matcher: Matcher::new(),
+            matcher: Matcher::new(pixels.len()),
             cache: ColorCache::new(CACHE_BITS),
             distance_codes: DistanceCodes::new(width),
         }
@@ -114,7 +113,7 @@ impl<'a> Tokenizer<'a> {
         if self.cache.lookup(index) == pixel {
             self.matcher.insert(self.pos, pixel);
             self.pos += 1;
-            return Some(Token::Cache(index));
+            return Some(Token::Cache(index as u16));
         }
 
         if let Some((len, distance)) = self.matcher.find(self.pixels, self.pos) {
@@ -126,7 +125,10 @@ impl<'a> Tokenizer<'a> {
                     self.matcher.insert(copy_pos, copy_pixel);
                 }
                 self.pos += len;
-                return Some(Token::Copy { len, distance_code });
+                return Some(Token::Copy {
+                    len: len as u16,
+                    distance_code,
+                });
             }
         }
 
@@ -145,7 +147,7 @@ struct Histograms {
     distance: Vec<u32>,
 }
 
-fn build_histograms(width: u32, pixels: &[u32]) -> Histograms {
+fn build_histograms(tokens: &[Token]) -> Histograms {
     let mut histograms = Histograms {
         green: vec![0; GREEN_ALPHABET],
         red: vec![0; 256],
@@ -154,9 +156,8 @@ fn build_histograms(width: u32, pixels: &[u32]) -> Histograms {
         distance: vec![0; DISTANCE_ALPHABET],
     };
 
-    let mut tokenizer = Tokenizer::new(pixels, width);
-    while let Some(token) = tokenizer.next_token() {
-        match token {
+    for token in tokens {
+        match *token {
             Token::Literal(pixel) => {
                 histograms.green[((pixel >> 8) & 0xff) as usize] += 1;
                 histograms.red[((pixel >> 16) & 0xff) as usize] += 1;
@@ -164,12 +165,12 @@ fn build_histograms(width: u32, pixels: &[u32]) -> Histograms {
                 histograms.alpha[((pixel >> 24) & 0xff) as usize] += 1;
             }
             Token::Copy { len, distance_code } => {
-                let (length_code, _, _) = prefix_code_for(len as u32);
+                let (length_code, _, _) = prefix_code_for(u32::from(len));
                 histograms.green[256 + length_code as usize] += 1;
                 let (code, _, _) = prefix_code_for(distance_code);
                 histograms.distance[code as usize] += 1;
             }
-            Token::Cache(index) => histograms.green[280 + index] += 1,
+            Token::Cache(index) => histograms.green[280 + usize::from(index)] += 1,
         }
     }
     histograms
@@ -209,7 +210,10 @@ impl Alphabet {
 }
 
 fn encode_vp8l(width: u32, height: u32, alpha_is_used: bool, pixels: &[u32]) -> Vec<u8> {
-    let histograms = build_histograms(width, pixels);
+    let mut tokenizer = Tokenizer::new(pixels, width);
+    let mut tokens = Vec::with_capacity(pixels.len());
+    tokens.extend(std::iter::from_fn(|| tokenizer.next_token()));
+    let histograms = build_histograms(&tokens);
     let alphabets = Alphabets {
         green: Alphabet::build(&histograms.green),
         red: Alphabet::build(&histograms.red),
@@ -235,7 +239,7 @@ fn encode_vp8l(width: u32, height: u32, alpha_is_used: bool, pixels: &[u32]) -> 
     alphabets.alpha.write_definition(&mut writer);
     alphabets.distance.write_definition(&mut writer);
 
-    emit_tokens(&mut writer, width, pixels, &alphabets);
+    emit_tokens(&mut writer, &tokens, &alphabets);
     writer.finish()
 }
 
@@ -247,10 +251,9 @@ struct Alphabets {
     distance: Alphabet,
 }
 
-fn emit_tokens(writer: &mut BitWriter, width: u32, pixels: &[u32], alphabets: &Alphabets) {
-    let mut tokenizer = Tokenizer::new(pixels, width);
-    while let Some(token) = tokenizer.next_token() {
-        match token {
+fn emit_tokens(writer: &mut BitWriter, tokens: &[Token], alphabets: &Alphabets) {
+    for token in tokens {
+        match *token {
             Token::Literal(pixel) => {
                 alphabets
                     .green
@@ -264,7 +267,7 @@ fn emit_tokens(writer: &mut BitWriter, width: u32, pixels: &[u32], alphabets: &A
                     .write_symbol(writer, ((pixel >> 24) & 0xff) as usize);
             }
             Token::Copy { len, distance_code } => {
-                let (length_code, extra_bits, extra) = prefix_code_for(len as u32);
+                let (length_code, extra_bits, extra) = prefix_code_for(u32::from(len));
                 alphabets
                     .green
                     .write_symbol(writer, 256 + length_code as usize);
@@ -273,7 +276,9 @@ fn emit_tokens(writer: &mut BitWriter, width: u32, pixels: &[u32], alphabets: &A
                 alphabets.distance.write_symbol(writer, code as usize);
                 writer.push_bits(extra, extra_bits);
             }
-            Token::Cache(index) => alphabets.green.write_symbol(writer, 280 + index),
+            Token::Cache(index) => alphabets
+                .green
+                .write_symbol(writer, 280 + usize::from(index)),
         }
     }
 }
