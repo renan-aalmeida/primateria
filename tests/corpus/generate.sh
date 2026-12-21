@@ -159,6 +159,8 @@ cp ../../formats/office/tests/fixtures/xlsx-people.xlsx ../../formats/office/tes
 # OpenDocument as LibreOffice and pandoc save it.
 cp ../../formats/office/tests/fixtures/ods-libreoffice.ods ../../formats/office/tests/fixtures/odt-pandoc.odt "$stage/"
 cp ../../formats/office/tests/fixtures/epub-pandoc.epub "$stage/"
+# A PDF as Typst writes it.
+cp ../../formats/pdf/tests/fixtures/pdf-typst.pdf "$stage/"
 # Subtitles: a SubRip file and ffmpeg's WebVTT of it.
 cp ../../formats/subtitle/tests/fixtures/srt-crlf.srt ../../formats/subtitle/tests/fixtures/vtt-features.vtt "$stage/"
 # INI: the configparser sample (formats/ini/tests/configparser.ini).
@@ -242,7 +244,7 @@ for f in "$stage"/*; do
     *.vtt) out=out.srt ;;
     *.docx) out=out.md ;;
     *.ods) out=out.csv ;;
-    *.odt | *.epub) out=out.md ;;
+    *.odt | *.epub | *.pdf) out=out.md ;;
     *.md | *.txt) out=out.html ;;
     *.html) out=out.md ;;
     *) out=out.png ;;

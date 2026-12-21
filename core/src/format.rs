@@ -82,6 +82,8 @@ pub enum FormatId {
     Odt,
     /// EPUB e-book.
     Epub,
+    /// PDF.
+    Pdf,
 }
 
 /// What kind of object a format holds. Conversion stays within one class.
@@ -159,6 +161,7 @@ impl FormatId {
         FormatId::Docx,
         FormatId::Odt,
         FormatId::Epub,
+        FormatId::Pdf,
     ];
 
     /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
@@ -204,6 +207,7 @@ impl FormatId {
             FormatId::Docx => "docx",
             FormatId::Odt => "odt",
             FormatId::Epub => "epub",
+            FormatId::Pdf => "pdf",
         }
     }
 
@@ -254,6 +258,7 @@ impl FormatId {
             "docx" => Some(FormatId::Docx),
             "odt" => Some(FormatId::Odt),
             "epub" => Some(FormatId::Epub),
+            "pdf" => Some(FormatId::Pdf),
             _ => None,
         }
     }
@@ -302,7 +307,8 @@ impl FormatId {
             | FormatId::Text
             | FormatId::Docx
             | FormatId::Odt
-            | FormatId::Epub => Class::Document,
+            | FormatId::Epub
+            | FormatId::Pdf => Class::Document,
         }
     }
 }
@@ -370,10 +376,10 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
-        for name in ["markdown", "html", "text", "docx", "odt", "epub"] {
+        for name in ["markdown", "html", "text", "docx", "odt", "epub", "pdf"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 40);
+        assert_eq!(FormatId::ALL.len(), 41);
     }
 
     #[test]

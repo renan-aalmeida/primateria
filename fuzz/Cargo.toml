@@ -46,6 +46,7 @@ primateria-format-cbor = { path = "../formats/cbor" }
 primateria-format-bson = { path = "../formats/bson" }
 primateria-format-plist = { path = "../formats/plist" }
 primateria-format-office = { path = "../formats/office" }
+primateria-format-pdf = { path = "../formats/pdf" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
 primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
@@ -315,6 +316,13 @@ bench = false
 [[bin]]
 name = "epub"
 path = "fuzz_targets/epub.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf"
+path = "fuzz_targets/pdf.rs"
 test = false
 doc = false
 bench = false
