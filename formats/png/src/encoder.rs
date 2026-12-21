@@ -1,3 +1,7 @@
+use miniz_oxide::deflate::compress_to_vec_zlib;
+use miniz_oxide::deflate::core::{
+    compress_to_output, deflate_flags, CompressorOxide, TDEFLFlush, TDEFLStatus,
+};
 use primateria_core::{
     EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
 };
@@ -10,6 +14,12 @@ pub const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x
 
 /// `miniz_oxide` compression level passed to `compress_to_vec_zlib`.
 pub const ZLIB_COMPRESSION_LEVEL: u8 = 6;
+
+/// A single probe per position, and no match under 6 bytes (zlib's `Z_FILTERED`).
+const SMOOTH_FLAGS: u32 = 1
+    | deflate_flags::TDEFL_FILTER_MATCHES
+    | deflate_flags::TDEFL_WRITE_ZLIB_HEADER
+    | deflate_flags::TDEFL_COMPUTE_ADLER32;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PngEncoder;
@@ -63,7 +73,7 @@ pub(crate) fn encode_rgba8(
     }
     let row_len = width as usize * channels.len();
     let filtered = filter_stream(&pixels, row_len, height as usize, channels.len());
-    let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&filtered, ZLIB_COMPRESSION_LEVEL);
+    let compressed = compress(&filtered);
 
     let mut ihdr = [0u8; 13];
     ihdr[..4].copy_from_slice(&width.to_be_bytes());
@@ -77,10 +87,7 @@ pub(crate) fn encode_rgba8(
     write_chunk(&mut out, *b"IHDR", &ihdr)?;
     if let Some(profile) = icc {
         let mut iccp = b"ICC Profile\0\0".to_vec();
-        iccp.extend(miniz_oxide::deflate::compress_to_vec_zlib(
-            profile,
-            ZLIB_COMPRESSION_LEVEL,
-        ));
+        iccp.extend(compress_to_vec_zlib(profile, ZLIB_COMPRESSION_LEVEL));
         write_chunk(&mut out, *b"iCCP", &iccp)?;
     }
     if let Some((x, y)) = meta.dpi.filter(|&(x, y)| x >= 0.5 && y >= 0.5) {
@@ -176,6 +183,40 @@ fn subtract(
         let c = if i < bpp { 0 } else { prev[i - bpp] };
         out[i] = row[i].wrapping_sub(predictor(a, prev[i], c));
     }
+}
+
+/// The filtered rows as a zlib stream: level 6, except for smooth pictures. Their
+/// short matches cost more bits than the literals, and level 6 spends most of its
+/// time looking for them.
+fn compress(filtered: &[u8]) -> Vec<u8> {
+    if !is_smooth(filtered) {
+        return compress_to_vec_zlib(filtered, ZLIB_COMPRESSION_LEVEL);
+    }
+    let mut out = Vec::new();
+    let mut deflate = CompressorOxide::new(SMOOTH_FLAGS);
+    let (status, _) = compress_to_output(&mut deflate, filtered, TDEFLFlush::Finish, |bytes| {
+        out.extend_from_slice(bytes);
+        true
+    });
+    debug_assert_eq!(status, TDEFLStatus::Done);
+    out
+}
+
+/// More than a third of the filtered bytes are ±1 or ±2. Two-level pictures have
+/// only ±1 there and gain from every match, so some ±2 is needed too.
+fn is_smooth(filtered: &[u8]) -> bool {
+    // At most 255 per chunk, so each sum fits the u8 lanes the compiler vectorizes to.
+    let count = |size: u8| -> usize {
+        filtered
+            .chunks(255)
+            .map(|chunk| {
+                let is_size = |&b: &u8| u8::from((b as i8).unsigned_abs() == size);
+                usize::from(chunk.iter().map(is_size).sum::<u8>())
+            })
+            .sum()
+    };
+    let twos = count(2);
+    twos > filtered.len() / 64 && count(1) + twos > filtered.len() / 3
 }
 
 #[cfg(test)]
@@ -368,6 +409,41 @@ mod tests {
     #[test]
     fn heuristic_keeps_none_on_a_tie() {
         assert_eq!(filter_stream(&[0; 4], 4, 1, 1), vec![0; 5]);
+    }
+
+    /// Length of the `IDAT` of an opaque grey image next to that of level 6 on the same rows.
+    fn idat_and_level_6(width: u32, height: u32, grey: impl Fn(u32, u32) -> u8) -> (usize, usize) {
+        let pixels: Vec<u8> = (0..width * height)
+            .map(|i| grey(i % width, i / width))
+            .collect();
+        let rgba = pixels.iter().flat_map(|&v| [v, v, v, 255]).collect();
+        let png = encode(width, height, rgba);
+        let rows = idat_rows(&png);
+        let back = unfilter(&rows, width as usize, height as usize, 1).unwrap();
+        assert_eq!(back, pixels);
+        let level_6 = miniz_oxide::deflate::compress_to_vec_zlib(&rows, 6);
+        (chunk_payload(&png, b"IDAT").len(), level_6.len())
+    }
+
+    /// 0 to 255, without a pattern.
+    fn noise(x: u32, y: u32) -> u32 {
+        let mixed = (x + (y << 16)).wrapping_mul(2_654_435_761);
+        (mixed ^ (mixed >> 15)).wrapping_mul(2_246_822_519) >> 24
+    }
+
+    #[test]
+    fn smooth_picture_is_smaller_than_at_level_6() {
+        let (idat, level_6) =
+            idat_and_level_6(256, 256, |x, y| (x / 3 + y / 4 + noise(x, y) % 4) as u8);
+        assert!(idat < level_6, "{idat} bytes, level 6 {level_6}");
+    }
+
+    #[test]
+    fn few_levels_and_flat_pictures_stay_at_level_6() {
+        let bilevel = idat_and_level_6(256, 256, |x, y| if noise(x, y) < 128 { 255 } else { 0 });
+        assert_eq!(bilevel.0, bilevel.1);
+        let flat = idat_and_level_6(256, 256, |_, _| 90);
+        assert_eq!(flat.0, flat.1);
     }
 
     #[test]
