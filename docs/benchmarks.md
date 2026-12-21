@@ -1,12 +1,12 @@
 # Benchmarks: Primateria against the libraries people already use
 
-Primateria writes its own readers and writers instead of wrapping existing ones. This page measures what that costs and what it buys, against the popular Rust crate for each format and, where one exists, the C library through Python. Every number here comes from [`compare/`](../compare/README.md) and can be reproduced with `compare/run.sh`.
+Primateria writes its own readers and writers instead of wrapping existing ones. This page measures what that costs and what it buys, against the popular Rust crate for each format and, where one exists, the C library through Python. Every number here comes from [`compare/`](../compare/README.md) and can be reproduced with `compare/run.sh`, except those in [Since that run](#since-that-run), which measure later changes against the version before them.
 
 A ratio is **Primateria's speed ÷ the other library's speed**: above 1 Primateria is faster, below 1 it is slower. 0.35× means Primateria runs at about a third of the other library's speed.
 
 ## The short answer
 
-- **Faster? Sometimes now.** Against the popular Rust crates, Primateria reads data faster on average (1.5×: YAML 4–5.6×, JSON and CSV 1.3–1.6×, TOML 1.1–1.3×; XML 0.67–0.75× of `roxmltree`) and decodes audio about as fast (1.07×: WAV 4×, AIFF 1.6×; FLAC, MP3 and Vorbis 0.57–0.63×). Images are still slower to decode (0.70×: JPEG about 0.4×, PNG 0.45–0.63×, WebP lossless 0.3–0.4×), except BMP and TGA (1.3–1.5×) and PNM (a tie), and PNG and WebP are 20–33× slower to write.
+- **Faster? Sometimes now.** Against the popular Rust crates, Primateria reads data faster on average (1.5×: YAML 4–5.6×, JSON and CSV 1.3–1.6×, TOML 1.1–1.3×; XML 0.67–0.75× of `roxmltree`) and decodes audio about as fast (1.07×: WAV 4×, AIFF 1.6×; FLAC, MP3 and Vorbis 0.57–0.63×). Images are still slower to decode (0.70×: JPEG about 0.4×, PNG 0.45–0.63×, WebP lossless 0.3–0.4×), except BMP and TGA (1.3–1.5×) and PNM (a tie), and PNG and WebP are 20–33× slower to write (WebP less so [since that run](#since-that-run)).
 - **More reliable? As reliable, stricter, not more.** On 7060 hostile inputs no library panicked, hung, ran out of memory or crashed, Primateria included. Primateria passes all of toml-test 1.0 and PngSuite, 316 of 318 JSONTestSuite cases (it refuses duplicate keys on purpose) and fewer yaml-test-suite cases than `serde_yaml`, because it leaves out YAML tags, directives, complex keys and multiple documents.
 - **Smaller and safer to embed? Yes.** Primateria needs 3 runtime crates, none with `unsafe` code. The 10 libraries it was compared with pull 82 crates, 43 of them with `unsafe` code. The CLI with all 40 formats is 2.3 MB and the WASM module 1.9 MB.
 
@@ -54,13 +54,29 @@ Speed means little if the file is bigger. Bytes written for the same image:
 | PNG: `image` | 598 913 | 5 559 101 |
 | PNG: Pillow | 576 661 | 4 649 387 |
 | WebP lossless: Primateria | 930 378 | 13 881 588 |
+| WebP lossless: Primateria, [since that run](#since-that-run) | 459 102 | 3 360 070 |
 | WebP lossless: `image` | 494 004 | 4 365 966 |
 | WebP lossless: Pillow (libwebp) | 426 338 | 3 302 744 |
 | FLAC, 60 s stereo: Primateria | 4 676 503 | |
 | FLAC: `flacenc` | 4 384 705 | |
 | FLAC: libsndfile | 4 347 409 | |
 
-Primateria's PNG is within 1.5% of Pillow's and smaller than `image`'s: it writes the smallest colour type that holds the pixels exactly and gives each row the filter libpng's heuristic picks, at zlib level 6. Its WebP encoder uses no VP8L transforms, so files are 1.9–4.2× bigger. Its FLAC encoder uses fixed predictors only, no LPC, so files are about 7% bigger.
+Primateria's PNG is within 1.5% of Pillow's and smaller than `image`'s: it writes the smallest colour type that holds the pixels exactly and gives each row the filter libpng's heuristic picks, at zlib level 6. Its WebP encoder used no VP8L transforms in this run, so files were 1.9–4.2× bigger; with the subtract-green and predictor transforms they are 7–23% smaller than `image`'s and 2–8% bigger than libwebp's. Its FLAC encoder uses fixed predictors only, no LPC, so files are about 7% bigger.
+
+### Since that run
+
+Changes made after the full run above, each measured alone: the version before and the version after, built from the same harness and alternated in one process each on the same machine. A cell is the best of 4 rounds. Encoding QOI, which did not change, moved by at most 1% between the two. These numbers are not in the other tables, and the ratios against other libraries were not measured again.
+
+**Lossless WebP encode** (2026-12-21): the subtract-green and predictor transforms, one tokenizer pass instead of two, and bits written a word at a time.
+
+| Image | Bytes before | Bytes after | Our PNG | MP/s before | MP/s after |
+|---|---:|---:|---:|---:|---:|
+| kodim01 | 873 234 | 531 270 | 738 799 | 5.6 | 7.5 |
+| kodim05 | 995 832 | 601 200 | 787 135 | 4.2 | 7.0 |
+| kodim23 | 930 378 | 459 102 | 578 392 | 5.0 | 9.0 |
+| large | 13 881 588 | 3 360 070 | 4 716 239 | 2.3 | 13.7 |
+
+An image that is not clearly a photo is coded with and without the transforms, and the smaller stream is kept. That takes 1.5–3.2× as long as before on screenshots, text and few-colour images (5 to 26 MP/s on 512×512 and up), whose files are the same size or smaller. Peak memory for the large photo rises from 56 to 86 MB, because the encoder keeps its tokens between the two passes.
 
 ### Peak memory
 
@@ -93,7 +109,7 @@ Peak heap during one call, from a counting allocator (Rust libraries only).
 ## Where Primateria loses, and why
 
 1. **JPEG decode, about 2.5× slower:** a scalar integer IDCT per 8×8 block, with no SIMD.
-2. **PNG and WebP encode, 20–33× slower than `image`:** PNG compresses at zlib level 6 and picks a filter per row, where `image` uses fast deflate (Primateria is about 2.5× slower than Pillow at the same level); WebP writes no VP8L transforms, so its files are 1.9–4.2× bigger.
+2. **PNG and WebP encode, 20–33× slower than `image`:** PNG compresses at zlib level 6 and picks a filter per row, where `image` uses fast deflate (Primateria is about 2.5× slower than Pillow at the same level); WebP tries 14 predictors per 16×16 block and searches for LZ77 matches, where `image` uses one predictor for the whole image and codes only runs of one pixel. [Since that run](#since-that-run) WebP encodes 1.3–6× faster.
 3. **Image decode memory, 2–4× more:** the PNG decoder holds the compressed data, the whole inflated stream and the RGBA output at once. TIFF also peaks at about twice `image`; its cause was not measured.
 4. **FLAC, MP3 and Vorbis decode, 1.6–1.8× slower:** not profiled further; for MP3 a Huffman lookahead table gave no measurable gain.
 5. **XML decode, 1.3–1.5× slower than `roxmltree`:** Primateria builds a tree of maps and allocates an owned `@name` key for every attribute (370 000 allocations for records-50k); `roxmltree` keeps its nodes and attributes in flat arrays.

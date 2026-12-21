@@ -184,7 +184,7 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 
 | Class | Decode | Encode | Primateria faster at | Primateria slower at |
 |---|---:|---:|---|---|
-| Images (`image`) | 0.70× | 0.46× | BMP and TGA; writing TIFF and JPEG | JPEG decode (about 2.5×); PNG and WebP writing (20–33×; lossless WebP files 1.9–4.2× bigger) |
+| Images (`image`) | 0.70× | 0.46× | BMP and TGA; writing TIFF and JPEG | JPEG decode (about 2.5×); PNG and WebP writing (20–33×; WebP is [1.3–6× faster since](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md#since-that-run)) |
 | Audio (`symphonia`, `hound`, `flacenc`) | 1.07× | 1.33× | WAV and AIFF | FLAC, MP3 and Vorbis decode (1.6–1.8×) |
 | Data (`serde_json`, `serde_yaml`, `toml`, `csv`, `roxmltree`, `quick-xml`) | 1.51× | 0.89×¹ | YAML (1.7–5.6×), TOML; reading JSON and CSV | XML reading (1.3–1.5×); JSON and CSV writing (2–4×) |
 
@@ -216,7 +216,7 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 | ✅ Use Primateria when | ❌ Use something else when |
 |---|---|
 | you embed conversion in an app, a service or a web page and want one small API for images, audio, data and documents | speed is the point for images: `image` and Pillow decode them about 1.4× faster on average, JPEG about 2.5× |
-| the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 20–33× slower to write than with `image`, and lossless WebP files come out 1.9–4.2× bigger |
+| the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are several times slower to write than with `image` |
 | you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, animation, 16-bit images, HEIC, AVIF or JPEG XL |
 
 <a id="architecture"></a>

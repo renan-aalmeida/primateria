@@ -134,12 +134,13 @@ Decode **and** encode.
 <details>
 <summary><strong>Encoder internals</strong> — deterministic VP8L writer</summary>
 
+- Subtract-green, then the predictor transform: each 16×16 block gets the mode with the smallest sum of absolute residuals
 - Literals
 - Greedy LZ77 matches from a hash chain (depth 8, 1M-position ring, distances capped at 1 048 456)
 - 8-bit colour cache
-- No transforms and no meta-Huffman groups
+- No cross-colour or colour-indexing transform and no meta-Huffman groups
 
-Encoding is deterministic; photographs may grow because there are no transforms.
+An image that is small, or that keeps repeating colours or pixel pairs, is coded with and without the transforms, and the smaller stream is kept. Encoding is deterministic.
 
 </details>
 
