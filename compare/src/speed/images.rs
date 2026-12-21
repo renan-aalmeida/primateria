@@ -39,7 +39,7 @@ const ENCODES: [(&str, bool, &str, &str); 8] = [
         "fast deflate / adaptive filter",
     ),
     ("jpeg", false, "q90 4:4:4", "q90 4:2:2"),
-    ("webp", true, "lossless / no transforms", "lossless"),
+    ("webp", true, "lossless / subtract green + predictor", "lossless"),
     ("bmp", true, "32 bpp", "24 bpp"),
     ("tiff", true, "uncompressed / RGBA", "uncompressed"),
     ("qoi", true, "", ""),
