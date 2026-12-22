@@ -45,6 +45,7 @@ use primateria_wasm::{convert_bytes, probe_bytes};
     feature = "tsv",
     feature = "xml",
     feature = "jsonl",
+    feature = "json5",
     feature = "msgpack",
     feature = "cbor",
     feature = "bson",
@@ -136,6 +137,7 @@ fn convert_target_is_case_insensitive() {
     feature = "tsv",
     feature = "xml",
     feature = "jsonl",
+    feature = "json5",
     feature = "msgpack",
     feature = "cbor",
     feature = "bson",
@@ -163,10 +165,10 @@ fn formats_contains_all_default_formats() {
         names,
         [
             "aac", "aiff", "ass", "au", "bmp", "bson", "cbor", "csv", "doc", "docx", "epub",
-            "flac", "gif", "html", "ico", "ics", "ini", "jpeg", "json", "jsonl", "m4a", "markdown",
-            "mp3", "msgpack", "odp", "ods", "odt", "opus", "pcx", "pdf", "plist", "png", "pnm",
-            "pptx", "psd", "qoi", "rtf", "srt", "svg", "text", "tga", "tiff", "toml", "tsv", "vcf",
-            "vorbis", "vtt", "wav", "webp", "xls", "xlsx", "xml", "yaml"
+            "flac", "gif", "html", "ico", "ics", "ini", "jpeg", "json", "json5", "jsonl", "m4a",
+            "markdown", "mp3", "msgpack", "odp", "ods", "odt", "opus", "pcx", "pdf", "plist",
+            "png", "pnm", "pptx", "psd", "qoi", "rtf", "srt", "svg", "text", "tga", "tiff", "toml",
+            "tsv", "vcf", "vorbis", "vtt", "wav", "webp", "xls", "xlsx", "xml", "yaml"
         ]
     );
 }

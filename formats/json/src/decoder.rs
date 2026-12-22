@@ -11,10 +11,10 @@ use crate::is_whitespace;
 /// Every value this module builds owns its strings.
 type Value = primateria_core::Value<'static>;
 
-const END: Error = Error::Corrupt("json: unexpected end of input");
-const UNEXPECTED: Error = Error::Corrupt("json: unexpected character");
-const BAD_NUMBER: Error = Error::Corrupt("json: invalid number");
-const BAD_ESCAPE: Error = Error::Corrupt("json: invalid escape");
+pub(crate) const END: Error = Error::Corrupt("json: unexpected end of input");
+pub(crate) const UNEXPECTED: Error = Error::Corrupt("json: unexpected character");
+pub(crate) const BAD_NUMBER: Error = Error::Corrupt("json: invalid number");
+pub(crate) const BAD_ESCAPE: Error = Error::Corrupt("json: invalid escape");
 const LONE_SURROGATE: Error = Error::Corrupt("json: lone surrogate");
 
 /// Decodes one JSON text into `Object::Data`.
@@ -39,23 +39,28 @@ pub struct JsonDecoder;
 
 impl Decoder for JsonDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
-        let limits = ctx.limits();
-        let text = text(input, limits)?;
-        let text = &*text;
-        let mut parser = Parser {
-            text,
-            pos: 0,
-            limits,
-            nodes: 0,
-            depth: 0,
-        };
-        let value = parser.value()?;
-        parser.skip_whitespace();
-        if parser.pos < text.len() {
-            return Err(Error::Corrupt("json: trailing characters"));
-        }
-        Ok(Object::Data(value))
+        one_value(input, ctx.limits(), false)
     }
+}
+
+/// The input's one value, by the rules of JSON or of JSON5.
+pub(crate) fn one_value(input: &[u8], limits: &Limits, json5: bool) -> Result<Object<'static>> {
+    let text = text(input, limits)?;
+    let text = &*text;
+    let mut parser = Parser {
+        text,
+        pos: 0,
+        limits,
+        nodes: 0,
+        depth: 0,
+        json5,
+    };
+    let value = parser.value()?;
+    parser.skip_whitespace();
+    if parser.pos < text.len() {
+        return Err(Error::Corrupt("json: trailing characters"));
+    }
+    Ok(Object::Data(value))
 }
 
 /// The input as text, for JSON and JSON Lines: UTF-8, or UTF-16 with a BOM.
@@ -92,20 +97,22 @@ pub(crate) struct Parser<'a> {
     pub(crate) nodes: u64,
     /// Containers around the value being parsed: 1 for a JSON Lines line.
     pub(crate) depth: usize,
+    /// Read what JSON5 adds to JSON too; the methods for it are in `json5.rs`.
+    pub(crate) json5: bool,
 }
 
 impl Parser<'_> {
-    fn peek(&self) -> Option<u8> {
+    pub(crate) fn peek(&self) -> Option<u8> {
         self.text.as_bytes().get(self.pos).copied()
     }
 
-    fn bump(&mut self) -> Option<u8> {
+    pub(crate) fn bump(&mut self) -> Option<u8> {
         let byte = self.peek()?;
         self.pos += 1;
         Some(byte)
     }
 
-    fn eat(&mut self, byte: u8) -> bool {
+    pub(crate) fn eat(&mut self, byte: u8) -> bool {
         let found = self.peek() == Some(byte);
         self.pos += usize::from(found);
         found
@@ -115,11 +122,14 @@ impl Parser<'_> {
         while self.peek().is_some_and(is_whitespace) {
             self.pos += 1;
         }
+        if self.json5 {
+            self.skip_json5_space();
+        }
     }
 
     /// The source text from `start` to the current position. Both ends sit
     /// next to ASCII bytes, so this is always `Some`.
-    fn since(&self, start: usize) -> Result<&str> {
+    pub(crate) fn since(&self, start: usize) -> Result<&str> {
         self.text
             .get(start..self.pos)
             .ok_or(Error::Corrupt("json: invalid UTF-8"))
@@ -156,6 +166,11 @@ impl Parser<'_> {
                 Some(b't') => self.literal("rue", Value::Bool(true))?,
                 Some(b'f') => self.literal("alse", Value::Bool(false))?,
                 Some(b'n') => self.literal("ull", Value::Null)?,
+                Some(b'\'') if self.json5 => Value::String(self.string5(b'\'')?.into()),
+                Some(b'-' | b'+' | b'.' | b'0'..=b'9' | b'N' | b'I') if self.json5 => {
+                    self.pos -= 1;
+                    self.number5()?
+                }
                 Some(b'-' | b'0'..=b'9') => {
                     self.pos -= 1;
                     self.number()?
@@ -174,11 +189,11 @@ impl Parser<'_> {
                     Frame::Array(mut items) => {
                         items.push(value);
                         match next {
-                            Some(b',') => {
+                            Some(b',') if !self.closes(b']') => {
                                 stack.push(Frame::Array(items));
                                 continue 'value;
                             }
-                            Some(b']') => Value::Array(items),
+                            Some(b']' | b',') => Value::Array(items),
                             Some(_) => return Err(Error::Corrupt("json: expected ',' or ']'")),
                             None => return Err(END),
                         }
@@ -186,15 +201,15 @@ impl Parser<'_> {
                     Frame::Map(mut entries, key) => {
                         entries.push((key.into(), value));
                         match next {
-                            Some(b',') => {
+                            Some(b',') if !self.closes(b'}') => {
                                 let key = self.key()?;
                                 stack.push(Frame::Map(entries, key));
                                 continue 'value;
                             }
-                            Some(b'}') if has_duplicate(&entries) => {
+                            Some(b'}' | b',') if has_duplicate(&entries) => {
                                 return Err(Error::Corrupt("json: duplicate key"))
                             }
-                            Some(b'}') => Value::Map(entries),
+                            Some(b'}' | b',') => Value::Map(entries),
                             Some(_) => return Err(Error::Corrupt("json: expected ',' or '}'")),
                             None => return Err(END),
                         }
@@ -207,12 +222,16 @@ impl Parser<'_> {
     /// `"key" :`, with the whitespace around it.
     fn key(&mut self) -> Result<String> {
         self.skip_whitespace();
-        match self.bump() {
-            Some(b'"') => {}
+        let key = match self.bump() {
+            Some(b'"') => self.string()?,
+            Some(b'\'') if self.json5 => self.string5(b'\'')?,
+            Some(_) if self.json5 => {
+                self.pos -= 1;
+                self.name()?
+            }
             Some(_) => return Err(Error::Corrupt("json: expected a string key")),
             None => return Err(END),
-        }
-        let key = self.string()?;
+        };
         self.skip_whitespace();
         match self.bump() {
             Some(b':') => Ok(key),
@@ -231,8 +250,20 @@ impl Parser<'_> {
         Ok(value)
     }
 
+    /// Whether the container ends after the comma just read, as JSON5 allows;
+    /// its end is read too.
+    fn closes(&mut self, end: u8) -> bool {
+        self.json5 && {
+            self.skip_whitespace();
+            self.eat(end)
+        }
+    }
+
     /// A string body; the opening quote was just read.
     fn string(&mut self) -> Result<String> {
+        if self.json5 {
+            return self.string5(b'"');
+        }
         let mut out = String::new();
         loop {
             let start = self.pos;
@@ -254,7 +285,7 @@ impl Parser<'_> {
 
     /// The character an escape stands for; the backslash was just read. A
     /// surrogate pair is combined; a surrogate on its own is `Corrupt`.
-    fn escape(&mut self) -> Result<char> {
+    pub(crate) fn escape(&mut self) -> Result<char> {
         let unit = match self.bump() {
             Some(b'"') => return Ok('"'),
             Some(b'\\') => return Ok('\\'),
@@ -287,15 +318,19 @@ impl Parser<'_> {
 
     /// Four hex digits of a `\u` escape.
     fn hex4(&mut self) -> Result<u32> {
+        self.hex(4)
+    }
+
+    pub(crate) fn hex(&mut self, len: usize) -> Result<u32> {
         let mut unit = 0;
-        for _ in 0..4 {
+        for _ in 0..len {
             let digit = self.bump().ok_or(END)?;
             unit = unit * 16 + char::from(digit).to_digit(16).ok_or(BAD_ESCAPE)?;
         }
         Ok(unit)
     }
 
-    fn digits(&mut self) -> usize {
+    pub(crate) fn digits(&mut self) -> usize {
         let start = self.pos;
         while self.peek().is_some_and(|byte| byte.is_ascii_digit()) {
             self.pos += 1;

@@ -72,6 +72,8 @@ pub enum FormatId {
     Xml,
     /// JSON Lines: one JSON value per line.
     Jsonl,
+    /// JSON5, and JSON with comments.
+    Json5,
     /// MessagePack.
     Msgpack,
     /// CBOR.
@@ -180,6 +182,7 @@ impl FormatId {
         FormatId::Tsv,
         FormatId::Xml,
         FormatId::Jsonl,
+        FormatId::Json5,
         FormatId::Msgpack,
         FormatId::Cbor,
         FormatId::Bson,
@@ -238,6 +241,7 @@ impl FormatId {
             FormatId::Tsv => "tsv",
             FormatId::Xml => "xml",
             FormatId::Jsonl => "jsonl",
+            FormatId::Json5 => "json5",
             FormatId::Msgpack => "msgpack",
             FormatId::Cbor => "cbor",
             FormatId::Bson => "bson",
@@ -301,6 +305,7 @@ impl FormatId {
             "tsv" => Some(FormatId::Tsv),
             "xml" => Some(FormatId::Xml),
             "jsonl" | "ndjson" => Some(FormatId::Jsonl),
+            "json5" | "jsonc" => Some(FormatId::Json5),
             "msgpack" => Some(FormatId::Msgpack),
             "cbor" => Some(FormatId::Cbor),
             "bson" => Some(FormatId::Bson),
@@ -363,6 +368,7 @@ impl FormatId {
             | FormatId::Tsv
             | FormatId::Xml
             | FormatId::Jsonl
+            | FormatId::Json5
             | FormatId::Msgpack
             | FormatId::Cbor
             | FormatId::Bson
@@ -458,7 +464,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 53);
+        assert_eq!(FormatId::ALL.len(), 54);
     }
 
     #[test]

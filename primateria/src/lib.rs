@@ -306,6 +306,24 @@ pub fn registry() -> Registry {
             );
     }
 
+    // JSON is JSON5 too, so JSON wins without a hint.
+    #[cfg(feature = "json5")]
+    {
+        registry
+            .register_probe(
+                FormatId::Json5,
+                Box::new(primateria_format_json::Json5Probe),
+            )
+            .register_decoder(
+                FormatId::Json5,
+                Box::new(primateria_format_json::Json5Decoder),
+            )
+            .register_encoder(
+                FormatId::Json5,
+                Box::new(primateria_format_json::Json5Encoder),
+            );
+    }
+
     #[cfg(feature = "plist")]
     {
         registry

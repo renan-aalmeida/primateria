@@ -14,17 +14,22 @@
 //! JSON Lines (`jsonl`) lives here too: one JSON value per line, read as an
 //! array of the lines' values and written one compact value per line.
 //!
+//! JSON5 (`json5`, <https://spec.json5.org>) does too, which also covers JSON
+//! with comments (`.jsonc`).
+//!
 //! Encoding is byte-identical to Python's
 //! `json.dumps(value, indent=2, ensure_ascii=False)` plus a final `\n`, with
 //! floats written as Python's `repr`. `DateTime` is written as a string.
 
 mod decoder;
 mod encoder;
+mod json5;
 mod lines;
 mod probe;
 
 pub use decoder::JsonDecoder;
 pub use encoder::JsonEncoder;
+pub use json5::{Json5Decoder, Json5Encoder, Json5Probe};
 pub use lines::{JsonlDecoder, JsonlEncoder, JsonlProbe};
 pub use probe::JsonProbe;
 

@@ -87,6 +87,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Xml);
     #[cfg(feature = "jsonl")]
     ids.push(FormatId::Jsonl);
+    #[cfg(feature = "json5")]
+    ids.push(FormatId::Json5);
     #[cfg(feature = "msgpack")]
     ids.push(FormatId::Msgpack);
     #[cfg(feature = "cbor")]
@@ -167,6 +169,7 @@ fn registry_lists_every_enabled_format() {
     feature = "tsv",
     feature = "xml",
     feature = "jsonl",
+    feature = "json5",
     feature = "msgpack",
     feature = "cbor",
     feature = "bson",
@@ -247,6 +250,7 @@ fn default_features_register_every_format() {
     feature = "tsv",
     feature = "xml",
     feature = "jsonl",
+    feature = "json5",
     feature = "msgpack",
     feature = "cbor",
     feature = "bson",
