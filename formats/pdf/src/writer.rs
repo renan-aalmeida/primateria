@@ -2,7 +2,8 @@
 
 use primateria_core::{EncodeOptions, Encoder, Object, Result};
 
-use crate::typeset::{Fill, Row, Style, Typesetter};
+use crate::image::Picture;
+use crate::typeset::{Fill, Row, Run, Style, Typesetter};
 
 /// A4 in points, and its margins.
 const PAGE: (f64, f64) = (595.28, 841.89);
@@ -32,9 +33,14 @@ fn font(style: Style) -> usize {
 /// gray, tables have a grid. A heading, and a table's header row, stay on the
 /// page of what follows. A table too wide for the page gets smaller text, down to
 /// 4 points; after that, as in lines of code, words are split. Links can be
-/// clicked; an image becomes a link to its address showing its alternative
-/// text, as images are not fetched. The titles of links and images and the
-/// language of code are left out.
+/// clicked.
+///
+/// A PNG or JPEG picture in a `data:` URL stands in its line of text, at 96 pixels
+/// an inch or smaller to fit; a JPEG file is not compressed again. Pictures of
+/// other kinds are only their alternative text. An image elsewhere becomes a link
+/// to its address showing its alternative text, as images are not fetched. Left out
+/// are the titles of links and images, the alternative text of the pictures shown,
+/// and the language of code.
 ///
 /// Errors: `WouldLoseData("pdf: character outside Windows-1252")`, which has the
 /// letters of Western European languages.
@@ -49,7 +55,13 @@ impl Encoder for PdfEncoder {
 
         let mut file = File::new();
         let first_link = 3 + FONTS.len();
-        let first_page = first_link + set.links.len();
+        let mut next = first_link + set.links.len();
+        let mut pictures = String::new();
+        for (i, picture) in set.pictures.iter().enumerate() {
+            next += picture.objects();
+            pictures += &format!("/I{i} {} 0 R ", next - 1);
+        }
+        let first_page = next;
         let pages = paginate(&set.rows);
         let kids: String = (0..pages.len())
             .map(|i| format!("{} 0 R ", first_page + 2 * i))
@@ -61,7 +73,7 @@ impl Encoder for PdfEncoder {
         file.object(
             format!(
                 "<< /Type /Pages /Count {} /Kids [{kids}] /MediaBox [0 0 {} {}] \
-                 /Resources << /Font << {fonts}>> >> >>",
+                 /Resources << /Font << {fonts}>> /XObject << {pictures}>> >> >>",
                 pages.len(),
                 PAGE.0,
                 PAGE.1
@@ -80,8 +92,11 @@ impl Encoder for PdfEncoder {
             action.extend(b" >>");
             file.object(&action);
         }
+        for picture in &set.pictures {
+            picture.write(&mut file);
+        }
         for (i, page) in pages.iter().enumerate() {
-            let links = annotations(page, first_link);
+            let links = annotations(page, first_link, &set.pictures);
             file.object(
                 format!(
                     "<< /Type /Page /Parent 2 0 R /Contents {} 0 R{links} >>",
@@ -89,15 +104,9 @@ impl Encoder for PdfEncoder {
                 )
                 .as_bytes(),
             );
-            let content = miniz_oxide::deflate::compress_to_vec_zlib(&content(page), 6);
-            let mut stream = format!(
-                "<< /Length {} /Filter /FlateDecode >>\nstream\n",
-                content.len()
-            )
-            .into_bytes();
-            stream.extend(content);
-            stream.extend(b"\nendstream");
-            file.object(&stream);
+            let content = content(page, &set.pictures);
+            let content = miniz_oxide::deflate::compress_to_vec_zlib(&content, 6);
+            file.stream("/Filter /FlateDecode", &content);
         }
         Ok(file.finish())
     }
@@ -162,19 +171,30 @@ fn address(url: &str) -> Vec<u8> {
     out
 }
 
-fn annotations(page: &[Placed], first_link: usize) -> String {
+/// The height of a run's picture; `None` for text.
+fn picture_height(run: &Run, pictures: &[Picture]) -> Option<f64> {
+    let (number, _) = run.style.picture?;
+    let (across, down) = pictures[number as usize].size();
+    Some(run.width * f64::from(down) / f64::from(across))
+}
+
+fn annotations(page: &[Placed], first_link: usize, pictures: &[Picture]) -> String {
     let mut out = String::new();
     for (top, row) in page {
         for run in &row.runs {
             let Some(link) = run.style.link else { continue };
             let foot = PAGE.1 - top - run.foot;
             let left = MARGIN + run.x;
+            let (below, above) = match picture_height(run, pictures) {
+                Some(height) => (0.0, height),
+                None => (0.25 * run.size, 0.8 * run.size),
+            };
             out += &format!(
                 "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [{} {} {} {}] /A {} 0 R >> ",
                 number(left),
-                number(foot - 0.25 * run.size),
+                number(foot - below),
                 number(left + run.width),
-                number(foot + 0.8 * run.size),
+                number(foot + above),
                 first_link + link as usize
             );
         }
@@ -185,8 +205,8 @@ fn annotations(page: &[Placed], first_link: usize) -> String {
     }
 }
 
-/// What a page draws: first the rectangles, then the text in reading order.
-fn content(page: &[Placed]) -> Vec<u8> {
+/// What a page draws: first the rectangles, then text and pictures in reading order.
+fn content(page: &[Placed], pictures: &[Picture]) -> Vec<u8> {
     let mut fills: Vec<Fill> = Vec::new();
     // Those of the row before.
     let mut before = 0..0;
@@ -236,6 +256,15 @@ fn content(page: &[Placed]) -> Vec<u8> {
     runs.sort_by_key(|(_, run)| run.order);
     out.extend(b"0 g\n");
     for (top, run) in runs {
+        let (x, y) = (MARGIN + run.x, PAGE.1 - top - run.foot);
+        if let (Some((i, _)), Some(height)) = (run.style.picture, picture_height(run, pictures)) {
+            // No side is nothing, which has no matrix.
+            let (width, height) = (run.width.max(0.1), height.max(0.1));
+            let matrix = pictures[i as usize].matrix(x, y, width, height);
+            let matrix = matrix.map(number).join(" ");
+            out.extend(format!("q {matrix} cm /I{i} Do Q\n").bytes());
+            continue;
+        }
         let link = run.style.link.is_some();
         out.extend(if link { "0 0.2 0.7 rg " } else { "" }.bytes());
         out.extend(
@@ -243,8 +272,8 @@ fn content(page: &[Placed]) -> Vec<u8> {
                 "BT /F{} {} Tf {} {} Td ",
                 font(run.style),
                 number(run.size),
-                number(MARGIN + run.x),
-                number(PAGE.1 - top - run.foot)
+                number(x),
+                number(y)
             )
             .bytes(),
         );
@@ -256,13 +285,13 @@ fn content(page: &[Placed]) -> Vec<u8> {
 }
 
 /// The objects, numbered from 1 as they come, and where each starts.
-struct File {
+pub(crate) struct File {
     bytes: Vec<u8>,
     starts: Vec<usize>,
 }
 
 impl File {
-    fn new() -> File {
+    pub(crate) fn new() -> File {
         File {
             // Bytes past ASCII tell programs that the file is not text.
             bytes: b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec(),
@@ -278,7 +307,23 @@ impl File {
         self.bytes.extend(b"\nendobj\n");
     }
 
-    fn finish(mut self) -> Vec<u8> {
+    /// A stream with `dictionary` and its length; its number.
+    pub(crate) fn stream(&mut self, dictionary: &str, data: &[u8]) -> usize {
+        self.starts.push(self.bytes.len());
+        let (number, length) = (self.starts.len(), data.len());
+        let head = format!("{number} 0 obj\n<< {dictionary} /Length {length} >>\nstream\n");
+        self.bytes.extend(head.bytes());
+        self.bytes.extend(data);
+        self.bytes.extend(b"\nendstream\nendobj\n");
+        number
+    }
+
+    /// The number of the object added last.
+    pub(crate) fn last(&self) -> usize {
+        self.starts.len()
+    }
+
+    pub(crate) fn finish(mut self) -> Vec<u8> {
         let (table, count) = (self.bytes.len(), self.starts.len() + 1);
         let mut end = format!("xref\n0 {count}\n0000000000 65535 f \n");
         for start in &self.starts {

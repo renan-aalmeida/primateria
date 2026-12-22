@@ -7,7 +7,8 @@
 //! renderer writes it. Text is always escaped and the IR has no raw HTML, so
 //! nothing in a document becomes markup it did not describe. As in cmark's
 //! safe mode, a `javascript:`, `vbscript:`, `file:` or `data:` URL (other than
-//! a PNG, GIF, JPEG or WebP image) becomes an empty `href` or `src`.
+//! a PNG, GIF, JPEG or WebP image, or an SVG one that is shown and not linked to)
+//! becomes an empty `href` or `src`.
 
 mod decoder;
 mod tree;
@@ -102,9 +103,12 @@ fn is_dangerous(url: &str) -> bool {
 /// A URL for an attribute: percent-encoded the way commonmark.js does it
 /// (existing `%XX` kept), then escaped. Dangerous URLs give nothing.
 fn url(url: &str, out: &mut String) {
-    if is_dangerous(url) {
-        return;
+    if !is_dangerous(url) {
+        escape_url(url, out);
     }
+}
+
+fn escape_url(url: &str, out: &mut String) {
     let bytes = url.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -297,7 +301,12 @@ impl Html {
                     alt,
                 } => {
                     self.out.push_str("<img src=\"");
-                    url(src, &mut self.out);
+                    // An image runs none of an SVG file's scripts; a link to it does.
+                    if src.starts_with("data:image/svg+xml") {
+                        escape_url(src, &mut self.out);
+                    } else {
+                        url(src, &mut self.out);
+                    }
                     self.out.push_str("\" alt=\"");
                     plain(alt, &mut self.out);
                     self.out.push('"');
@@ -409,6 +418,22 @@ mod tests {
         }
         assert!(!is_dangerous("data:image/png;base64,AAAA"));
         assert!(!is_dangerous("https://example.com"));
+    }
+
+    #[test]
+    fn an_svg_picture_is_shown_but_not_linked_to() {
+        let url = || "data:image/svg+xml;base64,AAAA".to_owned();
+        let page = encode(vec![Block::Paragraph(vec![Inline::Link {
+            url: url(),
+            title: String::new(),
+            content: vec![Inline::Image {
+                url: url(),
+                title: String::new(),
+                alt: Vec::new(),
+            }],
+        }])]);
+        let picture = "<a href=\"\"><img src=\"data:image/svg+xml;base64,AAAA\" alt=\"\" /></a>";
+        assert!(page.contains(picture), "{page}");
     }
 
     #[test]

@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use primateria_core::{DecodeContext, Decoder, Document, Error, Object, Result};
+use primateria_core::picture::{each_image, to_url};
+use primateria_core::{DecodeContext, Decoder, Document, Error, Inline, Object, Result};
 use primateria_format_html::HtmlDecoder;
 
 use crate::xml::{attr, Token, Tokens};
@@ -11,8 +12,8 @@ use crate::zip::Archive;
 /// Decodes the book's text in reading order: every spine item that is
 /// XHTML or HTML, read as the HTML decoder reads a page, one after the
 /// other. Items marked `linear="no"` (covers, pop-up notes) are left out,
-/// as are the navigation document, styles, fonts and images (an image
-/// stays an image reference to its path in the book).
+/// as are the navigation document, styles and fonts. The images of the pages
+/// are `data:` URLs.
 ///
 /// Errors: `Corrupt("epub: ...")`/`Corrupt("zip: ...")` for a package
 /// without a readable container, package document or spine item;
@@ -39,6 +40,8 @@ impl Decoder for EpubDecoder {
             None => Vec::new(),
         };
         let mut blocks = Vec::new();
+        // A small book can show one large picture many times.
+        let mut shown = 0;
         for href in spine(&part(&package)?)? {
             let path = resolve(base, &href);
             if encrypted.contains(&path) {
@@ -46,7 +49,27 @@ impl Decoder for EpubDecoder {
             }
             let page = part(&path)?;
             match HtmlDecoder.decode(&page, ctx)? {
-                Object::Document(document) => blocks.extend(document.blocks),
+                Object::Document(mut document) => {
+                    let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+                    each_image(&mut document.blocks, &mut |image| {
+                        let Inline::Image { url, .. } = image else {
+                            return Ok(());
+                        };
+                        // Another address names no part: `https:` is no folder.
+                        let part = resolve(folder, url);
+                        if encrypted.contains(&part) {
+                            return Ok(());
+                        }
+                        let picture = archive.read(&part, limits)?;
+                        if let Some(data) = picture.and_then(|bytes| to_url(&bytes)) {
+                            shown += data.len();
+                            limits.check_input_len(shown)?;
+                            *url = data;
+                        }
+                        Ok(())
+                    })?;
+                    blocks.extend(document.blocks);
+                }
                 _ => return Err(Error::Corrupt("epub: spine item is not a document")),
             }
         }

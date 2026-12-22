@@ -276,7 +276,7 @@ cargo fmt    --check
 ```
 
 - 🧪 **More than 1600 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
-- 📁 **Corpus:** 117 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
+- 📁 **Corpus:** 118 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
 - 🐛 **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
 - 📈 **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 

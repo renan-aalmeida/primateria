@@ -16,7 +16,8 @@
 //! quotes, code, bold, italic, links, tables; `DocxEncoder` writes it with
 //! the same style names, and `OdtDecoder` and `OdtEncoder` do both for
 //! OpenDocument text, `RtfDecoder` and `RtfEncoder` for RTF. See each for what
-//! is left out.
+//! is left out. A picture in a DOCX, ODT, EPUB, PPTX or ODP file is an image
+//! with a `data:` address that holds the file, and is written back from one.
 
 mod cfb;
 mod codepage;
@@ -25,6 +26,7 @@ mod docx;
 mod docx_write;
 mod epub;
 mod epub_write;
+mod media;
 mod mobi;
 mod numbering;
 mod ods;

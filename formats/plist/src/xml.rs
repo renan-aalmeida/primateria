@@ -4,9 +4,7 @@
 use std::borrow::Cow;
 
 use primateria_core::text::{decode_text, InvalidText};
-use primateria_core::{datetime, entities, Error, Limits, Result, Value};
-
-use crate::base64;
+use primateria_core::{base64, datetime, entities, Error, Limits, Result, Value};
 
 /// Every value this module builds owns its strings.
 type Owned = Value<'static>;

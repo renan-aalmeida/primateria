@@ -23,6 +23,7 @@ mod file;
 mod filter;
 mod font;
 mod helvetica;
+mod image;
 mod layout;
 mod object;
 mod typeset;

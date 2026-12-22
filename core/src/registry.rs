@@ -1,6 +1,6 @@
 use crate::{
-    Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, FormatId, Limits, Object,
-    Probe, Result,
+    apply_orientation, picture, Block, Class, Confidence, DecodeContext, Decoder, EncodeOptions,
+    Encoder, Error, FormatId, Inline, Limits, Object, Probe, Result,
 };
 
 /// The formats a conversion can use: a probe, a decoder and an encoder per [`FormatId`], each optional.
@@ -11,6 +11,10 @@ pub struct Registry {
     decoders: Vec<(FormatId, Box<dyn Decoder>)>,
     encoders: Vec<(FormatId, Box<dyn Encoder>)>,
 }
+
+/// How many times `Limits::max_pixels` the pictures of one document may have
+/// together, of those that are converted.
+const PICTURES: u64 = 16;
 
 impl Registry {
     /// An empty registry.
@@ -143,7 +147,8 @@ impl Registry {
     /// `convert_with` with the source format forced to `from`; no probe runs.
     /// 1. `opts.validate()` → `Error::InvalidOption`
     /// 2. `Error::ClassMismatch` if `from.class() != to.class()`, before decoding
-    /// 3. `decode_from(input, from, limits)`, then `apply_orientation` for images
+    /// 3. `decode_from(input, from, limits)`, then `apply_orientation` for images, and
+    ///    for documents PNG in place of the pictures that files of `to` do not hold
     /// 4. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
     /// 5. `encoder.encode(&obj, opts)`; a JPEG becomes a lossy WebP of quality 80
     ///    when `opts` has none, as keeping its pixels exactly takes several times its size
@@ -163,7 +168,11 @@ impl Registry {
             });
         }
         let object = match self.decode_from(input, from, limits)? {
-            Object::Image(image) => Object::Image(crate::apply_orientation(image)?),
+            Object::Image(image) => Object::Image(apply_orientation(image)?),
+            Object::Document(mut document) => {
+                self.fit_pictures(&mut document.blocks, to, limits)?;
+                Object::Document(document)
+            }
             other => other,
         };
         let encoder = self.encoder(to).ok_or(Error::UnsupportedFormat)?;
@@ -185,5 +194,55 @@ impl Registry {
         ids.sort();
         ids.dedup();
         ids
+    }
+
+    /// Makes PNG files of the pictures that a document of format `to` cannot hold, and
+    /// turns those upright that its readers would not. One that no decoder here reads
+    /// stays as it is.
+    fn fit_pictures(&self, blocks: &mut [Block], to: FormatId, limits: &Limits) -> Result<()> {
+        let (holds, turns): (&[&str], bool) = match to {
+            FormatId::Pdf => (&["png", "jpeg"], true),
+            FormatId::Rtf => (&["png", "jpeg"], false),
+            FormatId::Docx | FormatId::Odt => (&["png", "jpeg", "gif", "x-emf", "x-wmf"], false),
+            FormatId::Text => return Ok(()),
+            _ => (&["png", "jpeg", "gif", "webp", "svg+xml"], true),
+        };
+        let mut pixels = 0;
+        picture::each_image(blocks, &mut |inline| {
+            let Inline::Image { url, .. } = inline else {
+                return Ok(());
+            };
+            let Some(bytes) = picture::from_url(url) else {
+                return Ok(());
+            };
+            let Some(kind) = picture::kind(&bytes) else {
+                return Ok(());
+            };
+            let turned = || picture::Jpeg::read(&bytes).is_some_and(|jpeg| jpeg.orientation != 1);
+            let as_jpeg = kind == "jpeg" && holds.contains(&kind);
+            if holds.contains(&kind) && (turns || kind != "jpeg" || !turned()) {
+                return Ok(());
+            }
+            let id = self.probe(&bytes).filter(|id| id.class() == Class::Image);
+            let Some(Ok(Object::Image(image))) = id.map(|id| self.decode_from(&bytes, id, limits))
+            else {
+                return Ok(());
+            };
+            // A small file can hold many pictures that are large once decoded.
+            pixels += image.buffer.pixel_count();
+            if pixels > PICTURES * limits.max_pixels {
+                return Err(Error::LimitExceeded("pixels"));
+            }
+            let (id, options) = match as_jpeg {
+                true => (FormatId::Jpeg, EncodeOptions::default().with_quality(95)),
+                false => (FormatId::Png, EncodeOptions::default()),
+            };
+            if let Some(encoder) = self.encoder(id) {
+                let image = Object::Image(apply_orientation(image)?);
+                let bytes = encoder.encode(&image, &options)?;
+                *url = picture::to_url(&bytes).unwrap_or_default();
+            }
+            Ok(())
+        })
     }
 }

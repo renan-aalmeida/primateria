@@ -13,6 +13,7 @@ categories = ["text-processing", "encoding"]
 [dependencies]
 primateria-core.workspace = true
 miniz_oxide.workspace = true
+primateria-format-png.workspace = true
 
 [dev-dependencies]
 primateria-format-markdown.workspace = true

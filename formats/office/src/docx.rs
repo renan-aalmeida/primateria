@@ -6,8 +6,8 @@ use primateria_core::{
     Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
 };
 
+use crate::pptx::{Package, Relationships};
 use crate::xml::{attr, Token, Tokens};
-use crate::zip::Archive;
 
 /// Decodes the main document's text: paragraphs; headings, quotes and code
 /// blocks by paragraph style (the style's name: `heading 1` to `heading 6`
@@ -24,63 +24,47 @@ use crate::zip::Archive;
 /// paragraphs joined by line breaks, the first row a header when it repeats
 /// (`w:tblHeader`) or the table's look formats it (`w:tblLook` first row, as
 /// pandoc reads it). Merged cells count once; a nested table's text runs into
-/// its cell. Left out: headers, footers, footnotes,
-/// comments, text boxes and drawings, deleted text and field codes (their
-/// displayed results stay).
+/// its cell. A picture is a `data:` URL with its description. Left out:
+/// headers, footers, footnotes, comments, text boxes, shapes and charts,
+/// deleted text and field codes (their displayed results stay).
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; core's `check_data_depth` for list nesting.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DocxDecoder;
 
+const MAIN: &str = "word/document.xml";
+
 impl Decoder for DocxDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
-        let archive = Archive::open(input)?;
-        let document = archive
-            .read("word/document.xml", limits)?
+        let mut package = Package::open(input, limits)?;
+        let document = package
+            .part(MAIN)?
             .ok_or(Error::Corrupt("docx: no word/document.xml"))?;
-        let links = match archive.read("word/_rels/document.xml.rels", limits)? {
-            Some(bytes) => hyperlinks(&bytes)?,
-            None => HashMap::new(),
-        };
-        let styles = match archive.read("word/styles.xml", limits)? {
+        let rels = package.relationships(MAIN)?;
+        let styles = match package.part("word/styles.xml")? {
             Some(bytes) => styles(&bytes)?,
             None => Styles::default(),
         };
-        let numbering = match archive.read("word/numbering.xml", limits)? {
+        let numbering = match package.part("word/numbering.xml")? {
             Some(bytes) => numbering(&bytes)?,
             None => Numbering::default(),
         };
         let mut builder = Builder::default();
-        walk(&document, &links, &styles, &numbering, &mut builder)?;
+        walk(
+            &document,
+            &rels,
+            &mut package,
+            &styles,
+            &numbering,
+            &mut builder,
+        )?;
         Ok(Object::Document(Document {
             blocks: builder.finish(limits)?,
         }))
     }
-}
-
-/// External hyperlink targets by relationship id.
-fn hyperlinks(bytes: &[u8]) -> Result<HashMap<String, String>> {
-    let mut tokens = Tokens::new(bytes)?;
-    let mut links = HashMap::new();
-    while let Some(token) = tokens.next_token()? {
-        if let Token::Start {
-            name: "Relationship",
-            attrs,
-            ..
-        } = token
-        {
-            let external = attr(attrs, "TargetMode").is_some_and(|mode| mode == "External");
-            if let (true, Some(id), Some(target)) =
-                (external, attr(attrs, "Id"), attr(attrs, "Target"))
-            {
-                links.insert(id.into_owned(), target.into_owned());
-            }
-        }
-    }
-    Ok(links)
 }
 
 /// What a paragraph style makes of its paragraphs.
@@ -295,6 +279,29 @@ pub(crate) enum Piece {
     Break {
         link: Option<Link>,
     },
+    Picture {
+        url: String,
+        alt: String,
+        link: Option<Link>,
+    },
+}
+
+pub(crate) fn image(url: String, alt: String) -> Inline {
+    let alt = match alt.is_empty() {
+        true => Vec::new(),
+        false => vec![Inline::Text(alt)],
+    };
+    Inline::Image {
+        url,
+        title: String::new(),
+        alt,
+    }
+}
+
+/// Whether there is a picture, which code cannot hold.
+pub(crate) fn pictured(pieces: &[Piece]) -> bool {
+    let picture = |piece: &Piece| matches!(piece, Piece::Picture { .. });
+    pieces.iter().any(picture)
 }
 
 #[derive(Default)]
@@ -425,7 +432,7 @@ impl Builder {
         item: Option<(u32, &str, Option<u64>)>,
         pieces: Vec<Piece>,
     ) {
-        if kind == Some(Kind::Code) {
+        if kind == Some(Kind::Code) && !pictured(&pieces) {
             self.code(code_line(pieces));
             return;
         }
@@ -474,6 +481,7 @@ impl Builder {
         let code = |piece: &Piece| match piece {
             Piece::Text { text, code, .. } => *code || text.trim().is_empty(),
             Piece::Break { .. } => true,
+            Piece::Picture { .. } => false,
         };
         let any = |piece: &Piece| matches!(piece, Piece::Text { code: true, .. });
         if pieces.iter().all(code) && pieces.iter().any(any) {
@@ -577,7 +585,8 @@ const SKIP: [&str; 9] = [
 
 fn walk(
     bytes: &[u8],
-    links: &HashMap<String, String>,
+    rels: &Relationships,
+    package: &mut Package<'_>,
     styles: &Styles,
     numbering: &Numbering,
     out: &mut Builder,
@@ -588,6 +597,9 @@ fn walk(
     let (mut in_run_props, mut in_text, mut in_borders) = (false, false, false);
     let mut link: Option<Link> = None;
     let mut skip_depth = 0u32;
+    // In what stands in for a drawing in older programs; and the description of a
+    // drawing, and the link that it is itself.
+    let (mut fallback, mut alt, mut own_link) = (false, String::new(), None);
     let mut table = TableReader::default();
     while let Some(token) = tokens.next_token()? {
         if skip_depth > 0 {
@@ -598,6 +610,40 @@ fn walk(
                     ..
                 } if SKIP.contains(&name) => skip_depth += 1,
                 Token::End(name) if SKIP.contains(&name) => skip_depth -= 1,
+                Token::Start {
+                    name: "mc:Fallback",
+                    self_closing,
+                    ..
+                } => fallback = !self_closing,
+                Token::End("mc:Fallback") => fallback = false,
+                Token::Start {
+                    name: name @ ("wp:docPr" | "v:shape"),
+                    attrs,
+                    ..
+                } => {
+                    let key = if name == "v:shape" { "alt" } else { "descr" };
+                    alt = attr(attrs, key).unwrap_or_default().into_owned();
+                    own_link = None;
+                }
+                Token::Start {
+                    name: "a:hlinkClick",
+                    attrs,
+                    ..
+                } => own_link = linked(attrs, "tooltip", rels),
+                Token::Start {
+                    name: "a:blip" | "v:imagedata",
+                    attrs,
+                    ..
+                } if !fallback => {
+                    let id = ["r:embed", "r:id", "r:link"];
+                    let id = id.iter().find_map(|name| attr(attrs, name));
+                    let url = package.related_picture(&id.unwrap_or_default(), rels)?;
+                    if let (Some(p), Some(url)) = (&mut paragraph, url) {
+                        let alt = alt.clone();
+                        let link = own_link.clone().or_else(|| link.clone());
+                        p.pieces.push(Piece::Picture { url, alt, link });
+                    }
+                }
                 Token::Start {
                     name: "v:rect",
                     attrs,
@@ -711,12 +757,7 @@ fn walk(
                 name: "w:hyperlink",
                 attrs,
                 self_closing: false,
-            } => {
-                let tooltip = attr(attrs, "w:tooltip").unwrap_or_default().into_owned();
-                link = attr(attrs, "r:id")
-                    .and_then(|id| links.get(id.as_ref()).cloned())
-                    .map(|url| (url, tooltip));
-            }
+            } => link = linked(attrs, "w:tooltip", rels),
             Token::End("w:hyperlink") => link = None,
             Token::Start { name: "w:r", .. } => (bold, italic, code) = (false, false, false),
             Token::Start {
@@ -814,6 +855,14 @@ fn walk(
     Ok(())
 }
 
+/// Where the relationship of a link's `r:id` leads, and its `tooltip`.
+pub(crate) fn linked(attrs: &str, tooltip: &str, rels: &Relationships) -> Option<Link> {
+    let id = attr(attrs, "r:id")?;
+    let part = rels.get(id.as_ref()).filter(|part| part.external)?;
+    let tooltip = attr(attrs, tooltip).unwrap_or_default().into_owned();
+    Some((part.target.clone(), tooltip))
+}
+
 /// Pieces into inlines: adjacent pieces with the same formatting merge, bold
 /// wraps italic, a link wraps its pieces; trailing breaks and spaces go.
 pub(crate) fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
@@ -832,6 +881,7 @@ pub(crate) fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
                 (link, Inline::Text(text), Some(format))
             }
             Piece::Break { link } => (link, Inline::HardBreak, None),
+            Piece::Picture { url, alt, link } => (link, image(url, alt), None),
         };
         if out.last().is_none_or(|(l, _)| *l != link) {
             out.push((link, Vec::new()));
@@ -911,6 +961,7 @@ pub(crate) fn code_line(pieces: Vec<Piece>) -> String {
         match piece {
             Piece::Text { text, .. } => line.push_str(&text),
             Piece::Break { .. } => line.push('\n'),
+            Piece::Picture { .. } => {}
         }
     }
     line

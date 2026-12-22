@@ -169,6 +169,7 @@ cp ../../formats/office/tests/fixtures/xlsx-people.xlsx ../../formats/office/tes
 # OpenDocument as LibreOffice and pandoc save it.
 cp ../../formats/office/tests/fixtures/ods-libreoffice.ods ../../formats/office/tests/fixtures/odt-pandoc.odt "$stage/"
 cp ../../formats/office/tests/fixtures/epub-pandoc.epub "$stage/"
+cp ../../formats/office/tests/fixtures/docx-pictures-libreoffice.docx "$stage/"
 # The formats of Office 97, RTF and slides, as LibreOffice and pandoc save them.
 cp ../../formats/office/tests/fixtures/{xls-libreoffice.xls,doc-libreoffice.doc,rtf-libreoffice.rtf,pptx-pandoc.pptx,odp-libreoffice.odp} "$stage/"
 # A PDF as Typst writes it.

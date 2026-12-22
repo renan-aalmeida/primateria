@@ -1,12 +1,14 @@
 //! Blocks to rows: lines of text that have their place across the page, and
 //! their height, but no page yet.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
-use primateria_core::{Block, Error, Inline, Result};
+use primateria_core::{picture, Block, Error, Inline, Result};
 
 use crate::encoding::win_ansi;
 use crate::helvetica;
+use crate::image::Picture;
 
 /// The text's width: A4 with margins of an inch.
 pub(crate) const WIDTH: f64 = 451.28;
@@ -28,6 +30,10 @@ const TIGHT: f64 = 2.0;
 const INSET: f64 = 6.0;
 /// Quotes and lists move in no further than leaves this much.
 const NARROWEST: f64 = 120.0;
+/// A pixel of a picture, 96 to the inch, and the most height one gets, which leaves
+/// room for what is around it on a page.
+const PIXEL: f64 = 0.75;
+const TALLEST: f64 = 640.0;
 /// Wider tables show no lines between their columns, which would be a point or two
 /// apart, and as many for each line of text.
 const RULED: usize = 50;
@@ -39,6 +45,9 @@ pub(crate) struct Style {
     pub(crate) italic: bool,
     pub(crate) mono: bool,
     pub(crate) link: Option<u32>,
+    /// Not text but the picture of this number in `Typesetter::pictures`, with its
+    /// width in sizes.
+    pub(crate) picture: Option<(u32, f32)>,
 }
 
 /// A character in Windows-1252, or `\n` for a line that ends here.
@@ -51,6 +60,9 @@ struct Char {
 impl Char {
     /// In sizes.
     fn width(self) -> f64 {
+        if let Some((_, width)) = self.style.picture {
+            return width.into();
+        }
         let thousandths = match self.style.mono {
             true => 600,
             false => helvetica::width(self.code, self.style.bold),
@@ -63,7 +75,7 @@ fn width(chars: &[Char]) -> f64 {
     chars.iter().map(|c| c.width()).sum()
 }
 
-/// Text in one style. Places are from the left margin and from the row's top.
+/// Text in one style, or a picture. Places are from the left margin and from the row's top.
 pub(crate) struct Run {
     /// Its place in reading order: the lines of a table's cells take turns in
     /// the rows, and are read cell by cell.
@@ -107,6 +119,10 @@ struct Frame {
 }
 
 impl Frame {
+    fn width(&self) -> f64 {
+        self.right - self.left
+    }
+
     fn indented(&self, by: f64) -> Frame {
         let left = (self.left + by).min(self.right - NARROWEST);
         Frame {
@@ -121,6 +137,9 @@ pub(crate) struct Typesetter {
     pub(crate) rows: Vec<Row>,
     /// The addresses of links.
     pub(crate) links: Vec<String>,
+    pub(crate) pictures: Vec<Picture>,
+    /// The number of the picture at an address, or `None` when it cannot be shown.
+    by_url: HashMap<String, Option<u32>>,
     order: usize,
 }
 
@@ -154,7 +173,7 @@ impl Typesetter {
     fn block(&mut self, block: &Block, frame: &Frame) -> Result<()> {
         match block {
             Block::Paragraph(content) => {
-                let chars = self.chars(content, Style::default())?;
+                let chars = self.chars(content, Style::default(), BODY, frame.width())?;
                 self.lines(&chars, BODY, frame);
             }
             Block::Heading { level, content } => {
@@ -162,9 +181,9 @@ impl Typesetter {
                     bold: true,
                     ..Style::default()
                 };
-                let chars = self.chars(content, bold)?;
-                let first = self.rows.len();
                 let size = HEADINGS[usize::from(level.clamp(&1, &6) - 1)];
+                let chars = self.chars(content, bold, size, frame.width())?;
+                let first = self.rows.len();
                 self.lines(&chars, size, frame);
                 for row in &mut self.rows[first..] {
                     row.keep = true;
@@ -274,12 +293,16 @@ impl Typesetter {
             bold: header && row == 0,
             ..Style::default()
         };
+        let space = frame.width();
+        let pad = (space / columns as f64 / 8.0).min(4.0);
+        let room = space - 2.0 * pad * columns as f64;
+        let share_of_room = room / columns as f64;
         // The cells' text is made twice rather than held for the whole table.
         let links = self.links.len();
         let (mut words, mut lines) = (vec![0.0f64; columns], vec![0.0f64; columns]);
         for (at, row) in rows() {
             for (column, cell) in row.iter().enumerate() {
-                let chars = self.chars(cell, style(at))?;
+                let chars = self.chars(cell, style(at), SMALL, share_of_room)?;
                 for line in chars.split(|c| c.code == b'\n') {
                     lines[column] = lines[column].max(width(line));
                     for word in line.split(|c| c.code == b' ') {
@@ -290,9 +313,6 @@ impl Typesetter {
         }
         self.links.truncate(links);
 
-        let space = frame.right - frame.left;
-        let pad = (space / columns as f64 / 8.0).min(4.0);
-        let room = space - 2.0 * pad * columns as f64;
         let least: f64 = words.iter().sum();
         let size = if least * SMALL > room {
             (room / least).max(SMALLEST)
@@ -308,7 +328,7 @@ impl Typesetter {
         for (at, row) in rows() {
             let mut cells = Vec::with_capacity(row.len());
             for (cell, &width) in row.iter().zip(&widths) {
-                let chars = self.chars(cell, style(at))?;
+                let chars = self.chars(cell, style(at), SMALL, share_of_room)?;
                 let lines = wrap(&chars, width);
                 cells.push((chars, lines));
             }
@@ -322,7 +342,16 @@ impl Typesetter {
                 let (first, last) = (line == 0, line + 1 == height);
                 let above = if first { 3.0 } else { 0.0 };
                 let below = if last { 3.0 } else { 0.0 };
-                let out = self.row(frame, size * LEADING + above + below);
+                let mut foot = size * FOOT;
+                for &column in &open {
+                    let (chars, lines) = &cells[column];
+                    if let Some(line) = lines.get(line) {
+                        foot = foot.max(self.foot(&chars[line.clone()], size));
+                    }
+                }
+                let foot = above + foot;
+                let height = foot + size * (LEADING - FOOT) + below;
+                let out = self.row(frame, height);
                 out.keep = !last || header && at == 0;
                 let line_at = |x: f64, top: f64, width: f64, height: f64| Fill {
                     x,
@@ -347,7 +376,6 @@ impl Typesetter {
                         return false;
                     };
                     let x = edges[column] + pad;
-                    let foot = above + size * FOOT;
                     put(out, &chars[line.clone()], order + column, x, foot, size);
                     true
                 });
@@ -357,11 +385,22 @@ impl Typesetter {
     }
 
     fn lines(&mut self, chars: &[Char], size: f64, frame: &Frame) {
-        for line in wrap(chars, (frame.right - frame.left) / size) {
+        for line in wrap(chars, frame.width() / size) {
             let order = self.next_order();
-            let row = self.row(frame, size * LEADING);
-            put(row, &chars[line], order, frame.left, size * FOOT, size);
+            let foot = self.foot(&chars[line.clone()], size);
+            let row = self.row(frame, foot + size * (LEADING - FOOT));
+            put(row, &chars[line], order, frame.left, foot, size);
         }
+    }
+
+    /// From a line's top to its foot, where its pictures stand.
+    fn foot(&self, line: &[Char], size: f64) -> f64 {
+        let pictures = line.iter().filter_map(|c| c.style.picture);
+        let heights = pictures.map(|(number, width)| {
+            let (across, down) = self.pictures[number as usize].size();
+            f64::from(width) * size * f64::from(down) / f64::from(across)
+        });
+        heights.fold(size * FOOT, f64::max)
     }
 
     fn next_order(&mut self) -> usize {
@@ -406,10 +445,36 @@ impl Typesetter {
         row
     }
 
-    fn chars(&mut self, content: &[Inline], style: Style) -> Result<Vec<Char>> {
+    /// The characters of text of `size`, with pictures at most `room` wide.
+    fn chars(
+        &mut self,
+        content: &[Inline],
+        style: Style,
+        size: f64,
+        room: f64,
+    ) -> Result<Vec<Char>> {
         let mut out = Vec::new();
         self.inlines(content, style, &mut out)?;
+        for picture in out.iter_mut().filter_map(|c| c.style.picture.as_mut()) {
+            let pixels = self.pictures[picture.0 as usize].size();
+            let (width, _) = picture::fit(pixels, PIXEL, (room, TALLEST));
+            picture.1 = (width / size) as f32;
+        }
         Ok(out)
+    }
+
+    /// The number of the picture that `url` holds.
+    fn picture(&mut self, url: &str) -> Option<u32> {
+        if let Some(number) = self.by_url.get(url) {
+            return *number;
+        }
+        let picture = picture::from_url(url).and_then(|bytes| Picture::read(&bytes));
+        let number = picture.map(|picture| {
+            self.pictures.push(picture);
+            self.pictures.len() as u32 - 1
+        });
+        self.by_url.insert(url.to_owned(), number);
+        number
     }
 
     fn inlines(&mut self, content: &[Inline], style: Style, out: &mut Vec<Char>) -> Result<()> {
@@ -440,6 +505,16 @@ impl Typesetter {
                 Inline::SoftBreak => push(" ", style, out)?,
                 Inline::HardBreak => push("\n", style, out)?,
                 Inline::Link { url, content, .. } => self.link(url, content, style, out)?,
+                Inline::Image { url, alt, .. } if url.starts_with("data:") => {
+                    match self.picture(url) {
+                        Some(number) => {
+                            let picture = Some((number, 0.0));
+                            let style = Style { picture, ..style };
+                            out.push(Char { code: 0, style });
+                        }
+                        None => self.inlines(alt, style, out)?,
+                    }
+                }
                 Inline::Image { url, alt, .. } if alt.is_empty() => {
                     self.link(url, &[Inline::Text(url.clone())], style, out)?;
                 }
@@ -515,9 +590,9 @@ fn push(text: &str, style: Style, out: &mut Vec<Char>) -> Result<()> {
     Ok(())
 }
 
-/// Adds text to a row, a run for each style.
+/// Adds text to a row, a run for each style and picture.
 fn put(row: &mut Row, chars: &[Char], order: usize, mut x: f64, foot: f64, size: f64) {
-    for part in chars.chunk_by(|a, b| a.style == b.style) {
+    for part in chars.chunk_by(|a, b| a.style == b.style && a.style.picture.is_none()) {
         let width = width(part) * size;
         row.runs.push(Run {
             order,

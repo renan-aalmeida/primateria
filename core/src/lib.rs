@@ -5,6 +5,7 @@
 //! facade crate, which re-exports it and registers every format.
 
 mod audio;
+pub mod base64;
 mod context;
 mod data;
 pub mod datetime;
@@ -19,6 +20,7 @@ mod limits;
 pub mod mdct;
 pub mod ogg;
 mod options;
+pub mod picture;
 mod registry;
 pub mod text;
 mod traits;

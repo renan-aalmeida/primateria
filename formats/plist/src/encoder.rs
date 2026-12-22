@@ -1,9 +1,7 @@
 //! XML property list encoder, laid out as `plistlib.dumps` writes it: a tab per
 //! level of nesting.
 
-use primateria_core::{datetime, EncodeOptions, Encoder, Error, Object, Result, Value};
-
-use crate::base64;
+use primateria_core::{base64, datetime, EncodeOptions, Encoder, Error, Object, Result, Value};
 
 const HEADER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
