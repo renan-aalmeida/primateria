@@ -34,6 +34,7 @@ primateria-format-aiff = { path = "../formats/aiff" }
 primateria-format-toml = { path = "../formats/toml" }
 primateria-format-ini = { path = "../formats/ini" }
 primateria-format-subtitle = { path = "../formats/subtitle" }
+primateria-format-vobject = { path = "../formats/vobject" }
 primateria-format-csv = { path = "../formats/csv" }
 primateria-format-xml = { path = "../formats/xml" }
 primateria-format-markdown = { path = "../formats/markdown" }
@@ -411,6 +412,20 @@ bench = false
 [[bin]]
 name = "ass"
 path = "fuzz_targets/ass.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vcf"
+path = "fuzz_targets/vcf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ics"
+path = "fuzz_targets/ics.rs"
 test = false
 doc = false
 bench = false

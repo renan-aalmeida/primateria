@@ -38,6 +38,8 @@
     feature = "srt",
     feature = "vtt",
     feature = "ass",
+    feature = "vcf",
+    feature = "ics",
     feature = "csv",
     feature = "tsv",
     feature = "xml",

@@ -60,6 +60,10 @@ pub enum FormatId {
     Vtt,
     /// Advanced SubStation Alpha and SubStation Alpha subtitles.
     Ass,
+    /// vCard contacts.
+    Vcf,
+    /// iCalendar events and tasks.
+    Ics,
     /// CSV.
     Csv,
     /// Tab-separated values.
@@ -170,6 +174,8 @@ impl FormatId {
         FormatId::Srt,
         FormatId::Vtt,
         FormatId::Ass,
+        FormatId::Vcf,
+        FormatId::Ics,
         FormatId::Csv,
         FormatId::Tsv,
         FormatId::Xml,
@@ -226,6 +232,8 @@ impl FormatId {
             FormatId::Srt => "srt",
             FormatId::Vtt => "vtt",
             FormatId::Ass => "ass",
+            FormatId::Vcf => "vcf",
+            FormatId::Ics => "ics",
             FormatId::Csv => "csv",
             FormatId::Tsv => "tsv",
             FormatId::Xml => "xml",
@@ -287,6 +295,8 @@ impl FormatId {
             "srt" => Some(FormatId::Srt),
             "vtt" => Some(FormatId::Vtt),
             "ass" | "ssa" => Some(FormatId::Ass),
+            "vcf" | "vcard" => Some(FormatId::Vcf),
+            "ics" | "ical" => Some(FormatId::Ics),
             "csv" => Some(FormatId::Csv),
             "tsv" => Some(FormatId::Tsv),
             "xml" => Some(FormatId::Xml),
@@ -347,6 +357,8 @@ impl FormatId {
             | FormatId::Srt
             | FormatId::Vtt
             | FormatId::Ass
+            | FormatId::Vcf
+            | FormatId::Ics
             | FormatId::Csv
             | FormatId::Tsv
             | FormatId::Xml
@@ -446,7 +458,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 51);
+        assert_eq!(FormatId::ALL.len(), 53);
     }
 
     #[test]
