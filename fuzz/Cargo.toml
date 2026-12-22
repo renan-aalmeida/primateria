@@ -407,3 +407,10 @@ path = "fuzz_targets/vtt.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "ass"
+path = "fuzz_targets/ass.rs"
+test = false
+doc = false
+bench = false

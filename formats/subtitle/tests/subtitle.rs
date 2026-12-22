@@ -3,18 +3,22 @@
 //! `vtt-features.vtt` has a header, a `STYLE` block, a `NOTE`, cue
 //! identifiers, settings and a character reference. ffmpeg's SRT of our
 //! WebVTT, and of `vtt-features.vtt` without its header and style, matched
-//! ours when this crate was written.
+//! ours when this crate was written. `ass-ffmpeg.ass` is ffmpeg 6's ASS of
+//! the SRT file, and `ass-aegisub.ass` is hand-written as Aegisub saves one.
 
 use primateria_core::{
     Confidence, DecodeContext, Decoder, EncodeOptions, Encoder, Error, Limits, Object, Probe, Value,
 };
 use primateria_format_subtitle::{
-    SrtDecoder, SrtEncoder, SrtProbe, VttDecoder, VttEncoder, VttProbe,
+    AssDecoder, AssEncoder, AssProbe, SrtDecoder, SrtEncoder, SrtProbe, VttDecoder, VttEncoder,
+    VttProbe,
 };
 
 const SRT: &[u8] = include_bytes!("fixtures/srt-crlf.srt");
 const VTT_FFMPEG: &[u8] = include_bytes!("fixtures/vtt-ffmpeg.vtt");
 const VTT_FEATURES: &[u8] = include_bytes!("fixtures/vtt-features.vtt");
+const ASS_FFMPEG: &[u8] = include_bytes!("fixtures/ass-ffmpeg.ass");
+const ASS_AEGISUB: &[u8] = include_bytes!("fixtures/ass-aegisub.ass");
 
 fn decode(decoder: &dyn Decoder, input: &[u8]) -> Result<Value<'static>, Error> {
     match decoder.decode(input, &DecodeContext::new(&Limits::default()))? {
@@ -65,6 +69,31 @@ fn cues() -> Value<'static> {
 fn srt_and_ffmpegs_webvtt_of_it_read_the_same() {
     assert_eq!(decode(&SrtDecoder, SRT).unwrap(), cues());
     assert_eq!(decode(&VttDecoder, VTT_FFMPEG).unwrap(), cues());
+}
+
+#[test]
+fn ffmpegs_ass_reads_as_the_srt_but_for_hundredths() {
+    let text = std::str::from_utf8(SRT).unwrap();
+    let rounded = decode(&SrtDecoder, text.replace("03,004", "03,000").as_bytes());
+    assert_eq!(decode(&AssDecoder, ASS_FFMPEG).unwrap(), rounded.unwrap());
+}
+
+#[test]
+fn ass_from_aegisub_becomes_srt_and_webvtt() {
+    assert_eq!(AssProbe.probe(ASS_AEGISUB), Confidence::Certain);
+    let value = decode(&AssDecoder, ASS_AEGISUB).unwrap();
+    let srt = encode(&SrtEncoder, value.clone()).unwrap();
+    assert_eq!(
+        String::from_utf8(srt).unwrap(),
+        "1\n00:00:01,000 --> 00:00:03,500\nQuer café,\nchá ou\u{a0}água?\n\n\
+         2\n00:00:01,000 --> 00:00:03,500\n{\\an8}PADARIA\n\n\
+         3\n00:00:04,100 --> 00:00:06,000\n<i>Não</i>, obrigada.\n<b><i>Nunca</i></b>!\n\n"
+    );
+    let vtt = String::from_utf8(encode(&VttEncoder, value.clone()).unwrap()).unwrap();
+    assert!(vtt.contains("\n<v Ana>Quer café,\n"), "{vtt}");
+    // The speaker comes back from the voice tag.
+    let from_vtt = encode(&AssEncoder, decode(&VttDecoder, vtt.as_bytes()).unwrap()).unwrap();
+    assert_eq!(decode(&AssDecoder, &from_vtt).unwrap(), value);
 }
 
 #[test]

@@ -1,15 +1,19 @@
 #![deny(unsafe_code)]
-//! Primateria subtitle crate: SubRip (`.srt`) and WebVTT (`.vtt`) captions
-//! as data, a list of cues, so either converts to the other or to CSV, JSON
-//! or a spreadsheet and back.
+//! Primateria subtitle crate: SubRip (`.srt`), WebVTT (`.vtt`) and SubStation
+//! Alpha (`.ass`, `.ssa`) captions as data, a list of cues, so each converts
+//! to the others or to CSV, JSON or a spreadsheet and back.
 //!
 //! A cue is a map: `start` and `end` as `HH:MM:SS.mmm` text, then `text`,
 //! its lines joined by `\n`, tags (`<i>`, `<v Ana>`, `{\an8}`) kept as
 //! written. WebVTT's character references (`&amp;`) are read as the
 //! characters they stand for, as SRT writes them, and written back. WebVTT cues add `id` and `settings` (`align:start
 //! position:10%`), on every cue once any cue has one, `""` where absent, so
-//! the list stays a table. SRT's cue numbers are not kept: the encoder
-//! numbers cues from 1.
+//! the list stays a table. SubStation Alpha adds `name`, the speaker, the
+//! same way. SRT's cue numbers are not kept: the encoder numbers cues from 1.
+
+mod ass;
+
+pub use ass::{AssDecoder, AssEncoder, AssProbe};
 
 use std::borrow::Cow;
 
@@ -89,26 +93,29 @@ fn blocks(text: &str) -> Vec<Vec<&str>> {
     blocks
 }
 
+#[derive(Default)]
 struct Cue {
     id: String,
     start: u64,
     end: u64,
     settings: String,
+    name: String,
     text: String,
 }
 
-/// The cues as a list of maps, with `id` and `settings` columns when any cue
-/// has one.
+/// The cues as a list of maps, with `id`, `settings` and `name` columns when
+/// any cue has one.
 fn cues_value(cues: Vec<Cue>, limits: &Limits) -> Result<Owned> {
     let ids = cues.iter().any(|c| !c.id.is_empty());
     let settings = cues.iter().any(|c| !c.settings.is_empty());
-    let per_cue = 4 + u64::from(ids) + u64::from(settings);
+    let names = cues.iter().any(|c| !c.name.is_empty());
+    let per_cue = 4 + u64::from(ids) + u64::from(settings) + u64::from(names);
     limits.check_data_nodes(1 + cues.len() as u64 * per_cue)?;
     let s = |text: String| Value::String(Cow::Owned(text));
     let list = cues
         .into_iter()
         .map(|cue| {
-            let mut map = Vec::with_capacity(5);
+            let mut map = Vec::with_capacity(6);
             if ids {
                 map.push((Cow::Borrowed("id"), s(cue.id)));
             }
@@ -116,6 +123,9 @@ fn cues_value(cues: Vec<Cue>, limits: &Limits) -> Result<Owned> {
             map.push((Cow::Borrowed("end"), s(format_time(cue.end, '.'))));
             if settings {
                 map.push((Cow::Borrowed("settings"), s(cue.settings)));
+            }
+            if names {
+                map.push((Cow::Borrowed("name"), s(cue.name)));
             }
             map.push((Cow::Borrowed("text"), s(cue.text)));
             Value::Map(map)
@@ -178,11 +188,10 @@ impl Decoder for SrtDecoder {
             // Positions after the end time (`X1:40 X2:600 ...`) are dropped.
             let (start, end, _) = timing(block[at]).expect("checked");
             cues.push(Cue {
-                id: String::new(),
                 start,
                 end,
-                settings: String::new(),
                 text: block[at + 1..].join("\n"),
+                ..Cue::default()
             });
         }
         Ok(Object::Data(cues_value(cues, limits)?))
@@ -249,6 +258,7 @@ impl Decoder for VttDecoder {
                 end,
                 settings: settings.to_owned(),
                 text: unescape(&block[at + 1..].join("\n")),
+                ..Cue::default()
             });
         }
         Ok(Object::Data(cues_value(cues, limits)?))
@@ -256,18 +266,12 @@ impl Decoder for VttDecoder {
 }
 
 /// A cue from a map, for the encoders: `start`, `end` and `text` are
-/// required, `id` and `settings` optional; any other key is refused.
+/// required, `id`, `settings` and `name` optional; any other key is refused.
 fn cue_from(value: &Value<'_>, what: &'static str) -> Result<Cue> {
     let Value::Map(entries) = value else {
         return Err(Error::WouldLoseData(what));
     };
-    let mut cue = Cue {
-        id: String::new(),
-        start: 0,
-        end: 0,
-        settings: String::new(),
-        text: String::new(),
-    };
+    let mut cue = Cue::default();
     let (mut start, mut end, mut text) = (false, false, false);
     for (key, value) in entries {
         let Value::String(value) = value else {
@@ -280,6 +284,7 @@ fn cue_from(value: &Value<'_>, what: &'static str) -> Result<Cue> {
             "text" => (cue.text, text) = (value.replace("\r\n", "\n"), true),
             "id" => cue.id = value.to_string(),
             "settings" => cue.settings = value.to_string(),
+            "name" => cue.name = value.to_string(),
             _ => return Err(Error::WouldLoseData(what)),
         }
     }
@@ -299,8 +304,8 @@ fn cue_list<'v>(object: &'v Object<'_>, what: &'static str) -> Result<&'v [Value
     }
 }
 
-/// Encodes a list of cue maps (`start`, `end`, `text`, as decoded; `id`
-/// and `settings` are dropped, as SRT has neither) as UTF-8 SRT with cues
+/// Encodes a list of cue maps (`start`, `end`, `text`, as decoded; `id`,
+/// `settings` and `name` are dropped, as SRT has none of them) as UTF-8 SRT with cues
 /// numbered from 1 and `\n` line breaks.
 ///
 /// Errors: `WouldLoseData` for anything but a list of such maps, other
@@ -331,12 +336,13 @@ impl Encoder for SrtEncoder {
     }
 }
 
-/// Encodes a list of cue maps (`id` and `settings` optional, `start`,
-/// `end`, `text`, as decoded) as WebVTT.
+/// Encodes a list of cue maps (`id`, `settings` and `name` optional, `start`,
+/// `end`, `text`, as decoded) as WebVTT, a `name` as the voice of the whole
+/// cue (`<v Ana>`).
 ///
 /// Errors: `WouldLoseData` for anything but a list of such maps, other
-/// keys, a bad timestamp, text with a blank line or `-->`, or an `id` or
-/// `settings` with a line break or `-->`.
+/// keys, a bad timestamp, text with a blank line or `-->`, or an `id`,
+/// `settings` or `name` with a line break or `-->`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct VttEncoder;
 
@@ -347,7 +353,11 @@ impl Encoder for VttEncoder {
         for cue in cue_list(object, WHAT)? {
             let cue = cue_from(cue, WHAT)?;
             let bad = |text: &str| text.contains("-->") || text.contains(['\n', '\r']);
-            if cue.text.contains("-->") || bad(&cue.id) || bad(&cue.settings) {
+            if cue.text.contains("-->")
+                || [&cue.id, &cue.settings, &cue.name]
+                    .into_iter()
+                    .any(|s| bad(s))
+            {
                 return Err(Error::WouldLoseData(
                     "vtt: `-->` or a line break where WebVTT has none",
                 ));
@@ -364,7 +374,11 @@ impl Encoder for VttEncoder {
                 out.push_str(&cue.settings);
             }
             out.push('\n');
-            if !cue.text.is_empty() {
+            if !cue.name.is_empty() {
+                let name = cue.name.replace('&', "&amp;").replace('>', "&gt;");
+                out.push_str(&format!("<v {name}>"));
+            }
+            if !cue.text.is_empty() || !cue.name.is_empty() {
                 escape(&cue.text, &mut out);
                 out.push('\n');
             }

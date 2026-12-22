@@ -428,6 +428,23 @@ pub fn registry() -> Registry {
             );
     }
 
+    #[cfg(feature = "ass")]
+    {
+        registry
+            .register_probe(
+                FormatId::Ass,
+                Box::new(primateria_format_subtitle::AssProbe),
+            )
+            .register_decoder(
+                FormatId::Ass,
+                Box::new(primateria_format_subtitle::AssDecoder),
+            )
+            .register_encoder(
+                FormatId::Ass,
+                Box::new(primateria_format_subtitle::AssEncoder),
+            );
+    }
+
     #[cfg(feature = "tsv")]
     {
         registry
