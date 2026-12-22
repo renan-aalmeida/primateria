@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primateria: convert files in your browser</title>
+<meta name="description" content="Convert images, audio, data and documents without uploading them. The converter is a Rust library that runs inside the page.">
+<meta property="og:title" content="Primateria: convert files in your browser">
+<meta property="og:description" content="Convert images, audio, data and documents without uploading them. The converter is a Rust library that runs inside the page.">
+<meta property="og:url" content="https://renan-aalmeida.github.io/primateria/">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 29 27H3Z' fill='%23f0633f' stroke='%23211a3b' stroke-width='3' stroke-linejoin='round'/></svg>">
+<style>
+  /* Prima materia: every file dissolves into one of four classes, drawn as the four elements.
+     The class of the file colours the page. */
+  :root {
+    --ink: #211a3b;
+    --quicksilver: #d3d9de;
+    --lead-white: #f3f6f7;
+    --image: #f0633f;
+    --audio: #f3c52b;
+    --data: #5dbb9a;
+    --document: #7fb2ee;
+    --flood: var(--quicksilver);
+  }
+  [data-class="image"] { --flood: var(--image); }
+  [data-class="audio"] { --flood: var(--audio); }
+  [data-class="data"] { --flood: var(--data); }
+  [data-class="document"] { --flood: var(--document); }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    background: var(--quicksilver);
+    color: var(--ink);
+    font: 1.1875rem/1.5 "Palatino Linotype", Palatino, "URW Palladio L", P052, "Book Antiqua", serif;
+  }
+  a { color: inherit; text-underline-offset: .18em; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+  header, main, footer { position: relative; width: 100%; max-width: 76rem; margin: 0 auto; padding: 1.5rem clamp(1.25rem, 5vw, 4rem); }
+  header, footer { z-index: 1; }
+  header { display: flex; justify-content: space-between; }
+  header strong { font-size: 1.375rem; font-weight: 400; }
+
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); gap: clamp(2rem, 6vw, 6rem); align-items: center; }
+  .words { position: relative; z-index: 1; }
+  h1 { margin: 0 0 1.25rem; max-width: 11em; font-size: clamp(2.5rem, 5.4vw, 4.5rem); line-height: 1.04; font-weight: 400; letter-spacing: -.02em; text-wrap: balance; }
+  p { margin: 0 0 1rem; max-width: 34em; }
+
+  /* The colour of the class floods the page out of the vessel. */
+  .vessel {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--lead-white);
+    box-shadow: 0 0 0 0 var(--flood);
+    text-align: center;
+    cursor: pointer;
+  }
+  [data-class] .vessel { box-shadow: 0 0 0 200vmax var(--flood); transition: box-shadow .7s ease-out; }
+  .vessel::after { content: ""; position: absolute; inset: 1rem; border: 1.5px solid var(--ink); border-radius: 50%; pointer-events: none; }
+  .over .vessel::after, .vessel:hover::after { inset: .4rem; border-width: 4px; }
+  .vessel:focus-within { outline: 3px solid var(--ink); outline-offset: 6px; }
+  .vessel input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; border-radius: 50%; cursor: pointer; }
+  .call { font-size: 1.75rem; line-height: 1.2; }
+  .call u { font-size: 1.1875rem; text-underline-offset: .18em; }
+  svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+  .element { position: absolute; display: grid; justify-items: center; gap: .15rem; line-height: 1.2; }
+  .element svg { width: 2.75rem; }
+  .north { top: 13%; }
+  .east { right: 9%; }
+  .south { bottom: 13%; }
+  .west { left: 10%; }
+
+  .loaded { width: 68%; display: grid; justify-items: center; gap: .5rem; }
+  .loaded svg { width: 7.5rem; stroke-width: 1.2; fill: var(--flood); }
+  .loaded b { font-weight: 400; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+  .targets { display: flex; flex-wrap: wrap; gap: .25rem .4rem; margin: 0 -.45rem 1.5rem; }
+  .targets button {
+    min-height: 2.75rem;
+    padding: 0 .45rem;
+    border: 0;
+    border-radius: .3rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 1.625rem;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: .2em;
+    cursor: pointer;
+  }
+  .targets button:hover { text-decoration-thickness: 3px; }
+  .targets button[aria-pressed="true"] { background: var(--ink); color: var(--lead-white); text-decoration: none; }
+
+  .download { display: inline-block; padding: .7rem 1.4rem; border-radius: .3rem; background: var(--ink); color: var(--lead-white); font-size: 1.375rem; text-decoration: none; overflow-wrap: anywhere; }
+  .download:hover { text-decoration: underline; }
+  #status { min-height: 1.5em; }
+  footer p { margin: 0; max-width: none; }
+  code { font-size: .9em; }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 52rem) {
+    main { grid-template-columns: minmax(0, 1fr); align-content: start; padding-top: .5rem; }
+    .vessel { max-width: 24rem; margin: 0 auto; }
+    /* Once there is a file, its targets matter more than the place to drop another. */
+    [data-class] .vessel { max-width: 17rem; }
+    .loaded svg { width: 3.5rem; }
+    .loaded b { font-size: 1.1875rem; }
+    .element svg { width: 2.25rem; }
+    .call { font-size: 1.4375rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { [data-class] .vessel { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="image" viewBox="0 0 40 36"><path d="M20 2 38 34H2Z"/></symbol>
+  <symbol id="audio" viewBox="0 0 40 36"><path d="M20 2 38 34H2ZM6 22H34"/></symbol>
+  <symbol id="document" viewBox="0 0 40 36"><path d="M20 34 2 2H38Z"/></symbol>
+  <symbol id="data" viewBox="0 0 40 36"><path d="M20 34 2 2H38ZM6 14H34"/></symbol>
+</svg>
+
+<header>
+  <strong>Primateria</strong>
+  <a href="https://github.com/renan-aalmeida/primateria">Source on GitHub</a>
+</header>
+
+<main>
+  <div class="words">
+    <h1>Convert a file without sending it anywhere</h1>
+    <p id="intro">The converter runs inside this page, so your file stays on your device. Once the page has loaded, it works offline too.</p>
+    <div id="choice" hidden>
+      <p id="question"></p>
+      <div class="targets" id="targets" role="group" aria-labelledby="question"></div>
+    </div>
+    <p id="status" role="status"></p>
+    <a class="download" id="download" hidden></a>
+  </div>
+
+  <label class="vessel">
+    <input type="file" id="file" aria-label="Choose a file to convert">
+    <span class="call" id="call">Drop a file here<br><u>or choose one</u></span>
+    <span class="element north"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#image"/></svg>images</span>
+    <span class="element east"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#audio"/></svg>audio</span>
+    <span class="element south"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#document"/></svg>documents</span>
+    <span class="element west"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#data"/></svg>data</span>
+    <span class="loaded" id="loaded" hidden>
+      <svg viewBox="0 0 40 36" aria-hidden="true"><use id="sign"/></svg>
+      <b id="name"></b>
+      <u>choose another</u>
+    </span>
+  </label>
+</main>
+
+<footer>
+  <p>Primateria is an open-source Rust library with no unsafe code. Add it to your own project with <code>cargo add primateria</code>.</p>
+</footer>
+
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  // The class of a file is the one whose usual format it converts to.
+  const CLASSES = { png: 'image', wav: 'audio', json: 'data', markdown: 'document' };
+  const EXTENSIONS = { jpeg: 'jpg', markdown: 'md', text: 'txt' };
+  const A = { image: 'an image', audio: 'audio', data: 'data', document: 'a document' };
+  const extension = (format) => EXTENSIONS[format] ?? format;
+
+  let worker, file, from, url;
+  let job = 0; // Answers to an older job are dropped.
+
+  function start() {
+    worker?.terminate();
+    worker = new Worker('worker.js', { type: 'module' });
+    worker.onmessage = ({ data }) => data.job === job && answer(data);
+    worker.onerror = () => explain('load');
+  }
+
+  function open(chosen) {
+    if (!chosen) return;
+    file = chosen;
+    say('Reading the file…');
+    show();
+    worker.postMessage({ job: ++job, file });
+  }
+
+  // The page for a file of class `kind`, or the empty one.
+  function show(kind) {
+    if (kind) document.body.dataset.class = kind;
+    else delete document.body.dataset.class;
+    for (const part of document.querySelectorAll('.element, #call, #intro')) part.hidden = !!kind;
+    $('loaded').hidden = $('choice').hidden = !kind;
+  }
+
+  // Drops the last result and says what is going on.
+  function say(status, pressed) {
+    URL.revokeObjectURL(url);
+    $('download').hidden = true;
+    $('status').textContent = status;
+    for (const button of $('targets').children) button.ariaPressed = String(button === pressed);
+  }
+
+  function answer(data) {
+    if (data.error) return explain(data.error);
+    if (data.output) return finish(data);
+    from = data.from;
+    const formats = data.targets.filter((to) => to !== from);
+    const kind = CLASSES[data.targets.find((to) => to in CLASSES)];
+    if (!kind) {
+      return say(/\.hei[cf]$/i.test(file.name)
+        ? 'HEIC photos are off in this page, because their codec is patented. The library reads them with the heic feature.'
+        : 'Primateria does not know this kind of file.');
+    }
+    show(kind);
+    $('sign').setAttribute('href', `#${kind}`);
+    $('name').textContent = file.name;
+    $('question').textContent = `Your .${extension(from)} file is ${A[kind]}. Turn it into`;
+    $('targets').replaceChildren(...formats.map((to) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = `.${extension(to)}`;
+      button.ariaPressed = 'false';
+      button.onclick = () => {
+        say(`Converting to .${extension(to)}…`, button);
+        worker.postMessage({ job: ++job, file, from, to });
+      };
+      return button;
+    }));
+    $('status').textContent = '';
+  }
+
+  function finish({ to, output, ms }) {
+    const name = `${file.name.replace(/\.[^.]*$/, '')}.${extension(to)}`;
+    url = URL.createObjectURL(new Blob([output]));
+    $('download').href = url;
+    $('download').download = name;
+    $('download').textContent = `Download ${name}`;
+    $('download').hidden = false;
+    $('status').textContent = `${size(file.size)} became ${size(output.length)} in ${time(ms)}.`;
+  }
+
+  function explain(error) {
+    if (error === 'load') return say('The converter did not load. Reload the page to try again.');
+    const [, message] = /^primateria:\w+: (.*)/s.exec(error) ?? [];
+    if (message) return say(`Not converted: ${message}.`);
+    // Anything else is a failure of the module itself, which cannot be used after one.
+    start();
+    say('Not converted: the browser could not finish this file. It may be too large.');
+  }
+
+  function size(bytes) {
+    if (bytes < 1e3) return `${bytes} bytes`;
+    return bytes < 1e6 ? `${(bytes / 1e3).toFixed(1)} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
+  }
+
+  function time(ms) {
+    return ms < 1e3 ? `${Math.ceil(ms)} ms` : `${(ms / 1e3).toFixed(1)} s`;
+  }
+
+  $('file').onclick = () => { $('file').value = ''; }; // The same file can be chosen twice.
+  $('file').onchange = () => open($('file').files[0]);
+  // Anywhere on the page: a file dropped beside the circle would replace the page.
+  ondragover = (event) => { event.preventDefault(); document.body.classList.add('over'); };
+  ondragleave = (event) => { if (!event.relatedTarget) document.body.classList.remove('over'); };
+  ondrop = (event) => {
+    event.preventDefault();
+    document.body.classList.remove('over');
+    open(event.dataTransfer.files[0]);
+  };
+
+  start();
+</script>
+</body>
+</html>

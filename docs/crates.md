@@ -55,7 +55,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document; documents as PDF pages; uses `primateria-format-png` for pictures with transparency |
 | `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`), `probe`, `info`, `formats`, `help`, `--version` |
 | `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default but `heic`, whose codec is patented) |
-| `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |
+| `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe` (optional extension), `formats`, `targets`; `web/` is the demo page made with it |
 | `primateria-benches` | `benches/` | ✅ now | criterion decode/encode throughput for PNG, WebP, JPEG, BMP, GIF and TIFF |
 
 Each format registered in the facade also has a `cargo-fuzz` target in `fuzz/`.
