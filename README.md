@@ -12,7 +12,7 @@ Every format decodes into one canonical IR and encodes from it, with readers and
 [![Formats: 60](https://img.shields.io/badge/formats-60-informational)](#formats)
 [![wasm32: ready](https://img.shields.io/badge/wasm32-ready-654ff0?logo=webassembly&logoColor=white)](#webassembly)
 
-🚀 [Quick start](#quick-start) · 🗂️ [Formats](#formats) · ⚖️ [Benchmarks](#how-it-compares) · 🏗️ [Architecture](#architecture) · 📝 [Changelog](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md)
+🧪 [Try it in your browser](https://renan-aalmeida.github.io/primateria/) · 🚀 [Quick start](#quick-start) · 🗂️ [Formats](#formats) · ⚖️ [Benchmarks](#how-it-compares) · 🏗️ [Architecture](#architecture) · 📝 [Changelog](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md)
 
 </div>
 
@@ -165,7 +165,7 @@ wasm-pack build wasm --target web --release
 ```
 
 ```js
-import init, { convert, probe, formats } from './pkg/primateria_wasm.js';
+import init, { convert, probe, formats, targets } from './pkg/primateria_wasm.js';
 
 await init();
 
@@ -174,9 +174,11 @@ const png  = convert(bytes, 'png');
 const jpg  = convert(bytes, 'jpeg', 80, '000000');                 // quality 1–100, background RRGGBB
 const yaml = convert(bytes, 'yaml', undefined, undefined, 'json'); // force the source format
 const name = probe(bytes);                                         // 'png', 'webp', … or undefined
+const text = probe(bytes, 'md');                                   // the file extension decides between text formats
+const to   = targets('docx');                                      // ['markdown', 'html', …], what it converts to
 ```
 
-There is no file name in wasm, so no extension hint: pass `from` when you know a text format's source. Errors are thrown as `Error` with a `primateria:<code>:` prefix, such as `primateria:unknown_format`, `primateria:invalid_option`, `primateria:class_mismatch` and `primateria:would_lose_data`.
+There is no file name in wasm: `convert` detects the source from the bytes alone, so for a text format pass `from`, such as what `probe` gives with the extension. [`web/`](https://github.com/renan-aalmeida/primateria/tree/master/web) is the demo page, a working example. Errors are thrown as `Error` with a `primateria:<code>:` prefix, such as `primateria:unknown_format`, `primateria:invalid_option`, `primateria:class_mismatch` and `primateria:would_lose_data`.
 
 <a id="how-it-compares"></a>
 
