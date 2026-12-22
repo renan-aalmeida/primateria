@@ -1,6 +1,6 @@
 use crate::{
-    apply_orientation, picture, Block, Class, Confidence, DecodeContext, Decoder, EncodeOptions,
-    Encoder, Error, FormatId, Inline, Limits, Object, Probe, Result,
+    apply_orientation, picture, Block, Class, Confidence, DecodeContext, Decoder, Document,
+    EncodeOptions, Encoder, Error, FormatId, Image, Inline, Limits, Object, Probe, Result,
 };
 
 /// The formats a conversion can use: a probe, a decoder and an encoder per [`FormatId`], each optional.
@@ -146,7 +146,8 @@ impl Registry {
 
     /// `convert_with` with the source format forced to `from`; no probe runs.
     /// 1. `opts.validate()` → `Error::InvalidOption`
-    /// 2. `Error::ClassMismatch` if `from.class() != to.class()`, before decoding
+    /// 2. `Error::ClassMismatch` if `from.class() != to.class()`, before decoding, but
+    ///    for an image to PDF, which is a page with the picture
     /// 3. `decode_from(input, from, limits)`, then `apply_orientation` for images, and
     ///    for documents PNG in place of the pictures that files of `to` do not hold
     /// 4. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
@@ -161,13 +162,15 @@ impl Registry {
         opts: &EncodeOptions,
     ) -> Result<Vec<u8>> {
         opts.validate()?;
-        if from.class() != to.class() {
+        let page = from.class() == Class::Image && to == FormatId::Pdf;
+        if from.class() != to.class() && !page {
             return Err(Error::ClassMismatch {
                 from: from.class(),
                 to: to.class(),
             });
         }
         let object = match self.decode_from(input, from, limits)? {
+            Object::Image(image) if page => Object::Document(self.page(input, from, image)?),
             Object::Image(image) => Object::Image(apply_orientation(image)?),
             Object::Document(mut document) => {
                 self.fit_pictures(&mut document.blocks, to, limits)?;
@@ -243,6 +246,42 @@ impl Registry {
                 *url = picture::to_url(&bytes).unwrap_or_default();
             }
             Ok(())
+        })
+    }
+
+    /// A document of one picture: the file itself where a PDF can hold it, or else a PNG
+    /// file of `image`, which was read from it.
+    fn page(&self, input: &[u8], from: FormatId, image: Image) -> Result<Document> {
+        let stored = (image.buffer.width, image.buffer.height);
+        let jpeg = || picture::Jpeg::read(input).is_some_and(|j| (j.width, j.height) == stored);
+        let as_it_is = match from {
+            FormatId::Jpeg => jpeg(),
+            FormatId::Png => matches!(image.meta.orientation, None | Some(1)),
+            _ => false,
+        };
+        let png;
+        let bytes = if as_it_is {
+            input
+        } else {
+            let encoder = self
+                .encoder(FormatId::Png)
+                .ok_or(Error::UnsupportedFormat)?;
+            let image = Object::Image(apply_orientation(image)?);
+            png = encoder.encode(&image, &EncodeOptions::default())?;
+            &png
+        };
+        if from != FormatId::Jpeg {
+            // The encoder may have to decode the PNG file, which it does within these.
+            Limits::default().check_dimensions(stored.0, stored.1)?;
+        }
+        let url = picture::to_url(bytes).ok_or(Error::UnsupportedFormat)?;
+        let picture = Inline::Image {
+            url,
+            title: String::new(),
+            alt: Vec::new(),
+        };
+        Ok(Document {
+            blocks: vec![Block::Paragraph(vec![picture])],
         })
     }
 }

@@ -294,3 +294,31 @@ fn what_cannot_be_shown_is_its_description() {
         assert!(!String::from_utf8_lossy(&pdf).contains("/Annot"));
     }
 }
+
+#[test]
+fn a_picture_alone_has_the_page() {
+    let page = |width, height| {
+        let blocks = vec![Block::Paragraph(vec![picture(width, height)])];
+        let pdf = write(&document(blocks)).unwrap();
+        assert_eq!(pages(&pdf), 1);
+        String::from_utf8_lossy(&pdf).into_owned()
+    };
+    // As large as fits, on its side for a wide one, and never enlarged.
+    let tall = page(1000, 2000);
+    assert!(tall.contains("/MediaBox [0 0 595.28 841.89]"), "{tall}");
+    assert!(
+        tall.contains("q 420.94 0 0 841.89 87.17 0 cm /I0 Do Q"),
+        "{tall}"
+    );
+    let wide = page(2000, 1000);
+    assert!(wide.contains("/MediaBox [0 0 841.89 595.28]"), "{wide}");
+    assert!(
+        wide.contains("q 841.89 0 0 420.94 0 87.17 cm /I0 Do Q"),
+        "{wide}"
+    );
+    let small = page(100, 200);
+    assert!(
+        small.contains("q 75 0 0 150 260.14 345.94 cm /I0 Do Q"),
+        "{small}"
+    );
+}

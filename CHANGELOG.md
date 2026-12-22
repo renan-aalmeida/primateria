@@ -25,6 +25,7 @@ All notable changes to this project are documented in this file. The format is b
 - `primateria_core::mdct`: the inverse MDCT of the Vorbis crate, which AAC and Opus use too.
 - `primateria_core::ogg`: the Ogg reader of the Vorbis crate, which Opus uses too. Its errors now start with `ogg:` instead of `vorbis:`.
 - Pictures inside documents are kept. DOCX, ODT, EPUB, PPTX and ODP files give the pictures they hold, and DOCX, ODT, RTF, EPUB and PDF files hold those of any document, where a link or nothing was before: a web page with an embedded photo now takes it to all five. `Registry::convert*` turns a picture that the target cannot show (WebP, SVG, BMP, TIFF) into PNG, and a rotated JPEG upright. A page with 24 pictures of 12 kinds comes back from our DOCX, ODT and EPUB with the same pixels, from pandoc 3.2.1's DOCX and EPUB too, and LibreOffice shows all of them in our DOCX, ODT and RTF. Pictures at another address are still not fetched.
+- Images convert to PDF, the first conversion from one class to another: an A4 page, on its side for a wide image, with the image in the middle at 96 pixels per inch or as large as fits. A JPEG file goes in as it is. `Registry::convert*` with an image and `FormatId::Pdf` was `ClassMismatch` before.
 - `primateria_core::picture` and `primateria_core::base64`: `data:` URLs and the headers of pictures.
 
 ### Changed

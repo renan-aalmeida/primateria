@@ -1,9 +1,9 @@
 //! Rows to pages, and pages to a file.
 
-use primateria_core::{EncodeOptions, Encoder, Object, Result};
+use primateria_core::{picture, Block, EncodeOptions, Encoder, Inline, Object, Result};
 
 use crate::image::Picture;
-use crate::typeset::{Fill, Row, Run, Style, Typesetter};
+use crate::typeset::{Fill, Row, Run, Style, Typesetter, PIXEL};
 
 /// A4 in points, and its margins.
 const PAGE: (f64, f64) = (595.28, 841.89);
@@ -38,9 +38,12 @@ fn font(style: Style) -> usize {
 /// A PNG or JPEG picture in a `data:` URL stands in its line of text, at 96 pixels
 /// an inch or smaller to fit; a JPEG file is not compressed again. Pictures of
 /// other kinds are only their alternative text. An image elsewhere becomes a link
-/// to its address showing its alternative text, as images are not fetched. Left out
-/// are the titles of links and images, the alternative text of the pictures shown,
-/// and the language of code.
+/// to its address showing its alternative text, as images are not fetched. A
+/// document that is only a picture has a page without margins, on its side if the
+/// picture is wide, with the picture in the middle.
+///
+/// Left out are the titles of links and images, the alternative text of the
+/// pictures shown, and the language of code.
 ///
 /// Errors: `WouldLoseData("pdf: character outside Windows-1252")`, which has the
 /// letters of Western European languages.
@@ -50,8 +53,12 @@ pub struct PdfEncoder;
 impl Encoder for PdfEncoder {
     /// `ClassMismatch` unless a document. Options are ignored.
     fn encode(&self, obj: &Object<'_>, _opts: &EncodeOptions) -> Result<Vec<u8>> {
+        let blocks = &obj.document()?.blocks;
+        if let Some(picture) = only_picture(blocks) {
+            return Ok(picture_page(&picture));
+        }
         let mut set = Typesetter::default();
-        set.document(&obj.document()?.blocks)?;
+        set.document(blocks)?;
 
         let mut file = File::new();
         let first_link = 3 + FONTS.len();
@@ -110,6 +117,49 @@ impl Encoder for PdfEncoder {
         }
         Ok(file.finish())
     }
+}
+
+/// The picture that is all there is in a document.
+fn only_picture(blocks: &[Block]) -> Option<Picture> {
+    let [Block::Paragraph(content)] = blocks else {
+        return None;
+    };
+    let [Inline::Image { url, .. }] = content.as_slice() else {
+        return None;
+    };
+    Picture::read(&picture::from_url(url)?)
+}
+
+/// A file with `picture` in the middle of its page, which lies on its side for a wide
+/// one.
+fn picture_page(picture: &Picture) -> Vec<u8> {
+    let (across, down) = picture.size();
+    let (wide, high) = match across > down {
+        true => (PAGE.1, PAGE.0),
+        false => PAGE,
+    };
+    let (width, height) = picture::fit((across, down), PIXEL, (wide, high));
+    // No side is nothing, which has no matrix.
+    let (width, height) = (width.max(0.1), height.max(0.1));
+    let (x, y) = ((wide - width) / 2.0, (high - height) / 2.0);
+    let matrix = picture.matrix(x, y, width, height).map(number).join(" ");
+
+    let image = 2 + picture.objects();
+    let (wide, high) = (number(wide), number(high));
+    let mut file = File::new();
+    file.object(b"<< /Type /Catalog /Pages 2 0 R >>");
+    file.object(format!("<< /Type /Pages /Count 1 /Kids [{} 0 R] >>", image + 1).as_bytes());
+    picture.write(&mut file);
+    file.object(
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {wide} {high}] \
+             /Resources << /XObject << /I0 {image} 0 R >> >> /Contents {} 0 R >>",
+            image + 2
+        )
+        .as_bytes(),
+    );
+    file.stream("", format!("q {matrix} cm /I0 Do Q").as_bytes());
+    file.finish()
 }
 
 /// A row and how far its top is from the page's.
