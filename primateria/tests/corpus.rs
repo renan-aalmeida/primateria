@@ -45,7 +45,8 @@
     feature = "bson",
     feature = "plist",
     feature = "xlsx",
-    feature = "ods"
+    feature = "ods",
+    feature = "xls"
 ))]
 
 use primateria::{

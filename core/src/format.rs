@@ -76,6 +76,8 @@ pub enum FormatId {
     Xlsx,
     /// OpenDocument spreadsheet.
     Ods,
+    /// Excel 97 to 2003 workbook.
+    Xls,
     /// Markdown (CommonMark).
     Markdown,
     /// HTML.
@@ -86,6 +88,14 @@ pub enum FormatId {
     Docx,
     /// OpenDocument text document.
     Odt,
+    /// Rich Text Format.
+    Rtf,
+    /// Word 97 to 2003 document.
+    Doc,
+    /// PowerPoint presentation (Office Open XML).
+    Pptx,
+    /// OpenDocument presentation.
+    Odp,
     /// EPUB e-book.
     Epub,
     /// PDF.
@@ -164,11 +174,16 @@ impl FormatId {
         FormatId::Plist,
         FormatId::Xlsx,
         FormatId::Ods,
+        FormatId::Xls,
         FormatId::Markdown,
         FormatId::Html,
         FormatId::Text,
         FormatId::Docx,
         FormatId::Odt,
+        FormatId::Rtf,
+        FormatId::Doc,
+        FormatId::Pptx,
+        FormatId::Odp,
         FormatId::Epub,
         FormatId::Pdf,
     ];
@@ -213,11 +228,16 @@ impl FormatId {
             FormatId::Plist => "plist",
             FormatId::Xlsx => "xlsx",
             FormatId::Ods => "ods",
+            FormatId::Xls => "xls",
             FormatId::Markdown => "markdown",
             FormatId::Html => "html",
             FormatId::Text => "text",
             FormatId::Docx => "docx",
             FormatId::Odt => "odt",
+            FormatId::Rtf => "rtf",
+            FormatId::Doc => "doc",
+            FormatId::Pptx => "pptx",
+            FormatId::Odp => "odp",
             FormatId::Epub => "epub",
             FormatId::Pdf => "pdf",
         }
@@ -267,11 +287,16 @@ impl FormatId {
             "plist" => Some(FormatId::Plist),
             "xlsx" => Some(FormatId::Xlsx),
             "ods" => Some(FormatId::Ods),
+            "xls" => Some(FormatId::Xls),
             "markdown" | "md" => Some(FormatId::Markdown),
             "html" | "htm" => Some(FormatId::Html),
             "text" | "txt" => Some(FormatId::Text),
             "docx" => Some(FormatId::Docx),
             "odt" => Some(FormatId::Odt),
+            "rtf" => Some(FormatId::Rtf),
+            "doc" => Some(FormatId::Doc),
+            "pptx" => Some(FormatId::Pptx),
+            "odp" => Some(FormatId::Odp),
             "epub" => Some(FormatId::Epub),
             "pdf" => Some(FormatId::Pdf),
             _ => None,
@@ -319,12 +344,17 @@ impl FormatId {
             | FormatId::Bson
             | FormatId::Plist
             | FormatId::Xlsx
-            | FormatId::Ods => Class::Data,
+            | FormatId::Ods
+            | FormatId::Xls => Class::Data,
             FormatId::Markdown
             | FormatId::Html
             | FormatId::Text
             | FormatId::Docx
             | FormatId::Odt
+            | FormatId::Rtf
+            | FormatId::Doc
+            | FormatId::Pptx
+            | FormatId::Odp
             | FormatId::Epub
             | FormatId::Pdf => Class::Document,
         }
@@ -394,14 +424,16 @@ mod tests {
         }
         for name in [
             "json", "yaml", "toml", "ini", "srt", "vtt", "csv", "tsv", "xml", "jsonl", "msgpack",
-            "cbor", "bson", "plist", "xlsx", "ods",
+            "cbor", "bson", "plist", "xlsx", "ods", "xls",
         ] {
             assert_eq!(class_of(name), Class::Data, "{name}");
         }
-        for name in ["markdown", "html", "text", "docx", "odt", "epub", "pdf"] {
+        for name in [
+            "markdown", "html", "text", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "pdf",
+        ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 44);
+        assert_eq!(FormatId::ALL.len(), 49);
     }
 
     #[test]

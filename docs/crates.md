@@ -44,7 +44,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 and pipe tables, decode (raw HTML stays text) and encode |
 | `primateria-format-html` | `formats/html/` | ✅ now | forgiving HTML decode; HTML5 page encode, safe-mode URLs |
 | `primateria-format-text` | `formats/text/` | ✅ now | plain text decode and encode |
-| `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT and EPUB (documents), decode and encode; uses `primateria-format-html` for EPUB pages |
+| `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT, RTF and EPUB (documents), decode and encode; XLS (data), DOC, PPTX and ODP (documents), decode; uses `primateria-format-html` for EPUB pages |
 | `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document; documents as PDF pages |
 | `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`), `probe`, `info`, `formats`, `help`, `--version` |
 | `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
@@ -265,10 +265,10 @@ The target format comes from `--to` or the output file extension. The source for
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 100 synthetic real-world files: 47 images, 25 audio files, 20 data files and 8 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 105 synthetic real-world files: 47 images, 25 audio files, 21 data files and 12 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p primateria --test corpus -- --nocapture   # corpus: 100/102 files convert (98%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 105/107 files convert (98%)
 ```
 
 **Fixtures.** `tests/fixtures/` holds 447 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.

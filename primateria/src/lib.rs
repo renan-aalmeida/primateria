@@ -48,8 +48,9 @@ pub use primateria_core::{
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis and Ogg Opus (decode only), AU, AAC (decode only),
 ///   and the sound of M4A, MP4 and QuickTime files (ALAC and AAC);
 /// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
-///   CBOR, BSON, XLSX, ODS, and SRT and WebVTT subtitles;
-/// - documents: Markdown, HTML, plain text, DOCX, ODT, EPUB and PDF (its text).
+///   CBOR, BSON, XLSX, ODS, XLS (decode only), and SRT and WebVTT subtitles;
+/// - documents: Markdown, HTML, plain text, DOCX, ODT, RTF, EPUB and PDF (its text); DOC,
+///   PPTX and ODP (decode only).
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -344,6 +345,16 @@ pub fn registry() -> Registry {
             );
     }
 
+    #[cfg(feature = "xls")]
+    {
+        registry
+            .register_probe(FormatId::Xls, Box::new(primateria_format_office::XlsProbe))
+            .register_decoder(
+                FormatId::Xls,
+                Box::new(primateria_format_office::XlsDecoder),
+            );
+    }
+
     #[cfg(feature = "xml")]
     {
         registry
@@ -561,6 +572,53 @@ pub fn registry() -> Registry {
             .register_encoder(
                 FormatId::Odt,
                 Box::new(primateria_format_office::OdtEncoder),
+            );
+    }
+
+    #[cfg(feature = "rtf")]
+    {
+        registry
+            .register_probe(FormatId::Rtf, Box::new(primateria_format_office::RtfProbe))
+            .register_decoder(
+                FormatId::Rtf,
+                Box::new(primateria_format_office::RtfDecoder),
+            )
+            .register_encoder(
+                FormatId::Rtf,
+                Box::new(primateria_format_office::RtfEncoder),
+            );
+    }
+
+    #[cfg(feature = "doc")]
+    {
+        registry
+            .register_probe(FormatId::Doc, Box::new(primateria_format_office::DocProbe))
+            .register_decoder(
+                FormatId::Doc,
+                Box::new(primateria_format_office::DocDecoder),
+            );
+    }
+
+    #[cfg(feature = "pptx")]
+    {
+        registry
+            .register_probe(
+                FormatId::Pptx,
+                Box::new(primateria_format_office::PptxProbe),
+            )
+            .register_decoder(
+                FormatId::Pptx,
+                Box::new(primateria_format_office::PptxDecoder),
+            );
+    }
+
+    #[cfg(feature = "odp")]
+    {
+        registry
+            .register_probe(FormatId::Odp, Box::new(primateria_format_office::OdpProbe))
+            .register_decoder(
+                FormatId::Odp,
+                Box::new(primateria_format_office::OdpDecoder),
             );
     }
 

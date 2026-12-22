@@ -91,6 +91,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Xlsx);
     #[cfg(feature = "ods")]
     ids.push(FormatId::Ods);
+    #[cfg(feature = "xls")]
+    ids.push(FormatId::Xls);
     #[cfg(feature = "markdown")]
     ids.push(FormatId::Markdown);
     #[cfg(feature = "html")]
@@ -101,6 +103,14 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Docx);
     #[cfg(feature = "odt")]
     ids.push(FormatId::Odt);
+    #[cfg(feature = "rtf")]
+    ids.push(FormatId::Rtf);
+    #[cfg(feature = "doc")]
+    ids.push(FormatId::Doc);
+    #[cfg(feature = "pptx")]
+    ids.push(FormatId::Pptx);
+    #[cfg(feature = "odp")]
+    ids.push(FormatId::Odp);
     #[cfg(feature = "epub")]
     ids.push(FormatId::Epub);
     #[cfg(feature = "pdf")]
@@ -151,11 +161,16 @@ fn registry_lists_every_enabled_format() {
     feature = "plist",
     feature = "xlsx",
     feature = "ods",
+    feature = "xls",
     feature = "markdown",
     feature = "html",
     feature = "text",
     feature = "docx",
     feature = "odt",
+    feature = "rtf",
+    feature = "doc",
+    feature = "pptx",
+    feature = "odp",
     feature = "epub",
     feature = "pdf"
 ))]
@@ -165,7 +180,16 @@ fn default_features_register_every_format() {
     assert_eq!(registry.formats(), FormatId::ALL);
     for &id in FormatId::ALL {
         assert!(registry.decoder(id).is_some(), "decoder for {id}");
-        let decode_only = matches!(id, FormatId::Vorbis | FormatId::Aac | FormatId::Opus);
+        let decode_only = matches!(
+            id,
+            FormatId::Vorbis
+                | FormatId::Aac
+                | FormatId::Opus
+                | FormatId::Xls
+                | FormatId::Doc
+                | FormatId::Pptx
+                | FormatId::Odp
+        );
         assert_eq!(
             registry.encoder(id).is_some(),
             !decode_only,
@@ -212,11 +236,16 @@ fn default_features_register_every_format() {
     feature = "plist",
     feature = "xlsx",
     feature = "ods",
+    feature = "xls",
     feature = "markdown",
     feature = "html",
     feature = "text",
     feature = "docx",
     feature = "odt",
+    feature = "rtf",
+    feature = "doc",
+    feature = "pptx",
+    feature = "odp",
     feature = "epub",
     feature = "pdf"
 )))]
