@@ -111,6 +111,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Html);
     #[cfg(feature = "text")]
     ids.push(FormatId::Text);
+    #[cfg(feature = "adoc")]
+    ids.push(FormatId::Adoc);
     #[cfg(feature = "docx")]
     ids.push(FormatId::Docx);
     #[cfg(feature = "odt")]
@@ -185,6 +187,7 @@ fn registry_lists_every_enabled_format() {
     feature = "markdown",
     feature = "html",
     feature = "text",
+    feature = "adoc",
     feature = "docx",
     feature = "odt",
     feature = "rtf",
@@ -268,6 +271,7 @@ fn default_features_register_every_format() {
     feature = "markdown",
     feature = "html",
     feature = "text",
+    feature = "adoc",
     feature = "docx",
     feature = "odt",
     feature = "rtf",
