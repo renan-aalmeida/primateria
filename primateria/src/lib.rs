@@ -732,5 +732,18 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Pdf, Box::new(primateria_format_pdf::PdfEncoder));
     }
 
+    #[cfg(feature = "ipynb")]
+    {
+        registry
+            .register_probe(
+                FormatId::Ipynb,
+                Box::new(primateria_format_jupyter::IpynbProbe),
+            )
+            .register_decoder(
+                FormatId::Ipynb,
+                Box::new(primateria_format_jupyter::IpynbDecoder),
+            );
+    }
+
     registry
 }
