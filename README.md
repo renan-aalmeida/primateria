@@ -9,7 +9,7 @@ Every format decodes into one canonical IR and encodes from it, with readers and
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange?logo=rust&logoColor=white)](#development)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 [![unsafe: none](https://img.shields.io/badge/unsafe-none-brightgreen)](#guarantees)
-[![Formats: 49](https://img.shields.io/badge/formats-49-informational)](#formats)
+[![Formats: 59](https://img.shields.io/badge/formats-59-informational)](#formats)
 [![wasm32: ready](https://img.shields.io/badge/wasm32-ready-654ff0?logo=webassembly&logoColor=white)](#webassembly)
 
 🚀 [Quick start](#quick-start) · 🗂️ [Formats](#formats) · ⚖️ [Benchmarks](#how-it-compares) · 🏗️ [Architecture](#architecture) · 📝 [Changelog](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md)
@@ -48,10 +48,10 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 
 | Class | Decode and encode | Decode only | Encode only |
 |---|---|---|---|
-| 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · PNM · QOI · TGA · PCX · PSD | SVG (drawn as pixels, no text yet) | |
+| 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · ICNS · PNM · QOI · TGA · PCX · PSD | SVG (drawn as pixels, no text yet) | |
 | 🔊 **Audio** | WAV · AIFF · AU · FLAC · MP3 · M4A (Apple Lossless) | Ogg Vorbis · Ogg Opus · AAC (`.aac`, and in M4A and MP4) | |
-| 📊 **Data** | JSON · JSON Lines · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT | XLS | |
-| 📄 **Document** | Markdown · HTML · Plain text · DOCX · ODT · RTF · EPUB · PDF (its text) | DOC · PPTX · ODP | |
+| 📊 **Data** | JSON · JSON Lines · JSON5 · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT · ASS/SSA · vCard · iCalendar | XLS | |
+| 📄 **Document** | Markdown · AsciiDoc · HTML · Plain text · DOCX · ODT · RTF · EPUB · PDF (its text) | DOC · PPTX · ODP · MOBI · Jupyter notebooks · EML | |
 
 🔎 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md)**.
 
@@ -231,9 +231,9 @@ flowchart LR
 
     FACADE["primateria<br/>facade · registry()"] --> IMG & AUD & DAT & DOC & OFF
 
-    IMG["Image crates<br/>png · jpeg · webp · bmp<br/>gif · tiff · ico<br/>pnm · qoi · tga<br/>pcx · psd · svg"]
+    IMG["Image crates<br/>png · jpeg · webp · bmp<br/>gif · tiff · ico · icns<br/>pnm · qoi · tga<br/>pcx · psd · svg"]
     AUD["Audio crates<br/>wav · aiff · au · flac<br/>mp3 · mp4 · aac<br/>vorbis · opus"]
-    DAT["Data crates<br/>json · yaml · toml · ini<br/>csv · xml · plist<br/>msgpack · cbor · bson<br/>subtitle"]
+    DAT["Data crates<br/>json · yaml · toml · ini<br/>csv · xml · plist<br/>msgpack · cbor · bson<br/>subtitle · vobject"]
     DOC["Document crates<br/>markdown · html · text<br/>pdf"]
     OFF["Office crate<br/>xlsx · ods · xls<br/>docx · odt · rtf · doc<br/>pptx · odp · epub"]
 
@@ -276,7 +276,7 @@ cargo fmt    --check
 ```
 
 - 🧪 **More than 1600 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
-- 📁 **Corpus:** 107 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
+- 📁 **Corpus:** 117 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
 - 🐛 **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
 - 📈 **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 

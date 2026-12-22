@@ -1,0 +1,17 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Lima;Ana;Maria;Dra.;
+FN:Dra. Ana Maria Lima
+ORG:Padaria São João;Vendas
+TEL;TYPE=CELL:+55 11 5555-0100
+TEL;TYPE=CELL:+55 11 5555-0101
+EMAIL:ana@example.com
+NOTE:Liga cedo\, antes das 9h.\nPrefere mensagem\; não
+  atende número desconhecido.
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Reis;José;;;
+FN:José Reis
+BDAY:1980-05-17
+END:VCARD

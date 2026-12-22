@@ -225,6 +225,8 @@ fn corpus() {
                     }
                 }
                 Err(Error::WouldLoseData(_)) if class != Class::Image => {}
+                // Icons come in fixed sizes.
+                Err(Error::UnsupportedFeature(_)) if to == FormatId::Icns => {}
                 Err(e) => failures.push(format!("{file}: convert to {to} failed: {e:?}")),
             }
         }

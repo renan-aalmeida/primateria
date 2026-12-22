@@ -173,6 +173,30 @@ cp ../../formats/office/tests/fixtures/epub-pandoc.epub "$stage/"
 cp ../../formats/office/tests/fixtures/{xls-libreoffice.xls,doc-libreoffice.doc,rtf-libreoffice.rtf,pptx-pandoc.pptx,odp-libreoffice.odp} "$stage/"
 # A PDF as Typst writes it.
 cp ../../formats/pdf/tests/fixtures/pdf-typst.pdf "$stage/"
+# The fixtures of the small formats; the crates' tests say where each comes from.
+cp ../../formats/office/tests/fixtures/mobi-book.mobi ../../formats/eml/tests/fixtures/eml-html.eml "$stage/"
+cp ../../formats/asciidoc/tests/fixtures/adoc-features.adoc "$stage/"
+cp ../../formats/jupyter/tests/fixtures/ipynb-features.ipynb "$stage/"
+cp ../../formats/icns/tests/fixtures/icns-{rgb,argb}.icns "$stage/"
+cp ../../formats/subtitle/tests/fixtures/ass-aegisub.ass "$stage/"
+printf 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lima;Ana;Maria;Dra.;\r\nFN:Dra. Ana Maria Lima\r\nORG:Padaria S\xc3\xa3o Jo\xc3\xa3o;Vendas\r\nTEL;TYPE=CELL:+55 11 5555-0100\r\nTEL;TYPE=CELL:+55 11 5555-0101\r\nEMAIL:ana@example.com\r\nNOTE:Liga cedo\\, antes das 9h.\\nPrefere mensagem\\; n\xc3\xa3o\r\n  atende n\xc3\xbamero desconhecido.\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nN:Reis;Jos\xc3\xa9;;;\r\nFN:Jos\xc3\xa9 Reis\r\nBDAY:1980-05-17\r\nEND:VCARD\r\n' > "$stage/vcf-contacts.vcf"
+printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Agenda//PT\r\nBEGIN:VTIMEZONE\r\nTZID:America/Sao_Paulo\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:-0300\r\nTZOFFSETTO:-0300\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:1@example.com\r\nDTSTAMP:20261201T120000Z\r\nDTSTART;TZID=America/Sao_Paulo:20261224T200000\r\nDTEND;TZID=America/Sao_Paulo:20261225T010000\r\nSUMMARY:Ceia de Natal\r\nLOCATION:Casa da av\xc3\xb3\\, Recife\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT1H\r\nDESCRIPTION:Ceia\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:2@example.com\r\nDTSTAMP:20261201T120000Z\r\nDTSTART;VALUE=DATE:20270101\r\nRRULE:FREQ=YEARLY\r\nSUMMARY:Ano-novo\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n' > "$stage/ics-agenda.ics"
+cat > "$stage/json5-settings.json5" <<'DATA'
+// Settings, as an editor keeps them.
+{
+  name: 'Padaria "São João"',
+  $schema: "https://example.com/settings.json",
+  /* Port and
+     timeouts. */
+  port: 0x1F90,
+  timeout: +.5,
+  retry: 5.,
+  lines: 'one \
+two',
+  hosts: ['a.example.com', 'b.example.com',],
+  nested: { "with space": null, on: true, },
+}
+DATA
 # SVG: an icon drawn with strokes, and a file as Illustrator exports it, with
 # entities in the DOCTYPE, a style sheet, a gradient and a clip path.
 cat > "$stage/svg-icon.svg" <<'DATA'
@@ -278,7 +302,7 @@ mkdir ok unsupported
 for f in "$stage"/*; do
   case $f in
     *.wav | *.aiff | *.aifc | *.au | *.flac | *.mp3 | *.ogg | *.m4a | *.mov | *.aac | *.opus) out=out.wav ;;
-    *.json | *.jsonl | *.yaml | *.toml | *.csv | *.tsv | *.xml) out=out.yaml ;;
+    *.json | *.jsonl | *.yaml | *.toml | *.csv | *.tsv | *.xml | *.json5 | *.vcf | *.ics) out=out.yaml ;;
     # Byte strings have no text form: check the binary formats on each other.
     *.msgpack) out=out.cbor ;;
     *.cbor) out=out.msgpack ;;
@@ -286,11 +310,11 @@ for f in "$stage"/*; do
     *.plist) out=out.cbor ;;
     *.xlsx) out=out.csv ;;
     *.ini) out=out.json ;;
-    *.srt) out=out.vtt ;;
+    *.srt | *.ass) out=out.vtt ;;
     *.vtt) out=out.srt ;;
     *.docx) out=out.md ;;
     *.ods | *.xls) out=out.csv ;;
-    *.odt | *.rtf | *.doc | *.pptx | *.odp | *.epub | *.pdf) out=out.md ;;
+    *.odt | *.rtf | *.doc | *.pptx | *.odp | *.epub | *.pdf | *.mobi | *.eml | *.adoc | *.ipynb) out=out.md ;;
     *.md | *.txt) out=out.html ;;
     *.html) out=out.md ;;
     *) out=out.png ;;

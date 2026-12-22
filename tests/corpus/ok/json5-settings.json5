@@ -1,0 +1,14 @@
+// Settings, as an editor keeps them.
+{
+  name: 'Padaria "São João"',
+  $schema: "https://example.com/settings.json",
+  /* Port and
+     timeouts. */
+  port: 0x1F90,
+  timeout: +.5,
+  retry: 5.,
+  lines: 'one \
+two',
+  hosts: ['a.example.com', 'b.example.com',],
+  nested: { "with space": null, on: true, },
+}

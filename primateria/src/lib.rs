@@ -44,14 +44,15 @@ pub use primateria_core::{
 /// Builds a `Registry` containing every format compiled into this build.
 ///
 /// With default features that is every format:
-/// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA, PCX, PSD and
-///   SVG (decode only);
+/// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, ICNS, PNM, QOI, TGA, PCX,
+///   PSD and SVG (decode only);
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis and Ogg Opus (decode only), AU, AAC (decode only),
 ///   and the sound of M4A, MP4 and QuickTime files (ALAC and AAC);
-/// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
-///   CBOR, BSON, XLSX, ODS, XLS (decode only), and SRT and WebVTT subtitles;
-/// - documents: Markdown, HTML, plain text, DOCX, ODT, RTF, EPUB and PDF (its text); DOC,
-///   PPTX and ODP (decode only).
+/// - data: JSON, JSON Lines, JSON5, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
+///   CBOR, BSON, XLSX, ODS, XLS (decode only), vCard and iCalendar, and SRT,
+///   WebVTT and ASS subtitles;
+/// - documents: Markdown, AsciiDoc, HTML, plain text, DOCX, ODT, RTF, EPUB and PDF (its text); DOC,
+///   PPTX, ODP, MOBI, Jupyter notebooks and e-mail (decode only).
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
