@@ -20,7 +20,6 @@ mod decoder;
 mod floor;
 mod header;
 mod mapping;
-mod mdct;
 mod ogg;
 mod probe;
 mod residue;

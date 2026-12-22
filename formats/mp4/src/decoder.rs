@@ -2,6 +2,7 @@ use primateria_core::{
     Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
 
+use crate::aac;
 use crate::alac::{AlacDecoder, Config};
 use crate::container::{cut, Track};
 
@@ -25,7 +26,7 @@ impl Decoder for M4aDecoder {
         let track = Track::open(input)?;
         match &track.codec {
             b"alac" => {}
-            b"mp4a" => return Err(Error::UnsupportedFeature("mp4: AAC audio")),
+            b"mp4a" => return aac::decode(&track, ctx).map(Object::Audio),
             b"enca" | b"drms" => return Err(Error::UnsupportedFeature("mp4: encrypted audio")),
             _ => return Err(Error::UnsupportedFeature("mp4: audio codec")),
         }

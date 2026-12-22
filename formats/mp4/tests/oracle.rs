@@ -17,7 +17,8 @@ use primateria_core::{
 use primateria_format_mp4::{M4aDecoder, M4aEncoder, M4aProbe};
 
 /// (file, sample rate, channels, bits).
-const FIXTURES: [(&str, u32, u16, u16); 10] = [
+const FIXTURES: [(&str, u32, u16, u16); 11] = [
+    ("m4a-fragmented.m4a", 44_100, 2, 16),
     ("m4a-s16-stereo.m4a", 44_100, 2, 16),
     ("m4a-s24-stereo.m4a", 48_000, 2, 24),
     ("m4a-mono-order30.m4a", 8_000, 1, 16),
@@ -336,12 +337,8 @@ fn unsupported_and_broken_files_say_why() {
     let setting = 8 + 8 + 28 + 8 + 4;
     let cases = [
         (
-            error(&fixture("unsupported-aac.m4a")),
+            error(&fixture("aac-mono.m4a")),
             "unsupported feature: mp4: AAC audio",
-        ),
-        (
-            error(&fixture("unsupported-fragmented.m4a")),
-            "unsupported feature: mp4: fragmented file",
         ),
         (
             error(&fixture("unsupported-silent.mp4")),
@@ -410,6 +407,33 @@ fn unsupported_and_broken_files_say_why() {
         });
     }
     assert_eq!(error(&stacked), "corrupt data: mp4: packets overlap");
+}
+
+#[test]
+fn fragments_that_leave_things_out() {
+    let file = fixture("m4a-fragmented.m4a");
+    let place = |kind: &[u8; 4]| file.windows(4).position(|w| w == kind).unwrap() + 4;
+    // Flags are the box's bytes 1 to 3.
+    let (track, run) = (place(b"tfhd"), place(b"trun"));
+    let with = |changes: &[(usize, u8)]| {
+        let mut file = file.clone();
+        for &(at, value) in changes {
+            file[at] = value;
+        }
+        decode(&file)
+    };
+    let whole = decode(&file).unwrap();
+    assert_eq!(file[track + 1..track + 4], [0, 0, 0x39]);
+    assert_eq!(file[run + 1..run + 4], [0, 0x03, 0x01]);
+    // Another track's fragment.
+    let other = with(&[(track + 7, 9)]).unwrap();
+    assert!(other.buffer.frames() < whole.buffer.frames());
+    // No size for each packet, and a default of zero.
+    let sizes = [(run + 2, 1), (track + 22, 0), (track + 23, 0)];
+    let error = with(&sizes).unwrap_err().to_string();
+    assert_eq!(error, "corrupt data: mp4: packets without a size");
+    let error = with(&[(run + 8, 0x7F)]).unwrap_err().to_string();
+    assert_eq!(error, "corrupt data: mp4: packet past the end");
 }
 
 #[test]

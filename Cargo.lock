@@ -374,6 +374,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "primateria-core",
+ "primateria-format-aac",
  "primateria-format-aiff",
  "primateria-format-au",
  "primateria-format-bmp",
@@ -438,6 +439,13 @@ name = "primateria-core"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "primateria-format-aac"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
 ]
 
 [[package]]
