@@ -287,7 +287,7 @@ cargo fmt    --check
 - 🐛 **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
 - 📈 **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
-The workspace has 38 crates at version `0.1.0`, edition 2021; all but `primateria-wasm` and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
+The workspace has 49 crates at version `0.2.0`, edition 2021; all but `primateria-wasm` and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
 
 ## 🗺️ Roadmap
 

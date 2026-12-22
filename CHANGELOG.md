@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented in this file. The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-22
+
+Twenty new formats, from 40 to 60: PDF, PPTX, ODP, DOC, RTF, XLS, M4A, AAC, Opus, SVG, HEIC (off by default), ICNS, ASS, vCard, iCalendar, JSON5, Jupyter, AsciiDoc, MOBI and e-mail. Documents keep their pictures, images convert to PDF, WebP files can be lossy, lossless WebP files of photos are 39–76% smaller, and smooth photos become PNG about 3x faster. No public item of 0.1.0 was removed, but some conversions give another result: an SVG is now an image and not XML data, and a JPEG becomes a lossy WebP.
 
 ### Added
 
