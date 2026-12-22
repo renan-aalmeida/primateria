@@ -429,3 +429,10 @@ path = "fuzz_targets/ics.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "json5"
+path = "fuzz_targets/json5.rs"
+test = false
+doc = false
+bench = false

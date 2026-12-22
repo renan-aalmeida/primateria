@@ -44,6 +44,7 @@
     feature = "tsv",
     feature = "xml",
     feature = "jsonl",
+    feature = "json5",
     feature = "msgpack",
     feature = "cbor",
     feature = "bson",

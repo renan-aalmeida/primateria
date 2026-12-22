@@ -21,24 +21,46 @@ impl Encoder for JsonEncoder {
     /// `UnsupportedFeature("json: unknown value kind")` for a `Value` variant
     /// added to core after this crate.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let mut out = String::new();
-        // Recursion depth is the value's own depth, which decoders bound by
-        // `max_data_depth`.
-        write_value(&mut out, obj.data()?, 0, true)?;
-        out.push('\n');
-        Ok(out.into_bytes())
+        encode(obj, Style::Pretty)
     }
 }
 
-/// `pretty` is `indent=2`; otherwise one line, as `json.dumps` with no indent
-/// writes it: `", "` between items and `": "` after keys.
+/// The whole file.
+pub(crate) fn encode(obj: &Object, style: Style) -> Result<Vec<u8>> {
+    let mut out = String::new();
+    // Recursion depth is the value's own depth, which decoders bound by
+    // `max_data_depth`.
+    write_value(&mut out, obj.data()?, 0, style)?;
+    out.push('\n');
+    Ok(out.into_bytes())
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Style {
+    /// `indent=2`.
+    Pretty,
+    /// One line, as `json.dumps` with no indent writes it: `", "` between
+    /// items and `": "` after keys.
+    Line,
+    /// `Pretty`, with the `NaN` and `Infinity` of JSON5.
+    Json5,
+}
+
 pub(crate) fn write_value(
     out: &mut String,
     value: &Value,
     level: usize,
-    pretty: bool,
+    style: Style,
 ) -> Result<()> {
+    let pretty = style != Style::Line;
     match value {
+        Value::Float(float) if !float.is_finite() && style == Style::Json5 => {
+            out.push_str(match *float {
+                f if f.is_nan() => "NaN",
+                f if f > 0.0 => "Infinity",
+                _ => "-Infinity",
+            });
+        }
         Value::Null => out.push_str("null"),
         Value::Bool(true) => out.push_str("true"),
         Value::Bool(false) => out.push_str("false"),
@@ -51,7 +73,7 @@ pub(crate) fn write_value(
             out.push('[');
             for (index, item) in items.iter().enumerate() {
                 item_start(out, index, level + 1, pretty);
-                write_value(out, item, level + 1, pretty)?;
+                write_value(out, item, level + 1, style)?;
             }
             if pretty {
                 newline(out, level);
@@ -64,7 +86,7 @@ pub(crate) fn write_value(
                 item_start(out, index, level + 1, pretty);
                 write_string(out, key);
                 out.push_str(": ");
-                write_value(out, item, level + 1, pretty)?;
+                write_value(out, item, level + 1, style)?;
             }
             if pretty {
                 newline(out, level);

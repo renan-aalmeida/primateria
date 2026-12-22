@@ -9,7 +9,7 @@ use primateria_core::{
 type Value = primateria_core::Value<'static>;
 
 use crate::decoder::{text, Parser};
-use crate::encoder::write_value;
+use crate::encoder::{write_value, Style};
 use crate::JsonProbe;
 
 /// Decodes JSON Lines into a `Value::Array`, one item per line.
@@ -38,6 +38,7 @@ impl Decoder for JsonlDecoder {
                 limits,
                 nodes,
                 depth: 1,
+                json5: false,
             };
             parser.skip_whitespace();
             if parser.pos == line.len() {
@@ -71,7 +72,7 @@ impl Encoder for JsonlEncoder {
         };
         let mut out = String::new();
         for item in items {
-            write_value(&mut out, item, 0, false)?;
+            write_value(&mut out, item, 0, Style::Line)?;
             out.push('\n');
         }
         Ok(out.into_bytes())
