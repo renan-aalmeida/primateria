@@ -21,6 +21,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-tga` | `formats/tga/` | ✅ now | types 1/2/3/9/10/11 decode; uncompressed TGA 2.0 encode |
 | `primateria-format-pcx` | `formats/pcx/` | ✅ now | version 0–5 decode; version 5 RLE encode, 8-bit grey or 24-bit RGB |
 | `primateria-format-psd` | `formats/psd/` | ✅ now | PSD and PSB composite image decode (no layers); 8-bit PackBits PSD encode |
+| `primateria-format-svg` | `formats/svg/` | ✅ now | SVG decode, drawn as RGBA pixels by its own rasterizer; no text, filters or patterns |
 | `primateria-format-wav` | `formats/wav/` | ✅ now | PCM and 32-bit float WAV, plain or extensible, decode and encode |
 | `primateria-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
 | `primateria-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
@@ -265,10 +266,10 @@ The target format comes from `--to` or the output file extension. The source for
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 105 synthetic real-world files: 47 images, 25 audio files, 21 data files and 12 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 107 synthetic real-world files: 49 images, 25 audio files, 21 data files and 12 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p primateria --test corpus -- --nocapture   # corpus: 105/107 files convert (98%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 107/109 files convert (98%)
 ```
 
 **Fixtures.** `tests/fixtures/` holds 447 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.

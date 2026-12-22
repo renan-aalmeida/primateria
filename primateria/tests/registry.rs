@@ -41,6 +41,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Pcx);
     #[cfg(feature = "psd")]
     ids.push(FormatId::Psd);
+    #[cfg(feature = "svg")]
+    ids.push(FormatId::Svg);
     #[cfg(feature = "wav")]
     ids.push(FormatId::Wav);
     #[cfg(feature = "aiff")]
@@ -136,6 +138,7 @@ fn registry_lists_every_enabled_format() {
     feature = "tga",
     feature = "pcx",
     feature = "psd",
+    feature = "svg",
     feature = "wav",
     feature = "aiff",
     feature = "flac",
@@ -182,7 +185,8 @@ fn default_features_register_every_format() {
         assert!(registry.decoder(id).is_some(), "decoder for {id}");
         let decode_only = matches!(
             id,
-            FormatId::Vorbis
+            FormatId::Svg
+                | FormatId::Vorbis
                 | FormatId::Aac
                 | FormatId::Opus
                 | FormatId::Xls
@@ -211,6 +215,7 @@ fn default_features_register_every_format() {
     feature = "tga",
     feature = "pcx",
     feature = "psd",
+    feature = "svg",
     feature = "wav",
     feature = "aiff",
     feature = "flac",

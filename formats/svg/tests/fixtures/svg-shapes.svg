@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180">
+  <rect x="5" y="5" width="50" height="30" fill="tomato"/>
+  <rect x="62.5" y="5.25" width="50" height="30" rx="8" fill="#48c" stroke="navy" stroke-width="3"/>
+  <rect x="120" y="5" width="50" height="30" rx="20" ry="6" fill="gold" stroke="black"/>
+  <rect x="180" y="5" width="50" height="30" ry="100" fill="hsl(150 60% 40%)"/>
+  <circle cx="30" cy="65" r="20.5" fill="none" stroke="purple" stroke-width="5"/>
+  <ellipse cx="90" cy="65" rx="28" ry="15" fill="rgb(20% 60% 80% / 70%)" stroke="#0008" stroke-width="6"/>
+  <line x1="130" y1="50" x2="170" y2="85" stroke="teal" stroke-width="4"/>
+  <polyline points="180,85 190,50 200,85 210,50 220,85" fill="none" stroke="crimson" stroke-width="2"/>
+  <polygon points="30,95 45,140 5,112 55,112 15,140" fill="orange" fill-rule="evenodd"/>
+  <polygon points="90,95 105,140 65,112 115,112 75,140" fill="orange" stroke="brown"/>
+  <path d="M125 100q20 -20 40 0t40 0t30 20" fill="none" stroke="green" stroke-width="3"/>
+  <path d="M130 130c10-20 30 30 40 0s20 20 30 5S230 130 230 150z" fill="#639"/>
+  <path d="M20 160a15 10 30 1 1 25 5zM60 170a20 20 0 0 1 40 0A5 9 0 0 0 60 170M110 165a30 30 0 1 0 20-10L110 165" fill="slateblue"/>
+</svg>

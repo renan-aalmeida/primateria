@@ -26,6 +26,8 @@ pub enum FormatId {
     Pcx,
     /// Photoshop document (composite image).
     Psd,
+    /// Scalable Vector Graphics, drawn as pixels.
+    Svg,
     /// WAV.
     Wav,
     /// AIFF and AIFF-C.
@@ -149,6 +151,7 @@ impl FormatId {
         FormatId::Tga,
         FormatId::Pcx,
         FormatId::Psd,
+        FormatId::Svg,
         FormatId::Wav,
         FormatId::Aiff,
         FormatId::Flac,
@@ -203,6 +206,7 @@ impl FormatId {
             FormatId::Tga => "tga",
             FormatId::Pcx => "pcx",
             FormatId::Psd => "psd",
+            FormatId::Svg => "svg",
             FormatId::Wav => "wav",
             FormatId::Aiff => "aiff",
             FormatId::Flac => "flac",
@@ -262,6 +266,7 @@ impl FormatId {
             "tga" => Some(FormatId::Tga),
             "pcx" => Some(FormatId::Pcx),
             "psd" => Some(FormatId::Psd),
+            "svg" => Some(FormatId::Svg),
             "wav" => Some(FormatId::Wav),
             "aiff" | "aif" | "aifc" => Some(FormatId::Aiff),
             "flac" => Some(FormatId::Flac),
@@ -319,7 +324,8 @@ impl FormatId {
             | FormatId::Qoi
             | FormatId::Tga
             | FormatId::Pcx
-            | FormatId::Psd => Class::Image,
+            | FormatId::Psd
+            | FormatId::Svg => Class::Image,
             FormatId::Wav
             | FormatId::Aiff
             | FormatId::Flac
@@ -414,6 +420,7 @@ mod tests {
         let class_of = |name: &str| FormatId::from_name(name).unwrap().class();
         for name in [
             "png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd",
+            "svg",
         ] {
             assert_eq!(class_of(name), Class::Image, "{name}");
         }
@@ -433,7 +440,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 49);
+        assert_eq!(FormatId::ALL.len(), 50);
     }
 
     #[test]

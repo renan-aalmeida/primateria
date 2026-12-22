@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="220" fill="none" stroke="#234" stroke-width="12">
+  <path d="M20 20h40l-25 30"/>
+  <path d="M90 20h40l-25 30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M160 20h40l-25 30" stroke-linecap="square" stroke-linejoin="bevel"/>
+  <path d="M225 15l8 60l8-60" stroke-width="6" stroke-miterlimit="20"/>
+  <path d="M20 80c20 0 20 40 40 40s0-40 40-40" stroke-width="9"/>
+  <path d="M120 80h50v40h-50z" stroke-dasharray="15 5 2" stroke-width="5"/>
+  <path d="M190 85h50v40h-50z" stroke-dasharray="0 9" stroke-linecap="round" stroke-width="5" stroke-dashoffset="3"/>
+  <circle cx="35" cy="165" r="20" stroke-dasharray="10%" stroke-width="4"/>
+  <path d="M75 150h60" pathLength="10" stroke-dasharray="1 .5" stroke-width="7"/>
+  <path d="M75 170h0M95 170z M115 170h.001" stroke-linecap="round"/>
+  <path d="M75 190h0M95 190z" stroke-linecap="square"/>
+  <path d="M150 150q60 0 0 .5" stroke-width="8"/>
+  <path d="M150 170h50M150 180.5h50M150 190.25h50" stroke-width="1"/>
+  <path d="M150 200h50" stroke-width=".3"/>
+  <g transform="translate(215 150) scale(2 .5)"><path d="M0 0h15v100" stroke-width="4"/><path d="M5 40v60" stroke-width="4" vector-effect="non-scaling-stroke"/></g>
+  <path d="M10 210l5-3 5 3 5-3 5 3M40 207c9 0 9 9 0 9s-9-9 0-9z" stroke-width="3"/>
+</svg>

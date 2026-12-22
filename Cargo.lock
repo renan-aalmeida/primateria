@@ -402,6 +402,7 @@ dependencies = [
  "primateria-format-psd",
  "primateria-format-qoi",
  "primateria-format-subtitle",
+ "primateria-format-svg",
  "primateria-format-text",
  "primateria-format-tga",
  "primateria-format-tiff",
@@ -651,6 +652,14 @@ name = "primateria-format-subtitle"
 version = "0.1.0"
 dependencies = [
  "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-svg"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+ "primateria-format-png",
 ]
 
 [[package]]

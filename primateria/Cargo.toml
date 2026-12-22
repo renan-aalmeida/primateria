@@ -11,7 +11,7 @@ keywords = ["converter", "conversion", "file-format", "image", "audio"]
 categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "json", "yaml", "toml", "ini", "srt", "vtt", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "pdf"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "json", "yaml", "toml", "ini", "srt", "vtt", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "pdf"]
 png = ["dep:primateria-format-png"]
 webp = ["dep:primateria-format-webp"]
 jpeg = ["dep:primateria-format-jpeg"]
@@ -24,6 +24,7 @@ qoi = ["dep:primateria-format-qoi"]
 tga = ["dep:primateria-format-tga"]
 pcx = ["dep:primateria-format-pcx"]
 psd = ["dep:primateria-format-psd"]
+svg = ["dep:primateria-format-svg"]
 wav = ["dep:primateria-format-wav"]
 aiff = ["dep:primateria-format-aiff"]
 flac = ["dep:primateria-format-flac"]
@@ -76,6 +77,7 @@ primateria-format-qoi = { workspace = true, optional = true }
 primateria-format-tga = { workspace = true, optional = true }
 primateria-format-pcx = { workspace = true, optional = true }
 primateria-format-psd = { workspace = true, optional = true }
+primateria-format-svg = { workspace = true, optional = true }
 primateria-format-wav = { workspace = true, optional = true }
 primateria-format-aiff = { workspace = true, optional = true }
 primateria-format-flac = { workspace = true, optional = true }

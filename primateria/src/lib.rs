@@ -44,7 +44,8 @@ pub use primateria_core::{
 /// Builds a `Registry` containing every format compiled into this build.
 ///
 /// With default features that is every format:
-/// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA, PCX and PSD;
+/// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA, PCX, PSD and
+///   SVG (decode only);
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis and Ogg Opus (decode only), AU, AAC (decode only),
 ///   and the sound of M4A, MP4 and QuickTime files (ALAC and AAC);
 /// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
@@ -173,6 +174,14 @@ pub fn registry() -> Registry {
             .register_probe(FormatId::Psd, Box::new(primateria_format_psd::PsdProbe))
             .register_decoder(FormatId::Psd, Box::new(primateria_format_psd::PsdDecoder))
             .register_encoder(FormatId::Psd, Box::new(primateria_format_psd::PsdEncoder));
+    }
+
+    // Before XML: an SVG file is XML too, and the first registered probe wins.
+    #[cfg(feature = "svg")]
+    {
+        registry
+            .register_probe(FormatId::Svg, Box::new(primateria_format_svg::SvgProbe))
+            .register_decoder(FormatId::Svg, Box::new(primateria_format_svg::SvgDecoder));
     }
 
     #[cfg(feature = "wav")]
