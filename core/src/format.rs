@@ -30,6 +30,8 @@ pub enum FormatId {
     Psd,
     /// Scalable Vector Graphics, drawn as pixels.
     Svg,
+    /// HEIC, photos coded as HEVC.
+    Heic,
     /// WAV.
     Wav,
     /// AIFF and AIFF-C.
@@ -171,6 +173,7 @@ impl FormatId {
         FormatId::Pcx,
         FormatId::Psd,
         FormatId::Svg,
+        FormatId::Heic,
         FormatId::Wav,
         FormatId::Aiff,
         FormatId::Flac,
@@ -235,6 +238,7 @@ impl FormatId {
             FormatId::Pcx => "pcx",
             FormatId::Psd => "psd",
             FormatId::Svg => "svg",
+            FormatId::Heic => "heic",
             FormatId::Wav => "wav",
             FormatId::Aiff => "aiff",
             FormatId::Flac => "flac",
@@ -304,6 +308,7 @@ impl FormatId {
             "pcx" => Some(FormatId::Pcx),
             "psd" => Some(FormatId::Psd),
             "svg" => Some(FormatId::Svg),
+            "heic" | "heif" => Some(FormatId::Heic),
             "wav" => Some(FormatId::Wav),
             "aiff" | "aif" | "aifc" => Some(FormatId::Aiff),
             "flac" => Some(FormatId::Flac),
@@ -371,7 +376,8 @@ impl FormatId {
             | FormatId::Tga
             | FormatId::Pcx
             | FormatId::Psd
-            | FormatId::Svg => Class::Image,
+            | FormatId::Svg
+            | FormatId::Heic => Class::Image,
             FormatId::Wav
             | FormatId::Aiff
             | FormatId::Flac
@@ -474,7 +480,7 @@ mod tests {
         let class_of = |name: &str| FormatId::from_name(name).unwrap().class();
         for name in [
             "png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd",
-            "svg",
+            "svg", "heic",
         ] {
             assert_eq!(class_of(name), Class::Image, "{name}");
         }
@@ -494,7 +500,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 59);
+        assert_eq!(FormatId::ALL.len(), 60);
     }
 
     #[test]

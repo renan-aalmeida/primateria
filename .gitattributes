@@ -16,3 +16,7 @@ formats/opus/tests/fixtures/** binary
 *.rtf binary
 # So is SVG.
 formats/svg/tests/fixtures/** binary
+formats/heic/tests/fixtures/*.heic binary
+formats/heic/tests/fixtures/*.raw binary
+formats/heic/tests/fixtures/*.hevc binary
+formats/heic/tests/fixtures/*.yuv binary

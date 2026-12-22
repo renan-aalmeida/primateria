@@ -22,9 +22,11 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
                 .or_else(|| extension_format(&output))
                 .ok_or(Error::UnsupportedFormat)?;
             let bytes = std::fs::read(&input)?;
-            let source = from
-                .or_else(|| registry.detect(&bytes, extension_format(&input)))
-                .ok_or(Error::UnsupportedFormat)?;
+            let source = from.or_else(|| registry.detect(&bytes, extension_format(&input)));
+            if lacks_heic(registry, source, &input) {
+                return Ok(1);
+            }
+            let source = source.ok_or(Error::UnsupportedFormat)?;
             let converted = if matches!(source, FormatId::Xlsx | FormatId::Ods) {
                 match workbook(registry, &bytes, source, target, &options, sheet.as_deref())? {
                     Some(converted) => converted,
@@ -55,7 +57,11 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
         }
         Command::Info { input } => {
             let bytes = std::fs::read(&input)?;
-            let Some(format) = registry.detect(&bytes, extension_format(&input)) else {
+            let source = registry.detect(&bytes, extension_format(&input));
+            if lacks_heic(registry, source, &input) {
+                return Ok(1);
+            }
+            let Some(format) = source else {
                 eprintln!("unknown: {}", input.display());
                 return Ok(1);
             };
@@ -70,6 +76,19 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
             Ok(0)
         }
     }
+}
+
+/// Whether `input` is a HEIC photo and this build does not read them, as by
+/// default. Says how to get one that does.
+fn lacks_heic(registry: &Registry, source: Option<FormatId>, input: &Path) -> bool {
+    let heic = Some(FormatId::Heic);
+    let is_heic = source == heic || source.is_none() && extension_format(input) == heic;
+    let lacks = is_heic && registry.decoder(FormatId::Heic).is_none();
+    if lacks {
+        eprintln!("error: this prima was built without HEIC, whose codec is patented");
+        eprintln!("hint: cargo install primateria-cli --features heic");
+    }
+    lacks
 }
 
 /// A workbook converted: `sheet` picks one of several sheets, by name or

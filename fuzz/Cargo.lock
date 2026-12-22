@@ -171,6 +171,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-heic"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-html"
 version = "0.1.0"
 dependencies = [
@@ -421,6 +428,7 @@ dependencies = [
  "primateria-format-eml",
  "primateria-format-flac",
  "primateria-format-gif",
+ "primateria-format-heic",
  "primateria-format-html",
  "primateria-format-icns",
  "primateria-format-ico",

@@ -6,19 +6,19 @@ Formats come in four classes: image, audio, data and document. A file converts t
 
 ## How classes work
 
-- **Same class only.** Every format has one class (`FormatId::class()`), and `prima formats` prints it. A target of another class is `Error::ClassMismatch`, raised before anything is decoded: PNG → WAV fails with `cannot convert image to audio`. The one exception is an image to PDF: an A4 page, on its side for a wide image, with the image in the middle at 96 pixels per inch or as large as fits. A JPEG file goes in as it is, metadata included, and is shown upright; so does a PNG file when it has no transparency; other images go in without loss.
+- **Same class only.** Every format has one class (`FormatId::class()`), and `prima formats` prints it. A target of another class is `Error::ClassMismatch`, raised before anything is decoded: PNG → WAV fails with `cannot convert image to audio`. The one exception is an image to PDF: an A4 page, on its side for a wide image, with the image in the middle at 96 pixels per inch or as large as fits. A JPEG file goes in as it is, metadata included, and is shown upright; so does a PNG file when it has no transparency; a HEIC photo goes in as a JPEG of quality 95, and other images without loss.
 - **No silent data loss.** A value the target can't hold is `Error::WouldLoseData` (`conversion would lose data: <what>`), never a quiet change: JSON `null` into TOML, `null` or nested values into CSV, float audio into FLAC or M4A, NaN or infinity into JSON (JSON5 has them), binary data (MessagePack `bin`, CBOR byte strings) into any text format, anything but a one-key map into XML, and the other cases in the tables below. Lossy audio is the one exception: decoding MP3, AAC, Vorbis or Opus to PCM, and encoding to MP3, which you ask for by choosing it. Presentation the target has no place for is left out, as the tables say: styling in documents, WebVTT ids and cue settings in SRT. Some types become text: datetimes are strings outside TOML, and CSV and XML read every scalar back as a string.
 - **Detection.** Binary formats have a magic number and their probes answer `Certain`. Text formats have none, and a JSON file is also valid YAML, so JSON, YAML, TOML and CSV probes answer at most `Weak`, as does XML unless it starts with `<?xml`. An SVG file is XML too, but its root element says `svg`: it is an image, and `--from xml` reads it as data. When no probe is `Certain`, a hint decides: the CLI passes the input file's extension, so a `data.yaml` that holds JSON reads as YAML. `--from <format>` in the CLI, `from` in wasm and `Registry::convert_from` force the source and skip detection. Otherwise the first `Weak` probe in registration order wins: JSON, JSON Lines, XML, TOML, CSV, YAML, MessagePack, CBOR, then Markdown, which claims any other text. JSON5 and AsciiDoc are picked by the extension or `--from` only: without them their files read as JSON and Markdown. JSON Lines answers as JSON does, so JSON wins without a hint: the `.jsonl` or `.ndjson` extension, or `--from jsonl`, picks it. MessagePack and CBOR have no magic number: their probes answer `Weak` only when the whole input is exactly one well-formed value, and CBOR answers `Certain` after its self-describe tag `d9 d9 f7`.
 
 ## Images
 
-Thirteen image formats decode into the IR and encode from it, and SVG decodes only. Every encoder accepts every `PixelFormat` (through `ImageBuffer::to_format`), so any decoded image converts to any of the thirteen, but to ICNS only at the sizes icons have:
+Thirteen image formats decode into the IR and encode from it, and SVG and HEIC decode only. Every encoder accepts every `PixelFormat` (through `ImageBuffer::to_format`), so any decoded image converts to any of the thirteen, but to ICNS only at the sizes icons have:
 
 | Format | Decode | Encode |
 |---|---|---|
 | PNG | every colour type at bit depth 1/2/4/8/16, `tRNS`, Adam7; 16-bit reduced to 8 | 8-bit gray, gray+alpha, RGB or RGBA, non-interlaced, per-row filters |
 | JPEG | baseline and extended (`SOF1`) sequential, interleaved or not; progressive (`SOF2`); restart markers | baseline, chroma 4:4:4, 4:2:2 or 4:2:0 (default 4:4:4), quality 1–100 (default 90), alpha composited onto a background (default white) |
-| WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; still images | lossless `VP8L`; lossy `VP8` when a quality (1–100, on libwebp's scale) is given, alpha kept exactly in `ALPH`; a JPEG becomes a lossy one of quality 80 unless told otherwise |
+| WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; still images | lossless `VP8L`; lossy `VP8` when a quality (1–100, on libwebp's scale) is given, alpha kept exactly in `ALPH`; a JPEG or HEIC becomes a lossy one of quality 80 unless told otherwise |
 | BMP | 1/4/8/16/24/32 bpp, RLE4/RLE8, bitfields; `BI_JPEG`/`BI_PNG` payloads | 32-bpp `BITMAPV4HEADER` |
 | GIF | GIF87a/GIF89a, first frame | one GIF89a frame, ≤ 256 colours |
 | TIFF | classic strips or tiles, chunky or planar, 8/16-bit, none/LZW/PackBits/Deflate, predictor 2, YCbCr | uncompressed baseline RGB/RGBA |
@@ -30,8 +30,9 @@ Thirteen image formats decode into the IR and encode from it, and SVG decodes on
 | PCX | version 0–5, RLE or raw: 1/2/4/8 bits in one plane (black and white, header palette, VGA palette), 1-bit EGA in 2–4 planes, 8-bit RGB/RGBA in 3/4 planes; palette images whose colours are all grey come out grey | version 5 RLE: 8-bit grey with a grey palette, else 24-bit RGB in 3 planes (alpha composited onto the background) |
 | PSD/PSB | the composite image (Photoshop's flattened copy), not the layers: bitmap, grayscale, duotone (as grey), indexed (with its transparent index) and RGB, 1/8/16-bit, raw or PackBits; alpha from the first extra channel when the layer count is negative, other extra channels skipped. CMYK, Lab, multichannel, 32-bit and ZIP-compressed composites are `UnsupportedFeature` | version 1, 8-bit, PackBits: grey, RGB, or RGB plus alpha with one layer holding the pixels (so Photoshop opens it transparent); up to 30000 pixels a side |
 | SVG | drawn as RGBA, one pixel per unit, at the root's `width` and `height` or else its `viewBox`; transparent where nothing is drawn. Paths and basic shapes; fill and stroke with caps, joins and dashes; transforms; linear and radial gradients; opacity; `clipPath` and `mask`; `use`, `symbol` and nested `svg`; images inside the file as base64; attributes, `style` and style sheets with element, class, id and attribute selectors, and CSS variables. Animations are drawn as if they were not there. `UnsupportedFeature`, rather than an image with something missing, for text, filters, patterns, markers, blend modes, embedded HTML, linked images and scripts. Compressed `.svgz` is not read | – |
+| HEIC (`.heic`, `.heif`), with the `heic` feature only | the main image of the file: one HEVC picture or a grid of them, 4:2:0 or grey, 8 to 12 bits per sample reduced to 8, bit-exact before colour conversion; chroma is interpolated in lines. BT.601, BT.709 and BT.2020 matrices, full or limited range; alpha; crop. A colour space given by numbers instead of an ICC profile is not kept, so the photo reads as sRGB. Thumbnails, depth maps, HDR gain maps and further images are left out. `UnsupportedFeature` for PQ and HLG photos, 4:2:2 and 4:4:4, overlays, premultiplied alpha, pictures predicted from others, and files made of a video track only | – |
 
-**EXIF orientation.** JPEG (`APP1`), PNG (`eXIf`), WebP (`EXIF` chunk) and TIFF (the `Orientation` tag) report it in `Metadata.orientation`. `Registry::convert*` turns the image upright before encoding; `Registry::decode` and direct decoder calls keep the stored pixels.
+**EXIF orientation.** JPEG (`APP1`), PNG (`eXIf`), WebP (`EXIF` chunk) and TIFF (the `Orientation` tag) report it in `Metadata.orientation`, and so does HEIC, from its own boxes (`irot`, `imir`) and not from its EXIF. `Registry::convert*` turns the image upright before encoding; `Registry::decode` and direct decoder calls keep the stored pixels.
 
 **ICC, EXIF and DPI pass through.** Each format reads what it can hold into `Metadata` and writes it back, so a phone photo keeps its colour profile when converted:
 
@@ -41,6 +42,7 @@ Thirteen image formats decode into the IR and encode from it, and SVG decodes on
 | JPEG | `APP2` `ICC_PROFILE` | `APP1` `Exif` | JFIF density |
 | TIFF | tag 34675 | read for orientation only | `XResolution`/`YResolution` |
 | WebP | `ICCP` | `EXIF` | — |
+| HEIC (read) | `colr` | `Exif` item | — |
 | BMP | — | — | pixels per metre |
 | PSD | resource 1039 | resource 1058 | resource 1005 |
 | PCX | — | — | header DPI (read only when both values are equal and at least 10: ffmpeg stores the aspect ratio there) |
@@ -128,7 +130,7 @@ Every document format decodes to a tree of blocks (paragraphs, headings, lists, 
 - The IR is 8 bits per channel: 16-bit PNG, TIFF and PNM input is reduced to 8 bits, and nothing encodes 16-bit.
 - No colour-space conversion: ICC profiles pass through untouched. TIFF doesn't keep EXIF, and GIF, ICO, PNM, QOI and TGA keep no metadata.
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
-- No HEIC, AVIF or JPEG XL. SVG is drawn without text, filters or patterns: a file that shows any is refused. PSD gives its composite image only, never layers, and no CMYK.
+- No AVIF or JPEG XL, and no HEIC encoding. SVG is drawn without text, filters or patterns: a file that shows any is refused. PSD gives its composite image only, never layers, and no CMYK.
 - No BMP output other than 32-bpp V4.
 - No conversion across classes but image to PDF: an image never becomes audio, data or another document, and the pages of a PDF never become images. One image makes one PDF; several are not joined.
 - No Vorbis, Opus or AAC encoding, no psychoacoustic model in the MP3 encoder, and no HE-AAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.

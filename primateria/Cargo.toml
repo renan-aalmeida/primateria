@@ -26,6 +26,8 @@ tga = ["dep:primateria-format-tga"]
 pcx = ["dep:primateria-format-pcx"]
 psd = ["dep:primateria-format-psd"]
 svg = ["dep:primateria-format-svg"]
+# Not in the default: HEVC, its codec, is patented.
+heic = ["dep:primateria-format-heic"]
 wav = ["dep:primateria-format-wav"]
 aiff = ["dep:primateria-format-aiff"]
 flac = ["dep:primateria-format-flac"]
@@ -88,6 +90,7 @@ primateria-format-tga = { workspace = true, optional = true }
 primateria-format-pcx = { workspace = true, optional = true }
 primateria-format-psd = { workspace = true, optional = true }
 primateria-format-svg = { workspace = true, optional = true }
+primateria-format-heic = { workspace = true, optional = true }
 primateria-format-wav = { workspace = true, optional = true }
 primateria-format-aiff = { workspace = true, optional = true }
 primateria-format-flac = { workspace = true, optional = true }

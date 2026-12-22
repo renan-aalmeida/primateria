@@ -329,8 +329,14 @@ fn convert_corrupt_lossy_webp_exits_1() {
 fn formats_lists_compiled_formats() {
     let output = run(&["formats"]);
     assert_eq!(code(&output), 0);
+    // HEIC is there only for those who ask for it.
+    let heic = if cfg!(feature = "heic") {
+        "heic\timage\n"
+    } else {
+        ""
+    };
     assert_eq!(
-        stdout(&output),
+        stdout(&output).replace(heic, ""),
         "png\timage\nwebp\timage\njpeg\timage\nbmp\timage\ngif\timage\n\
          tiff\timage\nico\timage\nicns\timage\npnm\timage\nqoi\timage\ntga\timage\npcx\timage\npsd\timage\nsvg\timage\n\
          wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\nau\taudio\nm4a\taudio\naac\taudio\nopus\taudio\n\
@@ -338,6 +344,28 @@ fn formats_lists_compiled_formats() {
          jsonl\tdata\njson5\tdata\nmsgpack\tdata\ncbor\tdata\nbson\tdata\nplist\tdata\nxlsx\tdata\nods\tdata\nxls\tdata\n\
          markdown\tdocument\nhtml\tdocument\ntext\tdocument\nadoc\tdocument\ndocx\tdocument\nodt\tdocument\nrtf\tdocument\ndoc\tdocument\npptx\tdocument\nodp\tdocument\nepub\tdocument\nmobi\tdocument\npdf\tdocument\nipynb\tdocument\neml\tdocument\n"
     );
+}
+
+/// By default there is no HEIC, and the message says how to get it.
+#[test]
+fn heic_converts_or_says_how_to_get_it() {
+    let input = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../formats/heic/tests/fixtures/heic-grid.heic"
+    );
+    let target = std::env::temp_dir().join(format!("prima-heic-{}.jpg", std::process::id()));
+    let output = run(&["convert", input, target.to_str().unwrap()]);
+    if cfg!(feature = "heic") {
+        assert_eq!(code(&output), 0, "{}", stderr(&output));
+        let info = run(&["info", target.to_str().unwrap()]);
+        // Stored as 149 by 99 and turned.
+        assert!(stdout(&info).contains("size: 99x149"), "{}", stdout(&info));
+        std::fs::remove_file(target).unwrap();
+    } else {
+        assert_eq!(code(&output), 1);
+        assert!(stderr(&output).contains("--features heic"));
+        assert!(!target.exists());
+    }
 }
 
 fn png_fixture() -> PathBuf {

@@ -43,7 +43,8 @@ pub use primateria_core::{
 
 /// Builds a `Registry` containing every format compiled into this build.
 ///
-/// With default features that is every format:
+/// With default features that is every format but HEIC, which the `heic`
+/// feature adds (decode only):
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, ICNS, PNM, QOI, TGA, PCX,
 ///   PSD and SVG (decode only);
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis and Ogg Opus (decode only), AU, AAC (decode only),
@@ -197,6 +198,16 @@ pub fn registry() -> Registry {
         registry
             .register_probe(FormatId::Svg, Box::new(primateria_format_svg::SvgProbe))
             .register_decoder(FormatId::Svg, Box::new(primateria_format_svg::SvgDecoder));
+    }
+
+    #[cfg(feature = "heic")]
+    {
+        registry
+            .register_probe(FormatId::Heic, Box::new(primateria_format_heic::HeicProbe))
+            .register_decoder(
+                FormatId::Heic,
+                Box::new(primateria_format_heic::HeicDecoder),
+            );
     }
 
     #[cfg(feature = "wav")]
