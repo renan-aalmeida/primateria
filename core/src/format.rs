@@ -118,6 +118,8 @@ pub enum FormatId {
     Pdf,
     /// Jupyter notebooks.
     Ipynb,
+    /// E-mail messages.
+    Eml,
 }
 
 /// What kind of object a format holds. Conversion stays within one class.
@@ -213,6 +215,7 @@ impl FormatId {
         FormatId::Mobi,
         FormatId::Pdf,
         FormatId::Ipynb,
+        FormatId::Eml,
     ];
 
     /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
@@ -276,6 +279,7 @@ impl FormatId {
             FormatId::Mobi => "mobi",
             FormatId::Pdf => "pdf",
             FormatId::Ipynb => "ipynb",
+            FormatId::Eml => "eml",
         }
     }
 
@@ -344,6 +348,7 @@ impl FormatId {
             "mobi" | "prc" | "azw" => Some(FormatId::Mobi),
             "pdf" => Some(FormatId::Pdf),
             "ipynb" | "jupyter" => Some(FormatId::Ipynb),
+            "eml" => Some(FormatId::Eml),
             _ => None,
         }
     }
@@ -410,7 +415,8 @@ impl FormatId {
             | FormatId::Epub
             | FormatId::Mobi
             | FormatId::Pdf
-            | FormatId::Ipynb => Class::Document,
+            | FormatId::Ipynb
+            | FormatId::Eml => Class::Document,
         }
     }
 }
@@ -488,7 +494,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 58);
+        assert_eq!(FormatId::ALL.len(), 59);
     }
 
     #[test]

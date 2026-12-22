@@ -160,7 +160,8 @@ fn convert_target_is_case_insensitive() {
     feature = "epub",
     feature = "mobi",
     feature = "pdf",
-    feature = "ipynb"
+    feature = "ipynb",
+    feature = "eml"
 ))]
 #[test]
 fn formats_contains_all_default_formats() {
@@ -169,7 +170,7 @@ fn formats_contains_all_default_formats() {
     assert_eq!(
         names,
         [
-            "aac", "adoc", "aiff", "ass", "au", "bmp", "bson", "cbor", "csv", "doc", "docx",
+            "aac", "adoc", "aiff", "ass", "au", "bmp", "bson", "cbor", "csv", "doc", "docx", "eml",
             "epub", "flac", "gif", "html", "icns", "ico", "ics", "ini", "ipynb", "jpeg", "json",
             "json5", "jsonl", "m4a", "markdown", "mobi", "mp3", "msgpack", "odp", "ods", "odt",
             "opus", "pcx", "pdf", "plist", "png", "pnm", "pptx", "psd", "qoi", "rtf", "srt", "svg",

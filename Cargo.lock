@@ -382,6 +382,7 @@ dependencies = [
  "primateria-format-bson",
  "primateria-format-cbor",
  "primateria-format-csv",
+ "primateria-format-eml",
  "primateria-format-flac",
  "primateria-format-gif",
  "primateria-format-html",
@@ -503,6 +504,15 @@ name = "primateria-format-csv"
 version = "0.1.0"
 dependencies = [
  "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-eml"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+ "primateria-format-html",
+ "primateria-format-text",
 ]
 
 [[package]]

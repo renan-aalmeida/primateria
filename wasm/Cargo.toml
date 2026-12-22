@@ -11,7 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "icns", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "json", "yaml", "toml", "ini", "srt", "vtt", "ass", "vcf", "ics", "csv", "tsv", "xml", "jsonl", "json5", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "adoc", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "mobi", "pdf", "ipynb"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "icns", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "json", "yaml", "toml", "ini", "srt", "vtt", "ass", "vcf", "ics", "csv", "tsv", "xml", "jsonl", "json5", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "adoc", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "mobi", "pdf", "ipynb", "eml"]
 png = ["primateria/png"]
 webp = ["primateria/webp"]
 jpeg = ["primateria/jpeg"]
@@ -70,6 +70,7 @@ epub = ["primateria/epub"]
 mobi = ["primateria/mobi"]
 pdf = ["primateria/pdf"]
 ipynb = ["primateria/ipynb"]
+eml = ["primateria/eml"]
 
 [dependencies]
 primateria = { workspace = true }

@@ -40,6 +40,7 @@ members = [
     "formats/office",
     "formats/pdf",
     "formats/jupyter",
+    "formats/eml",
     "formats/markdown",
     "formats/html",
     "formats/text",
@@ -99,6 +100,7 @@ primateria-format-plist = { path = "formats/plist", version = "0.1.0" }
 primateria-format-office = { path = "formats/office", version = "0.1.0" }
 primateria-format-pdf = { path = "formats/pdf", version = "0.1.0" }
 primateria-format-jupyter = { path = "formats/jupyter", version = "0.1.0" }
+primateria-format-eml = { path = "formats/eml", version = "0.1.0" }
 primateria-format-markdown = { path = "formats/markdown", version = "0.1.0" }
 primateria-format-html = { path = "formats/html", version = "0.1.0" }
 primateria-format-text = { path = "formats/text", version = "0.1.0" }

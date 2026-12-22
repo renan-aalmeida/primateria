@@ -6,8 +6,9 @@ tests/corpus/ok/** binary
 tests/corpus/unsupported/** binary
 # A PDF can look like text to git.
 *.pdf binary
-# A fixture that tests Windows line breaks must keep them.
-formats/subtitle/tests/fixtures/srt-crlf.srt binary
+# Fixtures that test Windows line breaks must keep them.
+formats/subtitle/tests/fixtures/** binary
+formats/eml/tests/fixtures/** binary
 formats/mp4/tests/fixtures/** binary
 formats/aac/tests/fixtures/** binary
 formats/opus/tests/fixtures/** binary
