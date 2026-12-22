@@ -35,9 +35,9 @@ flowchart LR
 ```
 
 - 🔁 **One IR, no N×M matrix.** N decoders and M encoders meet in one IR instead of a converter for every pair.
-- 🛡️ **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7060 hostile inputs.
+- 🛡️ **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7508 hostile inputs.
 - 🚫 **No silent data loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change. Presentation it has no place for (document styling, WebVTT cue settings in SRT) is left out, as [docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md) lists.
-- 📦 **Small.** 3 runtime dependencies, where the popular crates for the same formats pull in 82. The CLI with all 40 formats is 2.3 MB.
+- 📦 **Small.** 3 runtime dependencies, where the popular crates for 31 of the formats pull in 190. The CLI with the 59 formats that are on by default is 4.2 MB.
 - 🎯 **Deterministic.** The same input and options give the same bytes.
 
 <a id="formats"></a>
@@ -182,17 +182,20 @@ There is no file name in wasm, so no extension hint: pass `from` when you know a
 
 ## ⚖️ How it compares
 
-Against the popular Rust crate for each format, one thread each, on a 2-core Intel i3-7100. A ratio is Primateria's speed ÷ the crate's: above 1, Primateria is faster. The run was on a machine in use, so a ratio that moves by less than 2× between runs is noise. Method, C libraries through Python, output sizes and memory: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
+Against the popular Rust crate for each format, one thread each, on GitHub's Linux runner (AMD EPYC 9V74). A ratio is Primateria's speed ÷ the crate's: above 1, Primateria is faster. Two runs agreed within 10% on all but 4 of 187 ratios, but another processor can move them much more. Method, C libraries through Python, output sizes and memory: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
-⚡ **Speed: faster at data, about even at audio, slower at images.**
+⚡ **Speed: depends on the format; slower at most image formats.**
 
 | Class | Decode | Encode | Primateria faster at | Primateria slower at |
 |---|---:|---:|---|---|
-| Images (`image`) | 0.70× | 0.46× | BMP and TGA; writing TIFF and JPEG | JPEG decode (about 2.5×); PNG and WebP writing (20–33×; since then [WebP is 1.3–6× faster and PNG about 3× on smooth photos](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md#since-that-run)) |
-| Audio (`symphonia`, `hound`, `flacenc`) | 1.07× | 1.33× | WAV and AIFF | FLAC, MP3 and Vorbis decode (1.6–1.8×) |
-| Data (`serde_json`, `serde_yaml`, `toml`, `csv`, `roxmltree`, `quick-xml`) | 1.51× | 0.89×¹ | YAML (1.7–5.6×), TOML; reading JSON and CSV | XML reading (1.3–1.5×); JSON and CSV writing (2–4×) |
+| Images (`image`, `resvg`, `icns`) | 0.78× | 0.53× | SVG (5×), BMP, TGA; writing ICNS and TIFF | JPEG reading (3–4×); PNG and lossless WebP reading (1.5–3.6×) and writing (5–12×) |
+| Audio (`symphonia`, `hound`, `flacenc`) | 0.84× | 1.89× | WAV (5–7×) | FLAC, MP3, Vorbis and AAC reading (1.6–2.2×); FLAC writing (1.9×) |
+| Data (`serde_json`, `json5`, `serde_yaml`, `toml`, `csv`, `roxmltree`, `quick-xml`, `ical`, `calamine`) | 0.98× | 0.92×¹ | YAML (2.5–4.5×), JSON5 (1.4–2.8×), TOML writing (4×), CSV reading | vCard and iCalendar (1.5–2.8×), XLS (2×), XML (1.3–1.5×); CSV writing (3–5×) |
+| Documents (`pdf-extract`, `rtf-parser`, `mobi`, `mail-parser`) | 0.54× | – | PDF (1.5×) | e-mail (3.3×), MOBI (2.6×), RTF (2×) |
 
-<sub>¹ Without one outlier: the `toml` crate takes 21.5 s to write a 7.8 MB file, 346× Primateria's time. With it the average is 1.61×.</sub>
+<sub>¹ Without one outlier: the `toml` crate takes 2.5 s to write a 7.8 MB file, 74× Primateria's time. With it the average is 1.21×.</sub>
+
+HEIC reads as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 
 ✅ **Reliability: as safe; stricter on TOML, behind on YAML.**
 
@@ -202,26 +205,26 @@ Against the popular Rust crate for each format, one thread each, on a 2-core Int
 | JSONTestSuite | 316 / 318² | 318 / 318 |
 | toml-test 1.0 | 717 / 717 | 708 / 717 |
 | yaml-test-suite | 279 / 402³ | 317 / 402 |
-| Panics, hangs or crashes on 7060 hostile inputs | 0 | 0 |
+| Panics, hangs or crashes on 7508 hostile inputs | 0 | 0 |
 
 <sub>² Duplicate keys are refused on purpose. ³ 89 cases use YAML features Primateria leaves out: tags, directives, complex keys, multiple documents.</sub>
 
 📦 **Footprint: much smaller.**
 
-| | Primateria | The 10 crates above |
+| | Primateria | The 19 crates above |
 |---|---:|---:|
-| Runtime dependencies | 3 | 82 |
-| Crates with `unsafe` code | 0 | 43 |
-| CLI binary, all 40 formats | 2.3 MB | – |
-| WASM module, all 40 formats | 1.9 MB | – |
+| Runtime dependencies | 3 | 190 |
+| Crates with `unsafe` code | 0 | 95 |
+| CLI binary, 59 formats | 4.2 MB | – |
+| WASM module, 59 formats | 3.5 MB | – |
 
 ### 🧭 When to use it
 
 | ✅ Use Primateria when | ❌ Use something else when |
 |---|---|
-| you embed conversion in an app, a service or a web page and want one small API for images, audio, data and documents | speed is the point for images: `image` and Pillow decode them about 1.4× faster on average, JPEG about 2.5× |
-| the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are several times slower to write than with `image` |
-| you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, animation, 16-bit images, HEIC, AVIF or JPEG XL |
+| you embed conversion in an app, a service or a web page and want one small API for images, audio, data and documents | speed is the point for images: `image` and Pillow decode them 1.2–1.3× faster on average, JPEG about 3× |
+| the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 5–12× slower to write than with `image`, for smaller files |
+| you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, animation, 16-bit images, AVIF or JPEG XL |
 
 <a id="architecture"></a>
 
