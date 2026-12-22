@@ -460,3 +460,10 @@ path = "fuzz_targets/adoc.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mobi"
+path = "fuzz_targets/mobi.rs"
+test = false
+doc = false
+bench = false

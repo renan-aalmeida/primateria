@@ -127,6 +127,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Odp);
     #[cfg(feature = "epub")]
     ids.push(FormatId::Epub);
+    #[cfg(feature = "mobi")]
+    ids.push(FormatId::Mobi);
     #[cfg(feature = "pdf")]
     ids.push(FormatId::Pdf);
     #[cfg(feature = "ipynb")]
@@ -195,6 +197,7 @@ fn registry_lists_every_enabled_format() {
     feature = "pptx",
     feature = "odp",
     feature = "epub",
+    feature = "mobi",
     feature = "pdf",
     feature = "ipynb"
 ))]
@@ -279,6 +282,7 @@ fn default_features_register_every_format() {
     feature = "pptx",
     feature = "odp",
     feature = "epub",
+    feature = "mobi",
     feature = "pdf",
     feature = "ipynb"
 )))]

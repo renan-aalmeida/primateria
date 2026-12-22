@@ -742,6 +742,19 @@ pub fn registry() -> Registry {
                 Box::new(primateria_format_office::EpubEncoder),
             );
     }
+
+    #[cfg(feature = "mobi")]
+    {
+        registry
+            .register_probe(
+                FormatId::Mobi,
+                Box::new(primateria_format_office::MobiProbe),
+            )
+            .register_decoder(
+                FormatId::Mobi,
+                Box::new(primateria_format_office::MobiDecoder),
+            );
+    }
     #[cfg(feature = "pdf")]
     {
         registry

@@ -158,6 +158,7 @@ fn convert_target_is_case_insensitive() {
     feature = "pptx",
     feature = "odp",
     feature = "epub",
+    feature = "mobi",
     feature = "pdf",
     feature = "ipynb"
 ))]
@@ -170,10 +171,10 @@ fn formats_contains_all_default_formats() {
         [
             "aac", "adoc", "aiff", "ass", "au", "bmp", "bson", "cbor", "csv", "doc", "docx",
             "epub", "flac", "gif", "html", "icns", "ico", "ics", "ini", "ipynb", "jpeg", "json",
-            "json5", "jsonl", "m4a", "markdown", "mp3", "msgpack", "odp", "ods", "odt", "opus",
-            "pcx", "pdf", "plist", "png", "pnm", "pptx", "psd", "qoi", "rtf", "srt", "svg", "text",
-            "tga", "tiff", "toml", "tsv", "vcf", "vorbis", "vtt", "wav", "webp", "xls", "xlsx",
-            "xml", "yaml"
+            "json5", "jsonl", "m4a", "markdown", "mobi", "mp3", "msgpack", "odp", "ods", "odt",
+            "opus", "pcx", "pdf", "plist", "png", "pnm", "pptx", "psd", "qoi", "rtf", "srt", "svg",
+            "text", "tga", "tiff", "toml", "tsv", "vcf", "vorbis", "vtt", "wav", "webp", "xls",
+            "xlsx", "xml", "yaml"
         ]
     );
 }

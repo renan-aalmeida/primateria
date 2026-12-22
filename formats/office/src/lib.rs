@@ -1,12 +1,13 @@
 #![deny(unsafe_code)]
 //! Primateria office crate: the files of Microsoft Office and LibreOffice, and
-//! EPUB books. Spreadsheets (`.xlsx`, `.ods`, `.xls`) decode to data;
-//! documents (`.docx`, `.odt`, `.rtf`, `.doc`, `.epub`) and slides (`.pptx`,
+//! EPUB and MOBI books. Spreadsheets (`.xlsx`, `.ods`, `.xls`) decode to data;
+//! documents (`.docx`, `.odt`, `.rtf`, `.doc`, `.epub`, `.mobi`) and slides (`.pptx`,
 //! `.odp`) to documents. Office Open XML (ECMA-376), OpenDocument (ODF 1.3) and
 //! EPUB are ZIP packages of XML parts: this crate reads stored and deflated
 //! members and the parts it needs, and writes deflated packages. XLS and DOC,
 //! the binary formats of Office 97 to 2003, are streams in a compound file,
-//! and are decode only, as slides are.
+//! and are decode only, as slides are; so are MOBI books, HTML in the records
+//! of a Palm database.
 //!
 //! `XlsxDecoder` reads the values Excel saved (formula results, not formulas)
 //! into the shape CSV decodes to, so a sheet converts straight to CSV, JSON
@@ -24,6 +25,7 @@ mod docx;
 mod docx_write;
 mod epub;
 mod epub_write;
+mod mobi;
 mod numbering;
 mod ods;
 mod ods_write;
@@ -45,6 +47,7 @@ pub use docx::DocxDecoder;
 pub use docx_write::DocxEncoder;
 pub use epub::EpubDecoder;
 pub use epub_write::EpubEncoder;
+pub use mobi::{MobiDecoder, MobiProbe};
 pub use ods::OdsDecoder;
 pub use ods_write::OdsEncoder;
 pub use odt::{OdpDecoder, OdtDecoder};
