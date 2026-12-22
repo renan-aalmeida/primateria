@@ -349,8 +349,9 @@ fn yaml_cases(dir: &Path) -> Vec<PathBuf> {
     let mut cases = Vec::new();
     for id in entries.flatten().map(|e| e.path()) {
         let name = id.file_name().unwrap().to_string_lossy().into_owned();
-        if name.len() != 4 || !id.is_dir() {
-            continue; // `.git`, and `name/` and `tags/`, which only link to the ids
+        // `name/` and `tags/` only link to the ids, and Linux follows the links.
+        if name.len() != 4 || matches!(&*name, ".git" | "name" | "tags") || !id.is_dir() {
+            continue;
         }
         if id.join("in.yaml").is_file() {
             cases.push(id.clone());
