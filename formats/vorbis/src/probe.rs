@@ -22,11 +22,15 @@ impl Probe for VorbisProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ogg::tests::page;
+
+    /// The start of a file whose first page holds `packet`.
+    fn page(packet: &[u8]) -> Vec<u8> {
+        [b"OggS", &[0; 22][..], &[1, packet.len() as u8], packet].concat()
+    }
 
     #[test]
     fn answers_on_the_first_packet() {
-        let vorbis = page(2, 0, 1, &[b"\x01vorbis\0\0\0\0"]);
+        let vorbis = page(b"\x01vorbis\0\0\0\0");
         assert_eq!(VorbisProbe.probe(&vorbis), Confidence::Certain);
         assert_eq!(
             VorbisProbe.probe(&vorbis[..vorbis.len() - 4]),
@@ -36,9 +40,9 @@ mod tests {
             VorbisProbe.probe(&vorbis[..vorbis.len() - 5]),
             Confidence::No
         );
-        let opus = page(2, 0, 1, &[b"OpusHead\x01\x02"]);
+        let opus = page(b"OpusHead\x01\x02");
         assert_eq!(VorbisProbe.probe(&opus), Confidence::No);
-        let setup_first = page(2, 0, 1, &[b"\x05vorbis"]);
+        let setup_first = page(b"\x05vorbis");
         assert_eq!(VorbisProbe.probe(&setup_first), Confidence::No);
         assert_eq!(VorbisProbe.probe(b"OggS"), Confidence::No);
         assert_eq!(VorbisProbe.probe(b""), Confidence::No);

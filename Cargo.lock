@@ -393,6 +393,7 @@ dependencies = [
  "primateria-format-mp4",
  "primateria-format-msgpack",
  "primateria-format-office",
+ "primateria-format-opus",
  "primateria-format-pcx",
  "primateria-format-pdf",
  "primateria-format-plist",
@@ -581,6 +582,13 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "primateria-core",
  "primateria-format-html",
+]
+
+[[package]]
+name = "primateria-format-opus"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
 ]
 
 [[package]]

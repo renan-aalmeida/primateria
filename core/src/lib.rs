@@ -17,6 +17,7 @@ pub mod g711;
 mod ir;
 mod limits;
 pub mod mdct;
+pub mod ogg;
 mod options;
 mod registry;
 pub mod text;

@@ -29,6 +29,7 @@
     feature = "au",
     feature = "m4a",
     feature = "aac",
+    feature = "opus",
     feature = "json",
     feature = "yaml",
     feature = "toml",

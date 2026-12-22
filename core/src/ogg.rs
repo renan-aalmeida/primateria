@@ -1,6 +1,7 @@
-//! Ogg pages and packets (RFC 3533), for the first logical bitstream only.
+//! Ogg pages and packets (RFC 3533), for the first logical bitstream only, as
+//! Vorbis and Opus files hold them.
 
-use primateria_core::{Error, Result};
+use crate::error::{Error, Result};
 
 const CAPTURE: &[u8; 4] = b"OggS";
 const HEADER_LEN: usize = 27;
@@ -11,22 +12,29 @@ const EOS: u8 = 0x04;
 /// One packet of the selected stream and the index (in `Stream::pages`) of the
 /// page it ends on.
 #[derive(Debug)]
-pub(crate) struct Packet {
+pub struct Packet {
+    /// Its bytes.
     pub data: Vec<u8>,
+    /// Index of its last page.
     pub page: usize,
 }
 
 /// A page of the selected stream: its granule position (-1 when no packet
 /// ends on it) and whether it is the end of the stream.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Page {
+pub struct Page {
+    /// The codec's count of samples up to here.
     pub granule: i64,
+    /// The last page.
     pub eos: bool,
 }
 
+/// The packets of a stream and the pages they were on.
 #[derive(Debug)]
-pub(crate) struct Stream {
+pub struct Stream {
+    /// In order.
     pub packets: Vec<Packet>,
+    /// In order.
     pub pages: Vec<Page>,
 }
 
@@ -68,13 +76,13 @@ struct RawPage<'a> {
 
 /// The page at the start of `input` and its length.
 fn parse_page(input: &[u8]) -> Result<(RawPage<'_>, usize)> {
-    const TRUNCATED: Error = Error::Corrupt("vorbis: truncated Ogg page");
+    const TRUNCATED: Error = Error::Corrupt("ogg: truncated page");
     let header = input.get(..HEADER_LEN).ok_or(TRUNCATED)?;
     if &header[..4] != CAPTURE {
-        return Err(Error::Corrupt("vorbis: missing Ogg capture pattern"));
+        return Err(Error::Corrupt("ogg: missing capture pattern"));
     }
     if header[4] != 0 {
-        return Err(Error::Corrupt("vorbis: unknown Ogg version"));
+        return Err(Error::Corrupt("ogg: unknown version"));
     }
     let le32 = |at: usize| {
         u32::from_le_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]])
@@ -91,7 +99,7 @@ fn parse_page(input: &[u8]) -> Result<(RawPage<'_>, usize)> {
     crc = crc_update(crc, &[0; 4]);
     crc = crc_update(crc, &input[26..body_start + body_len]);
     if crc != le32(22) {
-        return Err(Error::Corrupt("vorbis: Ogg page CRC mismatch"));
+        return Err(Error::Corrupt("ogg: page CRC mismatch"));
     }
     let mut granule = [0; 8];
     granule.copy_from_slice(&header[6..14]);
@@ -110,14 +118,13 @@ fn parse_page(input: &[u8]) -> Result<(RawPage<'_>, usize)> {
 /// multiplexed file gives its first stream.
 ///
 /// Pages up to the stream's EOS must be whole and CRC-correct:
-/// `Corrupt("vorbis: truncated Ogg page")`, `Corrupt("vorbis: missing Ogg
-/// capture pattern")`, `Corrupt("vorbis: unknown Ogg version")`,
-/// `Corrupt("vorbis: Ogg page CRC mismatch")`, and `Corrupt("vorbis: broken
-/// Ogg packet continuation")` when a page's continued flag disagrees with the
-/// packet before it. Past the EOS, a well-formed BOS page starts a chained
-/// stream: `UnsupportedFeature("vorbis: chained Ogg streams")`; anything else
+/// `Corrupt("ogg: truncated page")`, `Corrupt("ogg: missing capture
+/// pattern")`, `Corrupt("ogg: unknown version")`, `Corrupt("ogg: page CRC
+/// mismatch")`, and `Corrupt("ogg: broken packet continuation")` when a page's
+/// continued flag disagrees with the packet before it. Past the EOS, a well-formed BOS page starts a chained
+/// stream: `UnsupportedFeature("ogg: chained streams")`; anything else
 /// there is ignored. A packet still open at the end of the input is dropped.
-pub(crate) fn demux(input: &[u8]) -> Result<Stream> {
+pub fn demux(input: &[u8]) -> Result<Stream> {
     let mut stream = Stream {
         packets: Vec::new(),
         pages: Vec::new(),
@@ -130,7 +137,7 @@ pub(crate) fn demux(input: &[u8]) -> Result<Stream> {
         if ended {
             match parse_page(&input[at..]) {
                 Ok((page, _)) if page.flags & BOS != 0 => {
-                    return Err(Error::UnsupportedFeature("vorbis: chained Ogg streams"))
+                    return Err(Error::UnsupportedFeature("ogg: chained streams"))
                 }
                 Ok((_, len)) => at += len,
                 Err(_) => break,
@@ -143,7 +150,7 @@ pub(crate) fn demux(input: &[u8]) -> Result<Stream> {
             continue;
         }
         if (page.flags & CONTINUED != 0) != open.is_some() {
-            return Err(Error::Corrupt("vorbis: broken Ogg packet continuation"));
+            return Err(Error::Corrupt("ogg: broken packet continuation"));
         }
         let index = stream.pages.len();
         let mut offset = 0;
@@ -168,11 +175,11 @@ pub(crate) fn demux(input: &[u8]) -> Result<Stream> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
 
     /// One page of `serial` holding `packets` whole, CRC filled in.
-    pub(crate) fn page(flags: u8, granule: i64, serial: u32, packets: &[&[u8]]) -> Vec<u8> {
+    fn page(flags: u8, granule: i64, serial: u32, packets: &[&[u8]]) -> Vec<u8> {
         let mut lacing = Vec::new();
         let mut body = Vec::new();
         for packet in packets {
@@ -241,7 +248,7 @@ pub(crate) mod tests {
         file.extend(page(BOS, 0, 3, &[b"next link"]));
         assert!(matches!(
             demux(&file),
-            Err(Error::UnsupportedFeature("vorbis: chained Ogg streams"))
+            Err(Error::UnsupportedFeature("ogg: chained streams"))
         ));
     }
 
@@ -252,12 +259,12 @@ pub(crate) mod tests {
         flipped[HEADER_LEN + 2] ^= 1;
         assert!(matches!(
             demux(&flipped),
-            Err(Error::Corrupt("vorbis: Ogg page CRC mismatch"))
+            Err(Error::Corrupt("ogg: page CRC mismatch"))
         ));
         for len in 1..file.len() {
             assert!(matches!(
                 demux(&file[..len]),
-                Err(Error::Corrupt("vorbis: truncated Ogg page"))
+                Err(Error::Corrupt("ogg: truncated page"))
             ));
         }
         let mut continued = file.clone();
@@ -266,11 +273,11 @@ pub(crate) mod tests {
         let lone = page(CONTINUED, 0, 1, &[b"x"]);
         assert!(matches!(
             demux(&lone),
-            Err(Error::Corrupt("vorbis: broken Ogg packet continuation"))
+            Err(Error::Corrupt("ogg: broken packet continuation"))
         ));
         assert!(matches!(
             demux(b"OggT and more bytes to fill a header"),
-            Err(Error::Corrupt("vorbis: missing Ogg capture pattern"))
+            Err(Error::Corrupt("ogg: missing capture pattern"))
         ));
     }
 }
