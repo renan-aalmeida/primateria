@@ -1,0 +1,130 @@
+// A comment, and what comes before the title.
+:toc:
+= Guia *rápido*
+Ana Souza <ana@example.com>
+v1.2, 2026-12-01
+:url-repo: https://example.com/repo
+:imagesdir: img
+:product: Primateria
+
+[.lead]
+{product} is *bold*, _italic_, `code`, *_both_* and in**side** a __w__ord. +
+A new line, #highlighted#, E=mc^2^ and H~2~O.
+Joined to the line before. \*Not bold*, a_b_c, `+{product} *raw*+`.
+
+== Links
+
+{url-repo}[The repository], link:docs/a%20b.html[a file,title="Tip"], https://example.com/x_y.
+Mail ana@example.com or mailto:bia@example.com[Bia]. See <<tables>>, <<tables,the tables>>
+and xref:other.adoc#top[there]. A note.footnote:[Small _print_.]
+image:icon.png[An icon,16,link=https://example.com] [[here]]Here.
+
+.The logo
+image::logo.svg[Logo,200]
+
+=== Lists
+
+* One
+** One A
+*** Deep
+* Two
+continued
++
+A second paragraph.
++
+[source,rust]
+----
+fn main() {} // <1>
+----
+<1> The start
+
+//-
+
+. First
+.. Sub
+. Second
+
+//-
+
+[start=4]
+4. Four
+5. Five
+
+//-
+
+Term:: What it means
+Other term::
++
+--
+Two
+
+blocks
+--
+
+=== Blocks
+
+NOTE: Mind the gap.
+
+[WARNING]
+====
+Hot.
+
+* Very
+====
+
+[quote,Ana,Book]
+____
+Said.
+____
+
+[verse]
+Roses
+are red
+
+----
+\include::no.adoc[]
+----
+
+ literal
+   text
+
+```sh
+ls
+```
+
+[[tables]]
+=== Tables
+
+.Prices
+[%header,cols="1,2a"]
+|===
+|Name |Price
+
+|Tea
+|1 \| 2
+
+2+|Both
+.2+|Tall |x
+|y
+|===
+
+|===
+|h1 |h2
+
+|a |b
+|===
+
+ifdef::product[]
+Shown.
+endif::[]
+ifndef::product[]
+Hidden.
+endif::[]
+
+'''
+
+== Títulos
+Old style
+~~~~~~~~~
+
++++<u>raw</u>+++ and "`curly`" &amp; &#167; stem:[x_1 * y]

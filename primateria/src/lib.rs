@@ -630,6 +630,24 @@ pub fn registry() -> Registry {
             );
     }
 
+    // Most text could be AsciiDoc, so Markdown and plain text win without a hint.
+    #[cfg(feature = "adoc")]
+    {
+        registry
+            .register_probe(
+                FormatId::Adoc,
+                Box::new(primateria_format_asciidoc::AdocProbe),
+            )
+            .register_decoder(
+                FormatId::Adoc,
+                Box::new(primateria_format_asciidoc::AdocDecoder),
+            )
+            .register_encoder(
+                FormatId::Adoc,
+                Box::new(primateria_format_asciidoc::AdocEncoder),
+            );
+    }
+
     #[cfg(feature = "docx")]
     {
         registry

@@ -96,6 +96,8 @@ pub enum FormatId {
     Html,
     /// Plain text.
     Text,
+    /// AsciiDoc.
+    Adoc,
     /// Word document (Office Open XML).
     Docx,
     /// OpenDocument text document.
@@ -198,6 +200,7 @@ impl FormatId {
         FormatId::Markdown,
         FormatId::Html,
         FormatId::Text,
+        FormatId::Adoc,
         FormatId::Docx,
         FormatId::Odt,
         FormatId::Rtf,
@@ -259,6 +262,7 @@ impl FormatId {
             FormatId::Markdown => "markdown",
             FormatId::Html => "html",
             FormatId::Text => "text",
+            FormatId::Adoc => "adoc",
             FormatId::Docx => "docx",
             FormatId::Odt => "odt",
             FormatId::Rtf => "rtf",
@@ -325,6 +329,7 @@ impl FormatId {
             "markdown" | "md" => Some(FormatId::Markdown),
             "html" | "htm" => Some(FormatId::Html),
             "text" | "txt" => Some(FormatId::Text),
+            "adoc" | "asciidoc" => Some(FormatId::Adoc),
             "docx" => Some(FormatId::Docx),
             "odt" => Some(FormatId::Odt),
             "rtf" => Some(FormatId::Rtf),
@@ -390,6 +395,7 @@ impl FormatId {
             FormatId::Markdown
             | FormatId::Html
             | FormatId::Text
+            | FormatId::Adoc
             | FormatId::Docx
             | FormatId::Odt
             | FormatId::Rtf
@@ -476,7 +482,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 56);
+        assert_eq!(FormatId::ALL.len(), 57);
     }
 
     #[test]

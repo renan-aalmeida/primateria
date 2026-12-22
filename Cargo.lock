@@ -376,6 +376,7 @@ dependencies = [
  "primateria-core",
  "primateria-format-aac",
  "primateria-format-aiff",
+ "primateria-format-asciidoc",
  "primateria-format-au",
  "primateria-format-bmp",
  "primateria-format-bson",
@@ -458,6 +459,14 @@ name = "primateria-format-aiff"
 version = "0.1.0"
 dependencies = [
  "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-asciidoc"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+ "primateria-format-markdown",
 ]
 
 [[package]]

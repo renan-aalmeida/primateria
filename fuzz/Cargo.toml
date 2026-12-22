@@ -41,6 +41,7 @@ primateria-format-xml = { path = "../formats/xml" }
 primateria-format-markdown = { path = "../formats/markdown" }
 primateria-format-html = { path = "../formats/html" }
 primateria-format-text = { path = "../formats/text" }
+primateria-format-asciidoc = { path = "../formats/asciidoc" }
 primateria-format-yaml = { path = "../formats/yaml" }
 primateria-format-flac = { path = "../formats/flac" }
 primateria-format-json = { path = "../formats/json" }
@@ -449,6 +450,13 @@ bench = false
 [[bin]]
 name = "ipynb"
 path = "fuzz_targets/ipynb.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "adoc"
+path = "fuzz_targets/adoc.rs"
 test = false
 doc = false
 bench = false
