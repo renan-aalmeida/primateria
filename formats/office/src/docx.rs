@@ -91,6 +91,44 @@ pub(crate) enum Kind {
     Code,
 }
 
+impl Kind {
+    /// What a paragraph style's (English) name says it is for.
+    pub(crate) fn of_style(name: &str) -> Option<Kind> {
+        let name = name.to_ascii_lowercase();
+        match name.as_str() {
+            "title" => Some(Kind::Heading(1)),
+            // LibreOffice names its own styles in its interface language:
+            // English (`Quotations` in older versions) and pt-BR.
+            "quote" | "intense quote" | "block text" | "quotations" | "block quotation"
+            | "bloco de citação" => Some(Kind::Quote),
+            "source code"
+            | "html preformatted"
+            | "plain text"
+            | "preformatted text"
+            | "texto préformatado" => Some(Kind::Code),
+            _ => name
+                .strip_prefix("heading ")
+                .and_then(|n| n.parse().ok())
+                .filter(|n| (1..=6).contains(n))
+                .map(Kind::Heading),
+        }
+    }
+}
+
+/// Whether a character style, by its name, is for code. `Source_Text` is
+/// pandoc's ODT name, kept by LibreOffice.
+pub(crate) fn is_code_style(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "verbatim char"
+            | "html code"
+            | "html typewriter"
+            | "source text"
+            | "source_text"
+            | "código-fonte"
+    )
+}
+
 /// Paragraph kinds and code character styles by style id, from each style's
 /// (English) name.
 #[derive(Default)]
@@ -117,31 +155,9 @@ fn styles(bytes: &[u8]) -> Result<Styles> {
                 let (Some(id), Some(name)) = (&current, attr(attrs, "w:val")) else {
                     continue;
                 };
-                let name = name.to_ascii_lowercase();
-                let kind = match name.as_str() {
-                    "title" => Some(Kind::Heading(1)),
-                    // LibreOffice names its own styles in its interface
-                    // language: English (`Quotations` in older versions) and pt-BR.
-                    "quote" | "intense quote" | "block text" | "quotations" | "block quotation"
-                    | "bloco de citação" => Some(Kind::Quote),
-                    "source code"
-                    | "html preformatted"
-                    | "plain text"
-                    | "preformatted text"
-                    | "texto préformatado" => Some(Kind::Code),
-                    // `Source_Text` is pandoc's ODT name, kept by LibreOffice.
-                    "verbatim char" | "html code" | "html typewriter" | "source text"
-                    | "source_text" | "código-fonte" => {
-                        styles.code_runs.push(id.clone());
-                        None
-                    }
-                    _ => name
-                        .strip_prefix("heading ")
-                        .and_then(|n| n.parse().ok())
-                        .filter(|n| (1..=6).contains(n))
-                        .map(Kind::Heading),
-                };
-                if let Some(kind) = kind {
+                if is_code_style(&name) {
+                    styles.code_runs.push(id.clone());
+                } else if let Some(kind) = Kind::of_style(&name) {
                     styles.paragraphs.insert(id.clone(), kind);
                 }
             }
@@ -400,6 +416,76 @@ impl Builder {
         self.joinable = Some(Kind::Code);
     }
 
+    /// A paragraph of a word processor: what its style is for, whether it has a
+    /// line below, and its level, numbering and first number in a list.
+    pub(crate) fn styled(
+        &mut self,
+        kind: Option<Kind>,
+        rule: bool,
+        item: Option<(u32, &str, Option<u64>)>,
+        pieces: Vec<Piece>,
+    ) {
+        if kind == Some(Kind::Code) {
+            self.code(code_line(pieces));
+            return;
+        }
+        let content = inlines(pieces);
+        if content.is_empty() && rule {
+            self.block(Block::ThematicBreak);
+            return;
+        }
+        match (kind, item) {
+            (Some(Kind::Heading(level)), _) if !content.is_empty() => {
+                self.block(Block::Heading { level, content });
+            }
+            (Some(Kind::Heading(_)), _) => {}
+            (_, Some((level, num, start))) => self.list_item(level, num, start, content),
+            _ if content.is_empty() => {}
+            (Some(Kind::Quote), _) => self.quote(content),
+            _ => self.block(Block::Paragraph(content)),
+        }
+    }
+
+    /// As `styled`, for formats that repeat a style's look on its text, and
+    /// with the outline level (from 0) of a paragraph with no such style.
+    pub(crate) fn direct(
+        &mut self,
+        kind: Option<Kind>,
+        outline: Option<u8>,
+        rule: bool,
+        item: Option<(u32, &str, Option<u64>)>,
+        mut pieces: Vec<Piece>,
+    ) {
+        let outline = outline.filter(|&level| level < 6);
+        let kind = kind.or(outline.map(|level| Kind::Heading(level + 1)));
+        if matches!(kind, Some(Kind::Heading(_) | Kind::Quote)) {
+            // No quote style is bold.
+            drop_look(&mut pieces, kind != Some(Kind::Quote));
+        }
+        if kind.is_none() && item.is_none() && !(rule && pieces.is_empty()) {
+            self.text(pieces);
+        } else {
+            self.styled(kind, rule, item, pieces);
+        }
+    }
+
+    /// A paragraph with no style to say what it is: code when all of it is.
+    pub(crate) fn text(&mut self, pieces: Vec<Piece>) {
+        let code = |piece: &Piece| match piece {
+            Piece::Text { text, code, .. } => *code || text.trim().is_empty(),
+            Piece::Break { .. } => true,
+        };
+        let any = |piece: &Piece| matches!(piece, Piece::Text { code: true, .. });
+        if pieces.iter().all(code) && pieces.iter().any(any) {
+            self.code(code_line(pieces));
+            return;
+        }
+        let content = inlines(pieces);
+        if !content.is_empty() {
+            self.block(Block::Paragraph(content));
+        }
+    }
+
     pub(crate) fn list_item(
         &mut self,
         level: u32,
@@ -587,35 +673,12 @@ fn walk(
                     .as_ref()
                     .and_then(|s| styles.paragraphs.get(s))
                     .copied();
-                if kind == Some(Kind::Code) {
-                    out.code(code_line(p.pieces));
-                    continue;
-                }
-                let content = inlines(p.pieces);
-                if content.is_empty() && p.rule {
-                    out.block(Block::ThematicBreak);
-                    continue;
-                }
-                let heading = match kind {
-                    Some(Kind::Heading(level)) => Some(level),
-                    _ => None,
-                };
-                if let (Some(num), None) = (&p.num, heading) {
-                    if num != "0" {
-                        let level = p.level.as_deref().unwrap_or("0");
-                        let start = numbering.start(num, level);
-                        out.list_item(level.parse().unwrap_or(0), num, start, content);
-                        continue;
-                    }
-                }
-                if content.is_empty() {
-                    continue;
-                }
-                match kind {
-                    Some(Kind::Heading(level)) => out.block(Block::Heading { level, content }),
-                    Some(Kind::Quote) => out.quote(content),
-                    _ => out.block(Block::Paragraph(content)),
-                }
+                let item = p.num.as_deref().filter(|num| *num != "0").map(|num| {
+                    let level = p.level.as_deref().unwrap_or("0");
+                    let start = numbering.start(num, level);
+                    (level.parse().unwrap_or(0), num, start)
+                });
+                out.styled(kind, p.rule, item, p.pieces);
             }
             Token::Start {
                 name: "w:pStyle",
@@ -851,6 +914,20 @@ pub(crate) fn code_line(pieces: Vec<Piece>) -> String {
         }
     }
     line
+}
+
+/// Drops italic, and bold if `bold`, that all of a heading or quote has: formats
+/// that write a style's look on its text repeat it there, and it is no emphasis.
+pub(crate) fn drop_look(pieces: &mut [Piece], bold: bool) {
+    let all = |of: fn(&Piece) -> bool| pieces.iter().all(of);
+    let all_bold = bold && all(|piece| !matches!(piece, Piece::Text { bold: false, .. }));
+    let all_italic = all(|piece| !matches!(piece, Piece::Text { italic: false, .. }));
+    for piece in pieces {
+        if let Piece::Text { bold, italic, .. } = piece {
+            *bold &= !all_bold;
+            *italic &= !all_italic;
+        }
+    }
 }
 
 /// The text inside a run's `Text`, `Code`, `Emphasis(Text)` or `Strong(..)`

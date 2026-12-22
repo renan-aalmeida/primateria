@@ -310,6 +310,41 @@ doc = false
 bench = false
 
 [[bin]]
+name = "xls"
+path = "fuzz_targets/xls.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rtf"
+path = "fuzz_targets/rtf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "doc"
+path = "fuzz_targets/doc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pptx"
+path = "fuzz_targets/pptx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "odp"
+path = "fuzz_targets/odp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "odt"
 path = "fuzz_targets/odt.rs"
 test = false

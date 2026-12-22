@@ -134,11 +134,16 @@ fn convert_target_is_case_insensitive() {
     feature = "plist",
     feature = "xlsx",
     feature = "ods",
+    feature = "xls",
     feature = "markdown",
     feature = "html",
     feature = "text",
     feature = "docx",
     feature = "odt",
+    feature = "rtf",
+    feature = "doc",
+    feature = "pptx",
+    feature = "odp",
     feature = "epub",
     feature = "pdf"
 ))]
@@ -149,10 +154,11 @@ fn formats_contains_all_default_formats() {
     assert_eq!(
         names,
         [
-            "aac", "aiff", "au", "bmp", "bson", "cbor", "csv", "docx", "epub", "flac", "gif",
-            "html", "ico", "ini", "jpeg", "json", "jsonl", "m4a", "markdown", "mp3", "msgpack",
-            "ods", "odt", "opus", "pcx", "pdf", "plist", "png", "pnm", "psd", "qoi", "srt", "text",
-            "tga", "tiff", "toml", "tsv", "vorbis", "vtt", "wav", "webp", "xlsx", "xml", "yaml"
+            "aac", "aiff", "au", "bmp", "bson", "cbor", "csv", "doc", "docx", "epub", "flac",
+            "gif", "html", "ico", "ini", "jpeg", "json", "jsonl", "m4a", "markdown", "mp3",
+            "msgpack", "odp", "ods", "odt", "opus", "pcx", "pdf", "plist", "png", "pnm", "pptx",
+            "psd", "qoi", "rtf", "srt", "text", "tga", "tiff", "toml", "tsv", "vorbis", "vtt",
+            "wav", "webp", "xls", "xlsx", "xml", "yaml"
         ]
     );
 }

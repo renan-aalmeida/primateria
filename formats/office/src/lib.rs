@@ -1,11 +1,12 @@
 #![deny(unsafe_code)]
-//! Primateria office crate. Office Open XML (ECMA-376): Excel workbooks
-//! (`.xlsx`) as data and Word documents (`.docx`) as documents; and
-//! OpenDocument (ODF 1.3), LibreOffice's own: spreadsheets (`.ods`) as data
-//! and text documents (`.odt`) as documents; and EPUB books (`.epub`) as
-//! documents, their pages read by the HTML decoder. Both are ZIP
-//! packages of XML parts; this crate reads stored and deflated members and
-//! the parts it needs, and writes deflated packages.
+//! Primateria office crate: the files of Microsoft Office and LibreOffice, and
+//! EPUB books. Spreadsheets (`.xlsx`, `.ods`, `.xls`) decode to data;
+//! documents (`.docx`, `.odt`, `.rtf`, `.doc`, `.epub`) and slides (`.pptx`,
+//! `.odp`) to documents. Office Open XML (ECMA-376), OpenDocument (ODF 1.3) and
+//! EPUB are ZIP packages of XML parts: this crate reads stored and deflated
+//! members and the parts it needs, and writes deflated packages. XLS and DOC,
+//! the binary formats of Office 97 to 2003, are streams in a compound file,
+//! and are decode only, as slides are.
 //!
 //! `XlsxDecoder` reads the values Excel saved (formula results, not formulas)
 //! into the shape CSV decodes to, so a sheet converts straight to CSV, JSON
@@ -13,16 +14,25 @@
 //! `DocxDecoder` reads the text structure: headings, paragraphs, lists,
 //! quotes, code, bold, italic, links, tables; `DocxEncoder` writes it with
 //! the same style names, and `OdtDecoder` and `OdtEncoder` do both for
-//! OpenDocument text. See each for what is left out.
+//! OpenDocument text, `RtfDecoder` and `RtfEncoder` for RTF. See each for what
+//! is left out.
 
+mod cfb;
+mod codepage;
+mod doc;
 mod docx;
 mod docx_write;
 mod epub;
 mod epub_write;
+mod numbering;
 mod ods;
 mod ods_write;
 mod odt;
 mod odt_write;
+mod pptx;
+mod rtf;
+mod rtf_write;
+mod xls;
 mod xlsx;
 mod xlsx_write;
 mod xml;
@@ -30,14 +40,19 @@ mod zip;
 
 use primateria_core::{Confidence, Limits, Probe};
 
+pub use doc::DocDecoder;
 pub use docx::DocxDecoder;
 pub use docx_write::DocxEncoder;
 pub use epub::EpubDecoder;
 pub use epub_write::EpubEncoder;
 pub use ods::OdsDecoder;
 pub use ods_write::OdsEncoder;
-pub use odt::OdtDecoder;
+pub use odt::{OdpDecoder, OdtDecoder};
 pub use odt_write::OdtEncoder;
+pub use pptx::PptxDecoder;
+pub use rtf::RtfDecoder;
+pub use rtf_write::RtfEncoder;
+pub use xls::XlsDecoder;
 pub use xlsx::XlsxDecoder;
 pub use xlsx_write::XlsxEncoder;
 
@@ -102,6 +117,69 @@ impl Probe for OdtProbe {
     /// `Certain` for an OpenDocument text (or template) package.
     fn probe(&self, input: &[u8]) -> Confidence {
         odf_is(input, "application/vnd.oasis.opendocument.text")
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OdpProbe;
+
+impl Probe for OdpProbe {
+    /// `Certain` for an OpenDocument presentation (or template) package.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        odf_is(input, "application/vnd.oasis.opendocument.presentation")
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct PptxProbe;
+
+impl Probe for PptxProbe {
+    /// `Certain` for a ZIP package with `ppt/presentation.xml`.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        package_holds(input, "ppt/presentation.xml")
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RtfProbe;
+
+impl Probe for RtfProbe {
+    /// `Certain` for a file that starts with `{\rtf`.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        if input.starts_with(b"{\\rtf") {
+            Confidence::Certain
+        } else {
+            Confidence::No
+        }
+    }
+}
+
+/// `Certain` for a compound file holding a stream of `names`; `No` otherwise.
+fn compound_holds(input: &[u8], names: &[&str]) -> Confidence {
+    match cfb::Compound::open(input) {
+        Ok(file) if names.iter().any(|name| file.contains(name)) => Confidence::Certain,
+        _ => Confidence::No,
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct DocProbe;
+
+impl Probe for DocProbe {
+    /// `Certain` for a compound file with a `WordDocument` stream.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        compound_holds(input, &["WordDocument"])
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct XlsProbe;
+
+impl Probe for XlsProbe {
+    /// `Certain` for a compound file with a `Workbook` stream, or `Book`, the
+    /// one of Excel 5 and 95.
+    fn probe(&self, input: &[u8]) -> Confidence {
+        compound_holds(input, &["Workbook", "Book"])
     }
 }
 

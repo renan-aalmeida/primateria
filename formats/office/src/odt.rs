@@ -1,11 +1,12 @@
-//! OpenDocument text (ODF 1.3, `content.xml` and `styles.xml`) into the
-//! document IR.
+//! OpenDocument text and presentations (ODF 1.3, `content.xml` and
+//! `styles.xml`) into the document IR.
 
 use std::collections::HashMap;
 
-use primateria_core::{Block, DecodeContext, Decoder, Document, Error, Object, Result};
+use primateria_core::{Block, DecodeContext, Decoder, Document, Error, Limits, Object, Result};
 
 use crate::docx::{code_line, inlines, Builder, Kind, Link, Piece, TableReader, MONOSPACE};
+use crate::pptx::{add_slide, Lists};
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
 
@@ -28,23 +29,41 @@ pub struct OdtDecoder;
 
 impl Decoder for OdtDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
-        let limits = ctx.limits();
-        limits.check_input_len(input.len())?;
-        let archive = Archive::open(input)?;
-        let content = archive
-            .read("content.xml", limits)?
-            .ok_or(Error::Corrupt("odt: no content.xml"))?;
-        let mut styles = Styles::default();
-        if let Some(bytes) = archive.read("styles.xml", limits)? {
-            styles.read(&bytes)?;
-        }
-        styles.read(&content)?;
-        let mut builder = Builder::default();
-        walk(&content, &styles, &mut builder)?;
-        Ok(Object::Document(Document {
-            blocks: builder.finish(limits)?,
-        }))
+        decode(input, ctx.limits(), "office:text")
     }
+}
+
+/// Decodes the text of the slides, in order, as `PptxDecoder` does: a title is
+/// a level 1 heading, and a slide without one starts after a thematic break;
+/// the rest is as in `OdtDecoder`. A table's first row is a header when the
+/// table styles it as one. Left out: speaker notes, slide numbers, dates and
+/// footers, charts, and pictures.
+///
+/// Errors: as `OdtDecoder`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OdpDecoder;
+
+const SLIDES: &str = "office:presentation";
+
+impl Decoder for OdpDecoder {
+    fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
+        decode(input, ctx.limits(), SLIDES)
+    }
+}
+
+fn decode<'a>(input: &[u8], limits: &Limits, body: &str) -> Result<Object<'a>> {
+    limits.check_input_len(input.len())?;
+    let archive = Archive::open(input)?;
+    let content = archive
+        .read("content.xml", limits)?
+        .ok_or(Error::Corrupt("odf: no content.xml"))?;
+    let mut styles = Styles::default();
+    if let Some(bytes) = archive.read("styles.xml", limits)? {
+        styles.read(&bytes)?;
+    }
+    styles.read(&content)?;
+    let blocks = walk(&content, &styles, body, limits)?;
+    Ok(Object::Document(Document { blocks }))
 }
 
 /// Text formatting a style sets; `None` inherits.
@@ -257,17 +276,21 @@ impl Styles {
     }
 }
 
-/// Elements whose content is not body text.
-const SKIP: [&str; 8] = [
-    "text:note",
-    "office:annotation",
-    "draw:frame",
-    "draw:custom-shape",
-    "text:tracked-changes",
-    "text:table-of-content",
-    "text:alphabetical-index",
-    "text:bibliography",
-];
+/// Whether an element's content is not body text. On a slide, all text is in
+/// frames and shapes.
+fn skipped(name: &str, attrs: &str, slides: bool) -> bool {
+    match name {
+        "text:note" | "office:annotation" | "text:tracked-changes" => true,
+        "text:table-of-content" | "text:alphabetical-index" | "text:bibliography" => true,
+        "presentation:notes" => true,
+        "draw:frame" | "draw:custom-shape" if slides => attr(attrs, "presentation:class")
+            .is_some_and(|class| {
+                matches!(&*class, "page-number" | "date-time" | "footer" | "header")
+            }),
+        "draw:frame" | "draw:custom-shape" => true,
+        _ => false,
+    }
+}
 
 /// A paragraph being read.
 #[derive(Default)]
@@ -299,8 +322,14 @@ struct Format {
     code: bool,
 }
 
-fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
+fn walk(bytes: &[u8], styles: &Styles, body: &str, limits: &Limits) -> Result<Vec<Block>> {
     let mut tokens = Tokens::new(bytes)?;
+    let slides = body == SLIDES;
+    // The slides before this one, and this one's title.
+    let (mut blocks, mut title) = (Vec::new(), Vec::new());
+    let mut in_title = false;
+    let mut slide_lists = slides.then(Lists::default);
+    let mut out = Builder::default();
     let mut in_body = false;
     let mut skip = 0u32;
     let mut paragraph: Option<Paragraph> = None;
@@ -316,38 +345,54 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
         if !in_body {
             in_body = matches!(
                 token,
-                Token::Start {
-                    name: "office:text",
-                    ..
-                }
+                Token::Start { name, .. } if name == body
             );
             continue;
         }
         if skip > 0 {
             match token {
                 Token::Start {
-                    name,
                     self_closing: false,
                     ..
-                } if SKIP.contains(&name) => skip += 1,
-                Token::End(name) if SKIP.contains(&name) => skip -= 1,
+                } => skip += 1,
+                Token::End(_) => skip -= 1,
                 _ => {}
             }
             continue;
         }
         let format = formats.last().copied().unwrap_or_default();
         match token {
-            Token::End("office:text") => break,
+            Token::End(name) if name == body => break,
             Token::Start {
                 name,
+                attrs,
                 self_closing: false,
+            } if skipped(name, attrs, slides) => skip = 1,
+            Token::End("draw:page") => {
+                let content = std::mem::take(&mut out).finish(limits)?;
+                add_slide(std::mem::take(&mut title), content, &mut blocks);
+            }
+            Token::Start {
+                name: "draw:frame" | "draw:custom-shape",
+                attrs,
                 ..
-            } if SKIP.contains(&name) => skip = 1,
+            } => {
+                in_title = attr(attrs, "presentation:class").is_some_and(|class| class == "title");
+                if let Some(lists) = &mut slide_lists {
+                    lists.end(&mut out);
+                }
+            }
+            Token::End("draw:frame" | "draw:custom-shape") => in_title = false,
             Token::Start {
                 name: "table:table",
+                attrs,
                 self_closing: false,
-                ..
-            } => table.start(),
+            } => {
+                table.start();
+                if attr(attrs, "table:use-first-row-styles").is_some_and(|on| on == "true") {
+                    table.header();
+                }
+            }
             Token::End("table:table") => {
                 if let Some(block) = table.end() {
                     out.block(block);
@@ -454,14 +499,35 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
                     }
                 }
                 if self_closing {
-                    end_paragraph(p, styles, &mut lists, &mut table, out);
+                    end_paragraph(
+                        p,
+                        styles,
+                        &mut slide_lists,
+                        &mut lists,
+                        &mut table,
+                        &mut out,
+                    );
                 } else {
                     paragraph = Some(p);
                 }
             }
             Token::End("text:p" | "text:h") => {
-                if let Some(p) = paragraph.take() {
-                    end_paragraph(p, styles, &mut lists, &mut table, out);
+                match paragraph.take() {
+                    Some(p) if in_title => {
+                        if !title.is_empty() && !p.pieces.is_empty() {
+                            title.push(Piece::Break { link: None });
+                        }
+                        title.extend(p.pieces);
+                    }
+                    Some(p) => end_paragraph(
+                        p,
+                        styles,
+                        &mut slide_lists,
+                        &mut lists,
+                        &mut table,
+                        &mut out,
+                    ),
+                    None => {}
                 }
                 formats.clear();
             }
@@ -546,7 +612,8 @@ fn walk(bytes: &[u8], styles: &Styles, out: &mut Builder) -> Result<()> {
             _ => {}
         }
     }
-    Ok(())
+    blocks.extend(out.finish(limits)?);
+    Ok(blocks)
 }
 
 fn text(text: &str, format: Format, link: Option<Link>) -> Piece {
@@ -562,12 +629,18 @@ fn text(text: &str, format: Format, link: Option<Link>) -> Piece {
 fn end_paragraph(
     p: Paragraph,
     styles: &Styles,
+    slide_lists: &mut Option<Lists>,
     lists: &mut [List],
     table: &mut TableReader,
     out: &mut Builder,
 ) {
     if table.depth > 0 {
         table.paragraph(p.pieces);
+        return;
+    }
+    if let (Some(slide_lists), true) = (&mut *slide_lists, lists.is_empty()) {
+        slide_lists.end(out);
+        out.text(p.pieces);
         return;
     }
     let named = p.style.as_deref().and_then(|s| styles.kind(s));
@@ -590,13 +663,11 @@ fn end_paragraph(
             .or(list.style.as_ref())
             .and_then(|s| styles.lists.get(&(s.clone(), list.depth)).copied())
             .unwrap_or((true, 1));
-        let start = list.restart.unwrap_or(start);
-        out.list_item(
-            list.depth - 1,
-            &list.id,
-            (!bullet).then_some(start),
-            content,
-        );
+        let start = (!bullet).then_some(list.restart.unwrap_or(start));
+        match slide_lists {
+            Some(slide_lists) => slide_lists.item(list.depth - 1, start, content, out),
+            None => out.list_item(list.depth - 1, &list.id, start, content),
+        }
         return;
     }
     if content.is_empty() {
@@ -632,10 +703,8 @@ mod tests {
 </office:text></office:body></office:document-content>"#;
         let mut styles = Styles::default();
         styles.read(content).unwrap();
-        let mut out = Builder::default();
-        walk(content, &styles, &mut out).unwrap();
         assert_eq!(
-            out.finish(&Limits::default()).unwrap(),
+            walk(content, &styles, "office:text", &Limits::default()).unwrap(),
             [Block::List {
                 start: Some(4),
                 tight: true,

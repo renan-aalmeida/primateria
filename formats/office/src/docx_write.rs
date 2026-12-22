@@ -118,7 +118,7 @@ fn styles() -> String {
 }
 
 /// Word's limit on list levels.
-const LEVELS: u32 = 9;
+pub(crate) const LEVELS: u32 = 9;
 
 /// One numbering per list, in `numId` order: its first number, or `None`
 /// for bullets, and the level it is used at.
@@ -164,9 +164,9 @@ fn numbering(lists: &[(Option<u64>, u32)]) -> String {
 
 /// Where a block sits: inside a quote, or inside a list item at `depth`.
 #[derive(Default, Clone, Copy)]
-struct Context {
-    quote: bool,
-    depth: Option<u32>,
+pub(crate) struct Context {
+    pub(crate) quote: bool,
+    pub(crate) depth: Option<u32>,
 }
 
 /// Run formatting.

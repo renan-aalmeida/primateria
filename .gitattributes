@@ -11,3 +11,5 @@ formats/subtitle/tests/fixtures/srt-crlf.srt binary
 formats/mp4/tests/fixtures/** binary
 formats/aac/tests/fixtures/** binary
 formats/opus/tests/fixtures/** binary
+# RTF looks like text to git, but its bytes are what is tested.
+*.rtf binary

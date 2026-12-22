@@ -1,0 +1,213 @@
+//! RTF, and the binary formats of Office 97 to 2003, as LibreOffice 24.2 saves
+//! them: `rtf-libreoffice.rtf` is its RTF of `docx-pandoc.docx`,
+//! `doc-libreoffice.doc` its DOC of this crate's RTF of the same document, and
+//! `xls-libreoffice.xls` its XLS of `xlsx-libreoffice.xlsx`. LibreOffice does not
+//! mark the header row of a table in either document, and its RTF has a plain
+//! rectangle for the thematic break.
+
+use primateria_core::{
+    Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
+    Limits, Object, Probe, Result,
+};
+use primateria_format_office::{
+    DocDecoder, DocProbe, DocxDecoder, RtfDecoder, RtfEncoder, RtfProbe, XlsDecoder, XlsProbe,
+    XlsxDecoder,
+};
+
+const DOCX: &[u8] = include_bytes!("fixtures/docx-pandoc.docx");
+const DOC: &[u8] = include_bytes!("fixtures/doc-libreoffice.doc");
+const RTF: &[u8] = include_bytes!("fixtures/rtf-libreoffice.rtf");
+const XLS: &[u8] = include_bytes!("fixtures/xls-libreoffice.xls");
+
+fn decode<'a>(decoder: &dyn Decoder, input: &'a [u8]) -> Result<Object<'a>> {
+    decoder.decode(input, &DecodeContext::new(&Limits::default()))
+}
+
+fn blocks(decoder: &dyn Decoder, input: &[u8]) -> Vec<Block> {
+    match decode(decoder, input).unwrap() {
+        Object::Document(document) => document.blocks,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn rtf(blocks: Vec<Block>) -> Result<Vec<u8>> {
+    let document = Document { blocks };
+    RtfEncoder.encode(&Object::Document(document), &EncodeOptions::default())
+}
+
+fn text(text: &str) -> Inline {
+    Inline::Text(text.to_owned())
+}
+
+fn paragraph(content: &str) -> Block {
+    Block::Paragraph(vec![text(content)])
+}
+
+/// The document with its table as LibreOffice saves it: an empty header row, and
+/// the header among the others. `bold` is whether RTF's bold header went in.
+fn without_header(mut blocks: Vec<Block>, bold: bool) -> Vec<Block> {
+    for block in &mut blocks {
+        if let Block::Table { header, rows } = block {
+            *header = false;
+            for cell in rows[0].iter_mut().filter(|_| bold) {
+                *cell = vec![Inline::Strong(std::mem::take(cell))];
+            }
+        }
+    }
+    blocks
+}
+
+#[test]
+fn rtf_and_doc_read_as_the_docx_does() {
+    let docx = blocks(&DocxDecoder, DOCX);
+    let mut expected = without_header(docx.clone(), false);
+    expected.retain(|block| *block != Block::ThematicBreak);
+    assert_eq!(blocks(&RtfDecoder, RTF), expected);
+    assert_eq!(blocks(&DocDecoder, DOC), without_header(docx.clone(), true));
+    let written = rtf(docx.clone()).unwrap();
+    assert!(written.is_ascii());
+    assert_eq!(blocks(&RtfDecoder, &written), docx);
+}
+
+#[test]
+fn xls_reads_as_the_xlsx_does() {
+    let xlsx = include_bytes!("fixtures/xlsx-libreoffice.xlsx");
+    let (Object::Data(xls), Object::Data(xlsx)) = (
+        decode(&XlsDecoder, XLS).unwrap(),
+        decode(&XlsxDecoder, xlsx).unwrap(),
+    ) else {
+        panic!()
+    };
+    assert_eq!(xls, xlsx);
+}
+
+#[test]
+fn rtf_as_wordpad_writes_it() {
+    let input = br"{\rtf1\ansi\ansicpg1252\deff0\nouicompat{\fonttbl{\f0\fnil\fcharset0 Calibri;}{\f1\fnil\fcharset204 Calibri;}{\f2\fnil\fcharset2 Symbol;}}
+{\*\generator Riched20 10.0.19041}\viewkind4\uc1
+\pard\sa200\sl276\slmult1\f0\fs22\lang22 A\'e7\'e3o \b forte\b0 , \f1\'cf\'f0\f0  \u-10179?\u-8704?\par
+
+\pard{\pntext\f2\'B7\tab}{\*\pn\pnlvlblt\pnf2\pnindent0{\pntxtb\'B7}}\fi-360\li720 um\par
+{\pntext\f2\'B7\tab}dois\line tr\'eas\par
+\pard x{\v oculto}{\*\nada de fora}{\pict\wmetafile8 0102}\{y\}\~z\par
+}
+";
+    assert_eq!(RtfProbe.probe(input), Confidence::Certain);
+    assert_eq!(
+        blocks(&RtfDecoder, input),
+        [
+            Block::Paragraph(vec![
+                text("Ação "),
+                Inline::Strong(vec![text("forte")]),
+                text(", Пр \u{1F600}"),
+            ]),
+            Block::List {
+                start: None,
+                tight: true,
+                items: vec![
+                    vec![paragraph("um")],
+                    vec![Block::Paragraph(vec![
+                        text("dois"),
+                        Inline::HardBreak,
+                        text("três")
+                    ])],
+                ],
+            },
+            paragraph("x{y}\u{A0}z"),
+        ]
+    );
+}
+
+#[test]
+fn rtf_keeps_what_it_can_and_refuses_the_rest() {
+    let list = |start, items: Vec<Vec<Block>>| Block::List {
+        start,
+        tight: true,
+        items,
+    };
+    let kept = vec![
+        paragraph("a\\b {c} \u{1F600} é"),
+        list(
+            Some(3),
+            vec![
+                vec![paragraph("três"), list(None, vec![vec![paragraph("sub")]])],
+                vec![paragraph("quatro")],
+            ],
+        ),
+        Block::ThematicBreak,
+        list(Some(1), vec![vec![paragraph("outra")]]),
+        Block::Code {
+            info: String::new(),
+            text: "if x {\n\ty();\n}".into(),
+        },
+        Block::Quote(vec![paragraph("citação")]),
+        Block::Table {
+            header: true,
+            rows: vec![vec![vec![text("a")], vec![]], vec![vec![], vec![text("b")]]],
+        },
+    ];
+    let written = rtf(kept.clone()).unwrap();
+    assert_eq!(blocks(&RtfDecoder, &written), kept);
+    assert_eq!(rtf(kept).unwrap(), written);
+
+    let lose = |blocks| matches!(rtf(blocks), Err(Error::WouldLoseData(_)));
+    assert!(lose(vec![paragraph("bell\u{7}")]));
+    let nested = |depth| (0..depth).fold(paragraph("x"), |inner, _| list(None, vec![vec![inner]]));
+    assert!(!lose(vec![nested(9)]));
+    assert!(lose(vec![nested(10)]));
+}
+
+#[test]
+fn refusals_and_probes() {
+    for (probe, input) in [
+        (&DocProbe as &dyn Probe, DOC),
+        (&RtfProbe, RTF),
+        (&XlsProbe, XLS),
+    ] {
+        assert_eq!(probe.probe(input), Confidence::Certain);
+        assert_eq!(probe.probe(DOCX), Confidence::No);
+        assert_eq!(probe.probe(&input[..4]), Confidence::No);
+    }
+    assert_eq!(DocProbe.probe(XLS), Confidence::No);
+    assert_eq!(XlsProbe.probe(DOC), Confidence::No);
+
+    let unsupported = |decoder: &dyn Decoder, input: &[u8]| match decode(decoder, input) {
+        Err(Error::UnsupportedFeature(why)) => why.to_owned(),
+        other => panic!("{other:?}"),
+    };
+    // The bits of the Word document's header that say it is encrypted, and the
+    // version of Word 95.
+    let fib = |at: usize, value: u8| {
+        let mut input = DOC.to_vec();
+        let start = input.windows(4).position(|w| w == [0xEC, 0xA5, 1, 1]);
+        input[start.unwrap() + at] = value;
+        input
+    };
+    assert!(unsupported(&DocDecoder, &fib(11, 0x13)).contains("encrypted"));
+    assert!(unsupported(&DocDecoder, &fib(3, 0)).contains("Word"));
+    let japanese = br"{\rtf1\ansi\ansicpg932 \'82\'a0}";
+    assert!(unsupported(&RtfDecoder, japanese).contains("code page"));
+    assert!(matches!(
+        decode(&RtfDecoder, br"{\rtf1 {a}"),
+        Err(Error::Corrupt(_))
+    ));
+}
+
+/// Damage gives an error or a document, never a panic or an endless loop.
+#[test]
+fn damaged_files_do_not_panic() {
+    for (decoder, input) in [
+        (&DocDecoder as &dyn Decoder, DOC),
+        (&RtfDecoder, RTF),
+        (&XlsDecoder, XLS),
+    ] {
+        for at in (0..input.len()).step_by(97) {
+            let _ = decode(decoder, &input[..at]);
+            for value in [0, 1, 0x7F, 0xFF] {
+                let mut damaged = input.to_vec();
+                damaged[at] = value;
+                let _ = decode(decoder, &damaged);
+            }
+        }
+    }
+}

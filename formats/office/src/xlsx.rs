@@ -207,9 +207,7 @@ fn date_styles(bytes: &[u8]) -> Result<Vec<bool>> {
                 name: "xf", attrs, ..
             } if in_cell_xfs => {
                 let id = attr(attrs, "numFmtId").unwrap_or(Cow::Borrowed("0"));
-                let builtin = id
-                    .parse::<u32>()
-                    .is_ok_and(|n| matches!(n, 14..=22 | 27..=36 | 45..=47 | 50..=58));
+                let builtin = id.parse().is_ok_and(is_builtin_date);
                 styles.push(builtin || custom.get(id.as_ref()).copied().unwrap_or(false));
             }
             _ => {}
@@ -218,9 +216,14 @@ fn date_styles(bytes: &[u8]) -> Result<Vec<bool>> {
     Ok(styles)
 }
 
+/// Whether a number format every workbook has shows a date or time.
+pub(crate) fn is_builtin_date(id: u32) -> bool {
+    matches!(id, 14..=22 | 27..=36 | 45..=47 | 50..=58)
+}
+
 /// Whether a number format code shows a date or time: a `y m d h s` outside
 /// quotes, brackets (`[Red]`, `[$-409]`) and escaped characters.
-fn is_date_code(code: &str) -> bool {
+pub(crate) fn is_date_code(code: &str) -> bool {
     let (mut quoted, mut bracket, mut escaped) = (false, false, false);
     for c in code.chars() {
         if escaped {
@@ -439,7 +442,7 @@ fn cell_value(kind: Option<&str>, text: &str, style: usize, cells: &Cells<'_>) -
 }
 
 /// An Excel serial date as local date-time text, to the millisecond.
-fn serial_date(serial: f64, date1904: bool) -> Option<String> {
+pub(crate) fn serial_date(serial: f64, date1904: bool) -> Option<String> {
     if !(0.0..2_958_466.0).contains(&serial) {
         return None;
     }
