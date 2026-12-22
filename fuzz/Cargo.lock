@@ -197,6 +197,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-mp4"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-msgpack"
 version = "0.1.0"
 dependencies = [
@@ -355,6 +362,7 @@ dependencies = [
  "primateria-format-json",
  "primateria-format-markdown",
  "primateria-format-mp3",
+ "primateria-format-mp4",
  "primateria-format-msgpack",
  "primateria-format-office",
  "primateria-format-pcx",

@@ -8,3 +8,4 @@ tests/corpus/unsupported/** binary
 *.pdf binary
 # A fixture that tests Windows line breaks must keep them.
 formats/subtitle/tests/fixtures/srt-crlf.srt binary
+formats/mp4/tests/fixtures/** binary

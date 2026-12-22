@@ -15,7 +15,7 @@ name = "prima"
 path = "src/main.rs"
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "json", "yaml", "toml", "ini", "srt", "vtt", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "markdown", "html", "text", "docx", "odt", "epub", "pdf"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "json", "yaml", "toml", "ini", "srt", "vtt", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "markdown", "html", "text", "docx", "odt", "epub", "pdf"]
 png = ["primateria/png"]
 webp = ["primateria/webp"]
 jpeg = ["primateria/jpeg"]
@@ -34,6 +34,7 @@ flac = ["primateria/flac"]
 mp3 = ["primateria/mp3"]
 vorbis = ["primateria/vorbis"]
 au = ["primateria/au"]
+m4a = ["primateria/m4a"]
 json = ["primateria/json"]
 yaml = ["primateria/yaml"]
 toml = ["primateria/toml"]

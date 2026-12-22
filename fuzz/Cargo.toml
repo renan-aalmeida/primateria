@@ -50,6 +50,7 @@ primateria-format-pdf = { path = "../formats/pdf" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
 primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
+primateria-format-mp4 = { path = "../formats/mp4" }
 
 [profile.release]
 debug = 1
@@ -316,6 +317,13 @@ bench = false
 [[bin]]
 name = "epub"
 path = "fuzz_targets/epub.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "m4a"
+path = "fuzz_targets/m4a.rs"
 test = false
 doc = false
 bench = false
