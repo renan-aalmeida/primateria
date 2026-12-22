@@ -45,6 +45,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Psd);
     #[cfg(feature = "svg")]
     ids.push(FormatId::Svg);
+    #[cfg(feature = "heic")]
+    ids.push(FormatId::Heic);
     #[cfg(feature = "wav")]
     ids.push(FormatId::Wav);
     #[cfg(feature = "aiff")]
@@ -207,12 +209,16 @@ fn registry_lists_every_enabled_format() {
 #[test]
 fn default_features_register_every_format() {
     let registry = primateria::registry();
-    assert_eq!(registry.formats(), FormatId::ALL);
-    for &id in FormatId::ALL {
+    // HEIC is there only for those who ask for it.
+    let mut all = FormatId::ALL.to_vec();
+    all.retain(|id| *id != FormatId::Heic || cfg!(feature = "heic"));
+    assert_eq!(registry.formats(), all);
+    for id in all {
         assert!(registry.decoder(id).is_some(), "decoder for {id}");
         let decode_only = matches!(
             id,
             FormatId::Svg
+                | FormatId::Heic
                 | FormatId::Vorbis
                 | FormatId::Aac
                 | FormatId::Opus
@@ -247,6 +253,7 @@ fn default_features_register_every_format() {
     feature = "pcx",
     feature = "psd",
     feature = "svg",
+    feature = "heic",
     feature = "wav",
     feature = "aiff",
     feature = "flac",
@@ -546,4 +553,35 @@ fn a_jpeg_becomes_a_lossy_webp_and_a_png_a_lossless_one() {
         to_webp(&jpeg, &default),
         to_webp(&jpeg, &default.with_quality(80))
     );
+}
+
+/// Upright, with what the photo has beside its pixels, and without a file
+/// several times its size where the target can be lossy.
+#[cfg(all(feature = "heic", feature = "jpeg", feature = "webp", feature = "pdf"))]
+#[test]
+fn a_heic_photo_converts_as_a_photo() {
+    let registry = primateria::registry();
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../formats/heic/tests/fixtures/heic-grid.heic"
+    );
+    let photo = std::fs::read(path).unwrap();
+    assert_eq!(registry.probe(&photo), Some(FormatId::Heic));
+
+    let jpeg = registry.convert(&photo, FormatId::Jpeg).unwrap();
+    let primateria::Object::Image(image) = registry
+        .decode(&jpeg, &primateria::Limits::default())
+        .unwrap()
+    else {
+        panic!("not an image");
+    };
+    // Stored as 149 by 99 and turned.
+    assert_eq!((image.buffer.width, image.buffer.height), (99, 149));
+    assert_eq!(image.meta.orientation, Some(1));
+    assert!(image.meta.icc.is_some());
+
+    let webp = registry.convert(&photo, FormatId::Webp).unwrap();
+    assert!(webp.windows(4).any(|kind| kind == b"VP8 "));
+    let pdf = registry.convert(&photo, FormatId::Pdf).unwrap();
+    assert!(pdf.windows(9).any(|filter| filter == b"DCTDecode"));
 }

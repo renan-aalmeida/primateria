@@ -166,6 +166,7 @@ fn convert_target_is_case_insensitive() {
 #[test]
 fn formats_contains_all_default_formats() {
     let mut names = formats();
+    names.retain(|name| *name != "heic");
     names.sort();
     assert_eq!(
         names,

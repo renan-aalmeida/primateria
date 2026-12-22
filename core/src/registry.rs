@@ -1,6 +1,7 @@
 use crate::{
     apply_orientation, picture, Block, Class, Confidence, DecodeContext, Decoder, Document,
-    EncodeOptions, Encoder, Error, FormatId, Image, Inline, Limits, Object, Probe, Result,
+    EncodeOptions, Encoder, Error, FormatId, Image, Inline, Limits, Object, PixelFormat, Probe,
+    Result,
 };
 
 /// The formats a conversion can use: a probe, a decoder and an encoder per [`FormatId`], each optional.
@@ -151,7 +152,7 @@ impl Registry {
     /// 3. `decode_from(input, from, limits)`, then `apply_orientation` for images, and
     ///    for documents PNG in place of the pictures that files of `to` do not hold
     /// 4. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
-    /// 5. `encoder.encode(&obj, opts)`; a JPEG becomes a lossy WebP of quality 80
+    /// 5. `encoder.encode(&obj, opts)`; a JPEG or HEIC becomes a lossy WebP of quality 80
     ///    when `opts` has none, as keeping its pixels exactly takes several times its size
     pub fn convert_from(
         &self,
@@ -180,7 +181,8 @@ impl Registry {
         };
         let encoder = self.encoder(to).ok_or(Error::UnsupportedFormat)?;
         let mut opts = *opts;
-        if (from, to, opts.quality()) == (FormatId::Jpeg, FormatId::Webp, None) {
+        let is_lossy = matches!(from, FormatId::Jpeg | FormatId::Heic);
+        if is_lossy && to == FormatId::Webp && opts.quality().is_none() {
             opts = opts.with_quality(80);
         }
         encoder.encode(&object, &opts)
@@ -250,7 +252,8 @@ impl Registry {
     }
 
     /// A document of one picture: the file itself where a PDF can hold it, or else a PNG
-    /// file of `image`, which was read from it.
+    /// file of `image`, which was read from it. For a HEIC photo it is a JPEG file, as a
+    /// PNG would take several times the size.
     fn page(&self, input: &[u8], from: FormatId, image: Image) -> Result<Document> {
         let stored = (image.buffer.width, image.buffer.height);
         let jpeg = || picture::Jpeg::read(input).is_some_and(|j| (j.width, j.height) == stored);
@@ -259,16 +262,20 @@ impl Registry {
             FormatId::Png => matches!(image.meta.orientation, None | Some(1)),
             _ => false,
         };
-        let png;
+        let made;
         let bytes = if as_it_is {
             input
         } else {
-            let encoder = self
-                .encoder(FormatId::Png)
-                .ok_or(Error::UnsupportedFormat)?;
-            let image = Object::Image(apply_orientation(image)?);
-            png = encoder.encode(&image, &EncodeOptions::default())?;
-            &png
+            let is_opaque = matches!(image.buffer.format, PixelFormat::Rgb8 | PixelFormat::Gray8);
+            let (id, options) = match from {
+                FormatId::Heic if is_opaque => {
+                    (FormatId::Jpeg, EncodeOptions::default().with_quality(95))
+                }
+                _ => (FormatId::Png, EncodeOptions::default()),
+            };
+            let encoder = self.encoder(id).ok_or(Error::UnsupportedFormat)?;
+            made = encoder.encode(&Object::Image(apply_orientation(image)?), &options)?;
+            &made
         };
         if from != FormatId::Jpeg {
             // The encoder may have to decode the PNG file, which it does within these.

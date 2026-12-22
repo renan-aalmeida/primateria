@@ -30,6 +30,8 @@ tga = ["primateria/tga"]
 pcx = ["primateria/pcx"]
 psd = ["primateria/psd"]
 svg = ["primateria/svg"]
+# Not in the default: HEVC, its codec, is patented.
+heic = ["primateria/heic"]
 wav = ["primateria/wav"]
 aiff = ["primateria/aiff"]
 flac = ["primateria/flac"]
