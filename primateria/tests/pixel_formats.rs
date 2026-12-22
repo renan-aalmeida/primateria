@@ -1,9 +1,7 @@
 //! Every registered image encoder accepts every pixel format, and decoding its output
 //! gives back the input converted with `ImageBuffer::to_format`.
 
-use primateria::{
-    DecodeContext, EncodeOptions, FormatId, Image, ImageBuffer, Limits, Object, PixelFormat,
-};
+use primateria::{EncodeOptions, FormatId, Image, ImageBuffer, Limits, Object, PixelFormat};
 
 const PIXEL_FORMATS: [PixelFormat; 4] = [
     PixelFormat::Rgba8,
@@ -12,17 +10,17 @@ const PIXEL_FORMATS: [PixelFormat; 4] = [
     PixelFormat::GrayAlpha8,
 ];
 
-/// A smooth 8x8 gradient, opaque except one fully transparent pixel: GIF keeps
+/// A smooth 16x16 gradient (the smallest macOS icon), opaque except one fully transparent pixel: GIF keeps
 /// only on/off transparency and JPEG needs smooth content to stay close.
 fn source(format: PixelFormat) -> ImageBuffer {
     let mut rgba = Vec::new();
-    for y in 0..8u8 {
-        for x in 0..8u8 {
-            let alpha = if (x, y) == (7, 7) { 0 } else { 255 };
-            rgba.extend_from_slice(&[x * 30, y * 30, 100 + x * 10, alpha]);
+    for y in 0..16u8 {
+        for x in 0..16u8 {
+            let alpha = if (x, y) == (15, 15) { 0 } else { 255 };
+            rgba.extend_from_slice(&[x * 15, y * 15, 100 + x * 5, alpha]);
         }
     }
-    ImageBuffer::rgba8(8, 8, rgba)
+    ImageBuffer::rgba8(16, 16, rgba)
         .unwrap()
         .to_format(format)
         .unwrap()
@@ -39,18 +37,17 @@ fn every_encoder_accepts_every_pixel_format() {
         let Some(encoder) = registry.encoder(id) else {
             continue;
         };
-        let decoder = registry.decoder(id).expect("a decoder for every encoder");
         for format in PIXEL_FORMATS {
             let input = source(format);
             let object = Object::Image(Image::new(input.clone()));
             let bytes = encoder
                 .encode(&object, &EncodeOptions::default())
                 .unwrap_or_else(|err| panic!("{id} rejects {format:?}: {err}"));
-            let decoded = decoder
-                .decode(&bytes, &DecodeContext::new(&Limits::default()))
+            let decoded = registry
+                .decode_from(&bytes, id, &Limits::default())
                 .unwrap_or_else(|err| panic!("{id} from {format:?} does not decode: {err}"));
             let decoded = &decoded.as_image().expect("image").buffer;
-            assert_eq!((decoded.width, decoded.height), (8, 8), "{id} {format:?}");
+            assert_eq!((decoded.width, decoded.height), (16, 16), "{id} {format:?}");
             let mut expected = input.to_format(decoded.format).unwrap().into_owned().data;
             let channels = decoded.format.bytes_per_pixel();
             match id {
@@ -66,7 +63,7 @@ fn every_encoder_accepts_every_pixel_format() {
                             total += u64::from(ours[channel].abs_diff(theirs[channel]));
                         }
                     }
-                    let mean = total as f64 / (8.0 * 8.0 * 3.0);
+                    let mean = total as f64 / (16.0 * 16.0 * 3.0);
                     assert!(mean <= 5.0, "jpeg {format:?}: mean abs error {mean}");
                 }
                 FormatId::Gif => {
@@ -90,7 +87,7 @@ fn every_encoder_accepts_every_pixel_format() {
                         .chunks_exact(4)
                         .flat_map(|p| [over(p[0], p[3]), over(p[1], p[3]), over(p[2], p[3])])
                         .collect();
-                    let expected = ImageBuffer::new(8, 8, PixelFormat::Rgb8, composited).unwrap();
+                    let expected = ImageBuffer::new(16, 16, PixelFormat::Rgb8, composited).unwrap();
                     let expected = expected.to_format(decoded.format).unwrap();
                     assert_eq!(decoded.data, expected.data, "pcx {format:?}");
                 }

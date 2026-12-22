@@ -220,6 +220,9 @@ fn default_features_register_every_format() {
                 | FormatId::Doc
                 | FormatId::Pptx
                 | FormatId::Odp
+                | FormatId::Mobi
+                | FormatId::Ipynb
+                | FormatId::Eml
         );
         assert_eq!(
             registry.encoder(id).is_some(),

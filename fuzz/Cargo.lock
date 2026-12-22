@@ -106,6 +106,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-asciidoc"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-au"
 version = "0.1.0"
 dependencies = [
@@ -141,6 +148,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-eml"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+ "primateria-format-html",
+ "primateria-format-text",
+]
+
+[[package]]
 name = "primateria-format-flac"
 version = "0.1.0"
 dependencies = [
@@ -159,6 +175,14 @@ name = "primateria-format-html"
 version = "0.1.0"
 dependencies = [
  "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-icns"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+ "primateria-format-png",
 ]
 
 [[package]]
@@ -187,6 +211,16 @@ name = "primateria-format-json"
 version = "0.1.0"
 dependencies = [
  "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-jupyter"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+ "primateria-format-html",
+ "primateria-format-json",
+ "primateria-format-markdown",
 ]
 
 [[package]]
@@ -328,6 +362,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-vobject"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-vorbis"
 version = "0.1.0"
 dependencies = [
@@ -370,18 +411,22 @@ dependencies = [
  "primateria-core",
  "primateria-format-aac",
  "primateria-format-aiff",
+ "primateria-format-asciidoc",
  "primateria-format-au",
  "primateria-format-bmp",
  "primateria-format-bson",
  "primateria-format-cbor",
  "primateria-format-csv",
+ "primateria-format-eml",
  "primateria-format-flac",
  "primateria-format-gif",
  "primateria-format-html",
+ "primateria-format-icns",
  "primateria-format-ico",
  "primateria-format-ini",
  "primateria-format-jpeg",
  "primateria-format-json",
+ "primateria-format-jupyter",
  "primateria-format-markdown",
  "primateria-format-mp3",
  "primateria-format-mp4",
@@ -401,6 +446,7 @@ dependencies = [
  "primateria-format-tga",
  "primateria-format-tiff",
  "primateria-format-toml",
+ "primateria-format-vobject",
  "primateria-format-vorbis",
  "primateria-format-wav",
  "primateria-format-webp",

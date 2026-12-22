@@ -21,6 +21,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-tga` | `formats/tga/` | ✅ now | types 1/2/3/9/10/11 decode; uncompressed TGA 2.0 encode |
 | `primateria-format-pcx` | `formats/pcx/` | ✅ now | version 0–5 decode; version 5 RLE encode, 8-bit grey or 24-bit RGB |
 | `primateria-format-psd` | `formats/psd/` | ✅ now | PSD and PSB composite image decode (no layers); 8-bit PackBits PSD encode |
+| `primateria-format-icns` | `formats/icns/` | ✅ now | ICNS (macOS icons), the largest icon in, one icon out; uses `primateria-format-png` for the PNGs inside |
 | `primateria-format-svg` | `formats/svg/` | ✅ now | SVG decode, drawn as RGBA pixels by its own rasterizer; no text, filters or patterns |
 | `primateria-format-wav` | `formats/wav/` | ✅ now | PCM and 32-bit float WAV, plain or extensible, decode and encode |
 | `primateria-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
@@ -31,7 +32,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
 | `primateria-format-opus` | `formats/opus/` | ✅ now | Ogg Opus decode: SILK, CELT and both together |
 | `primateria-format-au` | `formats/au/` | ✅ now | Sun/NeXT AU: PCM, 32-bit float, A-law and μ-law decode; PCM and float encode |
-| `primateria-format-json` | `formats/json/` | ✅ now | JSON (strict RFC 8259 decode; `json.dumps`-style encode) and JSON Lines |
+| `primateria-format-json` | `formats/json/` | ✅ now | JSON (strict RFC 8259 decode; `json.dumps`-style encode), JSON Lines and JSON5 |
 | `primateria-format-yaml` | `formats/yaml/` | ✅ now | safe YAML 1.2 subset decode; block-style encode |
 | `primateria-format-toml` | `formats/toml/` | ✅ now | TOML 1.0 decode and encode |
 | `primateria-format-ini` | `formats/ini/` | ✅ now | INI decode and encode, as Python's `configparser` reads it |
@@ -41,11 +42,15 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-cbor` | `formats/cbor/` | ✅ now | CBOR (RFC 8949) decode and encode |
 | `primateria-format-bson` | `formats/bson/` | ✅ now | BSON 1.1 decode and encode, `mongodump` files included |
 | `primateria-format-plist` | `formats/plist/` | ✅ now | Apple property lists: XML and binary decode; XML encode |
-| `primateria-format-subtitle` | `formats/subtitle/` | ✅ now | SRT and WebVTT decode and encode, as a list of cues |
+| `primateria-format-subtitle` | `formats/subtitle/` | ✅ now | SRT, WebVTT and ASS/SSA decode and encode, as a list of cues |
+| `primateria-format-vobject` | `formats/vobject/` | ✅ now | vCard and iCalendar decode and encode, as a table with a column per property |
 | `primateria-format-markdown` | `formats/markdown/` | ✅ now | CommonMark 0.31.2 and pipe tables, decode (raw HTML stays text) and encode |
+| `primateria-format-asciidoc` | `formats/asciidoc/` | ✅ now | AsciiDoc as Asciidoctor reads it, decode (no `include`) and encode |
+| `primateria-format-jupyter` | `formats/jupyter/` | ✅ now | Jupyter notebooks (nbformat 4) decode; uses `primateria-format-json`, `primateria-format-markdown` and `primateria-format-html` |
+| `primateria-format-eml` | `formats/eml/` | ✅ now | E-mail messages (RFC 5322 and MIME) decode; uses `primateria-format-html` |
 | `primateria-format-html` | `formats/html/` | ✅ now | forgiving HTML decode; HTML5 page encode, safe-mode URLs |
 | `primateria-format-text` | `formats/text/` | ✅ now | plain text decode and encode |
-| `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT, RTF and EPUB (documents), decode and encode; XLS (data), DOC, PPTX and ODP (documents), decode; uses `primateria-format-html` for EPUB pages |
+| `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT, RTF and EPUB (documents), decode and encode; XLS (data), DOC, PPTX, ODP and MOBI (documents), decode; uses `primateria-format-html` for the pages of e-books |
 | `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document; documents as PDF pages |
 | `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`), `probe`, `info`, `formats`, `help`, `--version` |
 | `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
@@ -266,10 +271,10 @@ The target format comes from `--to` or the output file extension. The source for
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 107 synthetic real-world files: 49 images, 25 audio files, 21 data files and 12 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 117 synthetic real-world files: 51 images, 25 audio files, 25 data files and 16 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p primateria --test corpus -- --nocapture   # corpus: 107/109 files convert (98%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 117/119 files convert (98%)
 ```
 
 **Fixtures.** `tests/fixtures/` holds 447 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.
