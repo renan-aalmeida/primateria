@@ -3,7 +3,7 @@
 # downloaded here is executed. Everything lands in gitignored folders.
 #   inputs/kodak/   3 Kodak photos (r0k.us), ~2 MB
 #   suites/         PngSuite (schaik.com), JSONTestSuite, toml-test, yaml-test-suite (GitHub)
-#   .venv/          Pillow, soundfile and numpy for the C references (PyPI)
+#   .venv/          Pillow, pillow-heif, soundfile and numpy for the C references (PyPI)
 set -euo pipefail
 cd "$(dirname "$0")"
 IN=${COMPARE_INPUTS:-inputs}
@@ -41,6 +41,6 @@ if [ ! -d .venv ]; then
     python -m venv .venv
     PY=.venv/bin/python
     [ -x "$PY" ] || PY=.venv/Scripts/python.exe
-    "$PY" -m pip install -q pillow soundfile numpy
+    "$PY" -m pip install -q pillow pillow-heif soundfile numpy
 fi
 echo "fetch: done"

@@ -11,7 +11,7 @@ use crate::{read_csv, results_dir, Row};
 pub fn markdown() -> String {
     let rows = load_rows();
     let mut out = String::new();
-    for class in ["image", "audio", "data"] {
+    for class in ["image", "audio", "data", "document"] {
         let class_rows: Vec<&Row> = rows.iter().filter(|r| r.class == class).collect();
         if !class_rows.is_empty() {
             out.push_str(&speed_table(class, &class_rows));

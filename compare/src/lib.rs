@@ -151,7 +151,7 @@ pub fn measure<R>(quick: bool, mut f: impl FnMut() -> R) -> Measurement {
 /// `results/*.csv`; the Python scripts write the same columns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
-    /// "image", "audio" or "data".
+    /// "image", "audio", "data" or "document".
     pub class: String,
     /// Primateria format name: "jpeg", "flac", "json"...
     pub format: String,

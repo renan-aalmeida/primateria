@@ -21,7 +21,7 @@ CSV_HEADER = "class,format,op,input,file_bytes,work,work_unit,lib,median_ns,runs
 LIB = "c:libsndfile"
 INPUT = "music"
 # (file extension, Primateria format name)
-DECODE = [("wav", "wav"), ("aiff", "aiff"), ("flac", "flac"), ("mp3", "mp3"), ("ogg", "vorbis")]
+DECODE = [("wav", "wav"), ("aiff", "aiff"), ("flac", "flac"), ("mp3", "mp3"), ("ogg", "vorbis"), ("opus", "opus")]
 ENCODE = [("wav", "WAV"), ("flac", "FLAC"), ("aiff", "AIFF")]
 
 
@@ -73,7 +73,9 @@ def main():
         except sf.LibsndfileError as e:
             print(f"{ext}: libsndfile cannot read it ({e}); skipped", file=sys.stderr)
             continue
-        if fmt in ("mp3", "vorbis"):
+        if fmt == "opus":
+            note = f"libsndfile frames {pcm.shape[0]} at 48 kHz"
+        elif fmt in ("mp3", "vorbis"):
             note = f"libsndfile frames {pcm.shape[0]} vs wav {source.shape[0]}"
         elif fmt != "wav":
             note = "libsndfile exact vs wav" if np.array_equal(pcm, source) else "libsndfile MISMATCH vs wav"

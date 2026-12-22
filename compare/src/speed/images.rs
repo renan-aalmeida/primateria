@@ -1,5 +1,6 @@
-//! Speed rows for the images class: Primateria against `image` 0.25. Pillow, the C
-//! reference, is `py/pillow_bench.py` with the same cases.
+//! Speed rows for the images class: Primateria against `image` 0.25, `resvg` for
+//! SVG and `icns` for ICNS. Pillow and libheif, the C references, are in
+//! `py/pillow_bench.py` with the same cases.
 //!
 //! Decode: every file in `inputs/images/`. Encode: kodim23 and large, each
 //! library from its own decoding of the `.png`. Before timing, the decode note
@@ -11,6 +12,7 @@ use std::io::Cursor;
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageFormat, ImageResult, RgbaImage};
 use primateria::{EncodeOptions, FormatId, Limits, Object, PixelFormat, Registry};
+use resvg::{tiny_skia, usvg};
 
 use crate::{measure, read_input, Measurement, Row};
 
@@ -58,8 +60,120 @@ pub fn run(quick: bool) -> Vec<Row> {
     }
     for name in ["kodim23", "large"] {
         rows.extend(encode(&reg, name, quick));
+        rows.push(encode_lossy_webp(&reg, name, quick));
     }
+    rows.extend(INPUTS.map(|name| decode_heic(&reg, name, quick)));
+    rows.extend(svg(&reg, quick));
+    rows.extend(icns(&reg, quick));
     rows
+}
+
+/// One side of a case that is not between Primateria and `image`.
+fn side(ids: [&str; 3], size: usize, px: u64, lib: &str, m: &Measurement) -> Row {
+    let [format, op, input] = ids;
+    Row::new("image", format, op, input, size, px, "px", lib, m)
+}
+
+/// Against libheif, in `py/pillow_bench.py`.
+fn decode_heic(reg: &Registry, name: &str, quick: bool) -> Row {
+    let bytes = read_input(&format!("images/{name}.heic"));
+    let decode = || reg.decode_from(&bytes, FormatId::Heic, &Limits::default());
+    let px = pixels(&decode().expect("primateria decodes the heic"));
+    let m = measure(quick, decode);
+    side(["heic", "decode", name], bytes.len(), px, "primateria", &m)
+}
+
+/// Against libwebp, in `py/pillow_bench.py`: `image` writes lossless files only.
+fn encode_lossy_webp(reg: &Registry, name: &str, quick: bool) -> Row {
+    let png = read_input(&format!("images/{name}.png"));
+    let source = reg
+        .decode_from(&png, FormatId::Png, &Limits::default())
+        .expect("primateria decodes the png source");
+    let encoder = reg.encoder(FormatId::Webp).expect("webp encoder");
+    let opts = EncodeOptions::default().with_quality(80);
+    let out = encoder.encode(&source, &opts).expect("lossy webp");
+    let m = measure(quick, || encoder.encode(&source, &opts));
+    let ids = ["webp", "encode", &format!("{name}.lossy")];
+    side(ids, out.len(), pixels(&source), "primateria", &m)
+        .note(format!("primateria: q80 / {} bytes", out.len()))
+}
+
+fn svg(reg: &Registry, quick: bool) -> Vec<Row> {
+    let bytes = read_input("images/drawing.svg");
+    let ours = || reg.decode_from(&bytes, FormatId::Svg, &Limits::default());
+    let theirs = || {
+        let tree = usvg::Tree::from_data(
+            &bytes,
+            &usvg::Options::default(),
+            &usvg::Resolvers::default(),
+        )
+        .unwrap();
+        let size = tree.size().to_int_size();
+        let mut pixmap = tiny_skia::Pixmap::new(size.width(), size.height()).unwrap();
+        resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
+        pixmap
+    };
+    let (image, pixmap) = (ours().expect("primateria draws the svg"), theirs());
+    // The background is opaque, so premultiplied is the same as not.
+    let drawn = RgbaImage::from_raw(pixmap.width(), pixmap.height(), pixmap.data().to_vec());
+    let note = equality(&primateria_rgba(&image), &drawn.unwrap(), false);
+    let (ids, px) = (["svg", "decode", "drawing"], pixels(&image));
+    let m = measure(quick, ours);
+    let first = side(ids, bytes.len(), px, "primateria", &m).note(note);
+    let m = measure(quick, theirs);
+    vec![first, side(ids, bytes.len(), px, "resvg", &m)]
+}
+
+/// The largest picture of an icon, and an icon of one picture.
+fn icns(reg: &Registry, quick: bool) -> Vec<Row> {
+    let bytes = read_input("images/icon.icns");
+    let ours = || reg.decode_from(&bytes, FormatId::Icns, &Limits::default());
+    let read = |bytes: &[u8]| {
+        let family = icns::IconFamily::read(bytes).unwrap();
+        let largest = |kind: &icns::IconType| kind.pixel_width();
+        let kind = family.available_icons().into_iter().max_by_key(largest);
+        family.get_icon_with_type(kind.unwrap()).unwrap()
+    };
+    let write = |image: &icns::Image| {
+        let (mut family, mut out) = (icns::IconFamily::new(), Vec::new());
+        family.add_icon(image).unwrap();
+        family.write(&mut out).unwrap();
+        out
+    };
+    let rgba = |image: &icns::Image| {
+        let rgba = image.convert_to(icns::PixelFormat::RGBA);
+        RgbaImage::from_raw(image.width(), image.height(), rgba.into_data().into_vec()).unwrap()
+    };
+    let (object, image) = (ours().expect("primateria decodes the icon"), read(&bytes));
+    let px = pixels(&object);
+    let source = primateria_rgba(&object);
+    let ids = ["icns", "decode", "icon"];
+    let m = measure(quick, ours);
+    let note = equality(&source, &rgba(&image), true);
+    let mut rows = vec![side(ids, bytes.len(), px, "primateria", &m).note(note)];
+    let m = measure(quick, || read(&bytes));
+    rows.push(side(ids, bytes.len(), px, "icns", &m));
+
+    let ids = ["icns", "encode", "icon"];
+    let encoder = reg.encoder(FormatId::Icns).expect("icns encoder");
+    let encode = || encoder.encode(&object, &EncodeOptions::default());
+    let out = encode().expect("icon");
+    let check = |lib: &str, out: &[u8]| {
+        format!(
+            "{lib}: round trip {}",
+            equality(&rgba(&read(out)), &source, true)
+        )
+    };
+    let m = measure(quick, encode);
+    rows.push(side(ids, out.len(), px, "primateria", &m).note(check("primateria", &out)));
+    let out = write(&image);
+    let m = measure(quick, || write(&image));
+    rows.push(side(ids, out.len(), px, "icns", &m).note(check("icns", &out)));
+    rows
+}
+
+fn pixels(object: &Object) -> u64 {
+    object.as_image().expect("image").buffer.pixel_count()
 }
 
 /// Primateria and `image` ids for an extension such as "jpg" or "jpeg".
@@ -125,11 +239,14 @@ fn encode(reg: &Registry, name: &str, quick: bool) -> Vec<Row> {
         .expect("image decodes the png source");
     let source = img.to_rgba8();
     let px = u64::from(img.width()) * u64::from(img.height());
-    // Only JPEG reads the quality.
-    let opts = EncodeOptions::default().with_quality(90);
     let mut rows = Vec::new();
     for (ext, lossless, primateria_setting, image_setting) in ENCODES {
         let (id, fmt) = ids(ext);
+        // A quality makes a WebP lossy.
+        let opts = match lossless {
+            true => EncodeOptions::default(),
+            false => EncodeOptions::default().with_quality(90),
+        };
         let enc = reg.encoder(id).expect("primateria encoder");
         let outputs = [
             (

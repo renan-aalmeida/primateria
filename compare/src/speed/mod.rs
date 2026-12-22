@@ -5,4 +5,5 @@
 
 pub mod audio;
 pub mod data;
+pub mod documents;
 pub mod images;
