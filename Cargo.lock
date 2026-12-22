@@ -407,6 +407,7 @@ dependencies = [
  "primateria-format-tga",
  "primateria-format-tiff",
  "primateria-format-toml",
+ "primateria-format-vobject",
  "primateria-format-vorbis",
  "primateria-format-wav",
  "primateria-format-webp",
@@ -688,6 +689,13 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-toml"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-vobject"
 version = "0.1.0"
 dependencies = [
  "primateria-core",

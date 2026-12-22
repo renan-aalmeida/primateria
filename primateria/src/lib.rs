@@ -445,6 +445,34 @@ pub fn registry() -> Registry {
             );
     }
 
+    #[cfg(feature = "vcf")]
+    {
+        registry
+            .register_probe(FormatId::Vcf, Box::new(primateria_format_vobject::VcfProbe))
+            .register_decoder(
+                FormatId::Vcf,
+                Box::new(primateria_format_vobject::VcfDecoder),
+            )
+            .register_encoder(
+                FormatId::Vcf,
+                Box::new(primateria_format_vobject::VcfEncoder),
+            );
+    }
+
+    #[cfg(feature = "ics")]
+    {
+        registry
+            .register_probe(FormatId::Ics, Box::new(primateria_format_vobject::IcsProbe))
+            .register_decoder(
+                FormatId::Ics,
+                Box::new(primateria_format_vobject::IcsDecoder),
+            )
+            .register_encoder(
+                FormatId::Ics,
+                Box::new(primateria_format_vobject::IcsEncoder),
+            );
+    }
+
     #[cfg(feature = "tsv")]
     {
         registry

@@ -67,6 +67,8 @@ copy_fixtures cbor 'cbor-*.cbor'
 copy_fixtures au 'au-*.au'
 copy_fixtures vorbis 'vorbis-*.ogg'
 copy_fixtures mp3  'mp3-*.mp3'
+copy_fixtures ics 'ics-*.ics'
+copy_fixtures vcf 'vcf-*.vcf'
 copy_fixtures ass 'ass-*.ass'
 copy_fixtures ass 'ssa-*.ssa'
 
