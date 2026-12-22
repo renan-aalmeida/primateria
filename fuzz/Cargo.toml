@@ -52,6 +52,7 @@ primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
 primateria-format-mp4 = { path = "../formats/mp4" }
 primateria-format-aac = { path = "../formats/aac" }
+primateria-format-opus = { path = "../formats/opus" }
 
 [profile.release]
 debug = 1
@@ -332,6 +333,13 @@ bench = false
 [[bin]]
 name = "aac"
 path = "fuzz_targets/aac.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opus"
+path = "fuzz_targets/opus.rs"
 test = false
 doc = false
 bench = false

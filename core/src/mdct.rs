@@ -1,5 +1,5 @@
-//! The inverse MDCT, and the overlap-add of its blocks, as Vorbis and AAC use
-//! them.
+//! The inverse MDCT, and the overlap-add of its blocks, as Vorbis, AAC and Opus
+//! use them.
 
 use std::f64::consts::PI;
 
@@ -38,33 +38,43 @@ pub struct Imdct {
     pre: Vec<Complex>,
     /// `e^(-i pi (k + 1/4) / (n/2))`, k < n/4.
     post: Vec<Complex>,
-    /// `e^(-2 pi i k / (n/4))`, k < n/8: the FFT's roots.
+    /// `e^(-2 pi i k / (n/4))`: the FFT's roots, k < n/8, or all of them when
+    /// `odd` is not 1.
     roots: Vec<Complex>,
-    /// Bit reversal of `log2(n/4)` bits.
+    /// Where the FFT takes each value: with `n/4` = `odd` 2^b, the b bits that
+    /// say which group of `odd` values, reversed.
     reverse: Vec<usize>,
+    /// 1 or 15.
+    odd: usize,
     /// Scratch: the FFT data and the DCT-IV output.
     z: Vec<Complex>,
     dct: Vec<f32>,
 }
 
 impl Imdct {
-    /// The tables for blocks of `n` samples. `n` is a power of two of at least 64.
+    /// The tables for blocks of `n` samples. `n` is a power of two of at least 64,
+    /// or 15 times one of at least 8.
     pub fn new(n: usize) -> Self {
         let m = (n / 2) as f64;
         let q = n / 4;
         let bits = q.trailing_zeros();
+        let odd = q >> bits;
         Imdct {
             n,
             pre: (0..q).map(|k| twiddle(PI * k as f64 / m)).collect(),
             post: (0..q)
                 .map(|k| twiddle(PI * (k as f64 + 0.25) / m))
                 .collect(),
-            roots: (0..q / 2)
+            roots: (0..if odd == 1 { q / 2 } else { q })
                 .map(|k| twiddle(2.0 * PI * k as f64 / q as f64))
                 .collect(),
             reverse: (0..q)
-                .map(|k| k.reverse_bits() >> (usize::BITS - bits))
+                .map(|k| {
+                    let (group, place) = (k % (1 << bits), k >> bits);
+                    (group.reverse_bits() >> (usize::BITS - bits)) * odd + place
+                })
                 .collect(),
+            odd,
             z: vec![Complex::default(); q],
             dct: vec![0.0; n / 2],
         }
@@ -81,7 +91,23 @@ impl Imdct {
             };
             z[self.reverse[k]] = t.mul(self.pre[k]);
         }
-        let mut size = 2;
+        if self.odd > 1 {
+            // The plain sum: a small part of the work at this size.
+            let mut group = [Complex::default(); 15];
+            for values in z.chunks_exact_mut(self.odd) {
+                group.copy_from_slice(values);
+                for (k, value) in values.iter_mut().enumerate() {
+                    let mut sum = Complex::default();
+                    for (i, v) in group.iter().enumerate() {
+                        let t = v.mul(self.roots[i * k % self.odd * (q / self.odd)]);
+                        sum.re += t.re;
+                        sum.im += t.im;
+                    }
+                    *value = sum;
+                }
+            }
+        }
+        let mut size = 2 * self.odd;
         while size <= q {
             let half = size / 2;
             let step = q / size;
@@ -146,7 +172,7 @@ mod tests {
 
     #[test]
     fn matches_the_direct_formula() {
-        for n in [64, 256, 2048] {
+        for n in [64, 256, 2048, 240, 480, 960, 1920] {
             let mut seed = 0x1234_5678u32;
             let spectrum: Vec<f32> = (0..n / 2)
                 .map(|_| {

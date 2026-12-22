@@ -227,6 +227,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-opus"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-pcx"
 version = "0.1.0"
 dependencies = [
@@ -373,6 +380,7 @@ dependencies = [
  "primateria-format-mp4",
  "primateria-format-msgpack",
  "primateria-format-office",
+ "primateria-format-opus",
  "primateria-format-pcx",
  "primateria-format-pdf",
  "primateria-format-plist",

@@ -5,7 +5,7 @@
 //!
 //! Decoding reads the first logical bitstream of an Ogg file: pages are
 //! CRC-checked, packets may span pages, pages of other multiplexed streams
-//! are skipped and a chained file is `UnsupportedFeature("vorbis: chained Ogg
+//! are skipped and a chained file is `UnsupportedFeature("ogg: chained
 //! streams")`. Vorbis I is decoded in full except floor type 0, which no
 //! encoder in use writes: `UnsupportedFeature("vorbis: floor 0")`.
 //!
@@ -20,7 +20,6 @@ mod decoder;
 mod floor;
 mod header;
 mod mapping;
-mod ogg;
 mod probe;
 mod residue;
 mod window;

@@ -193,10 +193,7 @@ fn a_page_crc_mismatch_is_corrupt() {
         let (start, len) = *pages(&file).last().unwrap();
         file[start + len - 1] ^= 0x01;
         assert!(
-            matches!(
-                decode(&file),
-                Err(Error::Corrupt("vorbis: Ogg page CRC mismatch"))
-            ),
+            matches!(decode(&file), Err(Error::Corrupt("ogg: page CRC mismatch"))),
             "{name}"
         );
     }
@@ -209,7 +206,7 @@ fn chained_streams_are_unsupported() {
     chained.extend_from_slice(&short);
     assert!(matches!(
         decode(&chained),
-        Err(Error::UnsupportedFeature("vorbis: chained Ogg streams"))
+        Err(Error::UnsupportedFeature("ogg: chained streams"))
     ));
 }
 

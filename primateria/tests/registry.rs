@@ -57,6 +57,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::M4a);
     #[cfg(feature = "aac")]
     ids.push(FormatId::Aac);
+    #[cfg(feature = "opus")]
+    ids.push(FormatId::Opus);
     #[cfg(feature = "json")]
     ids.push(FormatId::Json);
     #[cfg(feature = "yaml")]
@@ -132,6 +134,7 @@ fn registry_lists_every_enabled_format() {
     feature = "au",
     feature = "m4a",
     feature = "aac",
+    feature = "opus",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -162,7 +165,10 @@ fn default_features_register_every_format() {
     assert_eq!(registry.formats(), FormatId::ALL);
     for &id in FormatId::ALL {
         assert!(registry.decoder(id).is_some(), "decoder for {id}");
-        let decode_only = matches!(id, FormatId::Vorbis | FormatId::Aac | FormatId::Pdf);
+        let decode_only = matches!(
+            id,
+            FormatId::Vorbis | FormatId::Aac | FormatId::Opus | FormatId::Pdf
+        );
         assert_eq!(
             registry.encoder(id).is_some(),
             !decode_only,
@@ -192,6 +198,7 @@ fn default_features_register_every_format() {
     feature = "au",
     feature = "m4a",
     feature = "aac",
+    feature = "opus",
     feature = "json",
     feature = "yaml",
     feature = "toml",

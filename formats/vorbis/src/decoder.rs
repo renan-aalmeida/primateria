@@ -2,6 +2,7 @@
 //! count, the channel reorder and the conversion to i16.
 
 use primateria_core::mdct::{overlap, Imdct};
+use primateria_core::ogg::{demux, Packet, Page, Stream};
 use primateria_core::{
     Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
@@ -9,7 +10,6 @@ use primateria_core::{
 use crate::bits::{ilog, BitReader};
 use crate::header::{check_comment, parse_ident, parse_setup, Ident, Setup};
 use crate::mapping::decouple;
-use crate::ogg::{demux, Packet, Page, Stream};
 use crate::window::slope;
 
 /// `REORDER[n - 3][j]` is the Vorbis channel written to output channel `j`

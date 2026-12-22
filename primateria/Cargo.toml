@@ -11,7 +11,7 @@ keywords = ["converter", "conversion", "file-format", "image", "audio"]
 categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "json", "yaml", "toml", "ini", "srt", "vtt", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "markdown", "html", "text", "docx", "odt", "epub", "pdf"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "json", "yaml", "toml", "ini", "srt", "vtt", "csv", "tsv", "xml", "jsonl", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "markdown", "html", "text", "docx", "odt", "epub", "pdf"]
 png = ["dep:primateria-format-png"]
 webp = ["dep:primateria-format-webp"]
 jpeg = ["dep:primateria-format-jpeg"]
@@ -32,6 +32,7 @@ vorbis = ["dep:primateria-format-vorbis"]
 au = ["dep:primateria-format-au"]
 m4a = ["dep:primateria-format-mp4"]
 aac = ["dep:primateria-format-aac"]
+opus = ["dep:primateria-format-opus"]
 json = ["dep:primateria-format-json"]
 yaml = ["dep:primateria-format-yaml"]
 toml = ["dep:primateria-format-toml"]
@@ -74,6 +75,7 @@ primateria-format-wav = { workspace = true, optional = true }
 primateria-format-aiff = { workspace = true, optional = true }
 primateria-format-flac = { workspace = true, optional = true }
 primateria-format-aac = { workspace = true, optional = true }
+primateria-format-opus = { workspace = true, optional = true }
 primateria-format-mp3 = { workspace = true, optional = true }
 primateria-format-mp4 = { workspace = true, optional = true }
 primateria-format-vorbis = { workspace = true, optional = true }

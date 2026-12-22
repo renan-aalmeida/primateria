@@ -30,6 +30,7 @@ use primateria_wasm::{convert_bytes, probe_bytes};
     feature = "au",
     feature = "m4a",
     feature = "aac",
+    feature = "opus",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -116,6 +117,7 @@ fn convert_target_is_case_insensitive() {
     feature = "au",
     feature = "m4a",
     feature = "aac",
+    feature = "opus",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -149,8 +151,8 @@ fn formats_contains_all_default_formats() {
         [
             "aac", "aiff", "au", "bmp", "bson", "cbor", "csv", "docx", "epub", "flac", "gif",
             "html", "ico", "ini", "jpeg", "json", "jsonl", "m4a", "markdown", "mp3", "msgpack",
-            "ods", "odt", "pcx", "pdf", "plist", "png", "pnm", "psd", "qoi", "srt", "text", "tga",
-            "tiff", "toml", "tsv", "vorbis", "vtt", "wav", "webp", "xlsx", "xml", "yaml"
+            "ods", "odt", "opus", "pcx", "pdf", "plist", "png", "pnm", "psd", "qoi", "srt", "text",
+            "tga", "tiff", "toml", "tsv", "vorbis", "vtt", "wav", "webp", "xlsx", "xml", "yaml"
         ]
     );
 }

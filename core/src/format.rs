@@ -42,6 +42,8 @@ pub enum FormatId {
     M4a,
     /// AAC in ADTS frames.
     Aac,
+    /// Opus in Ogg.
+    Opus,
     /// JSON.
     Json,
     /// YAML.
@@ -145,6 +147,7 @@ impl FormatId {
         FormatId::Au,
         FormatId::M4a,
         FormatId::Aac,
+        FormatId::Opus,
         FormatId::Json,
         FormatId::Yaml,
         FormatId::Toml,
@@ -193,6 +196,7 @@ impl FormatId {
             FormatId::Au => "au",
             FormatId::M4a => "m4a",
             FormatId::Aac => "aac",
+            FormatId::Opus => "opus",
             FormatId::Json => "json",
             FormatId::Yaml => "yaml",
             FormatId::Toml => "toml",
@@ -246,6 +250,7 @@ impl FormatId {
             "au" | "snd" => Some(FormatId::Au),
             "m4a" | "m4b" | "mp4" | "m4v" | "mov" => Some(FormatId::M4a),
             "aac" => Some(FormatId::Aac),
+            "opus" => Some(FormatId::Opus),
             "json" => Some(FormatId::Json),
             "yaml" | "yml" => Some(FormatId::Yaml),
             "toml" => Some(FormatId::Toml),
@@ -297,7 +302,8 @@ impl FormatId {
             | FormatId::Vorbis
             | FormatId::Au
             | FormatId::M4a
-            | FormatId::Aac => Class::Audio,
+            | FormatId::Aac
+            | FormatId::Opus => Class::Audio,
             FormatId::Json
             | FormatId::Yaml
             | FormatId::Toml
@@ -381,7 +387,9 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Image, "{name}");
         }
-        for name in ["wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac"] {
+        for name in [
+            "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus",
+        ] {
             assert_eq!(class_of(name), Class::Audio, "{name}");
         }
         for name in [
@@ -393,7 +401,7 @@ mod tests {
         for name in ["markdown", "html", "text", "docx", "odt", "epub", "pdf"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 43);
+        assert_eq!(FormatId::ALL.len(), 44);
     }
 
     #[test]
