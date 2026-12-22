@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use primateria_wasm::{convert_bytes, probe_bytes};
+use primateria_wasm::{convert_bytes, error_code, format_names, probe_bytes, target_names};
 
 #[cfg(all(
     feature = "png",
@@ -92,7 +92,10 @@ fn from_forces_the_source_format() {
 #[cfg(feature = "jpeg")]
 #[test]
 fn probe_jpeg() {
-    assert_eq!(probe_bytes(&fixture("baseline-420.jpg")), Some("jpeg"));
+    assert_eq!(
+        probe_bytes(&fixture("baseline-420.jpg"), None),
+        Some("jpeg")
+    );
 }
 
 #[cfg(feature = "jpeg")]
@@ -199,4 +202,41 @@ fn quality_and_background_reach_the_jpeg_encoder() {
     let white = convert_bytes(&webp, "jpeg", None, None, None).unwrap();
     let black = convert_bytes(&webp, "jpeg", None, Some("000000"), None).unwrap();
     assert_ne!(white, black);
+}
+
+#[cfg(all(feature = "json", feature = "yaml"))]
+#[test]
+fn hint_decides_between_text_formats_only() {
+    // JSON is YAML too, and neither has a signature.
+    assert_eq!(probe_bytes(b"{\"a\": 1}", None), Some("json"));
+    assert_eq!(probe_bytes(b"{\"a\": 1}", Some("yml")), Some("yaml"));
+    assert_eq!(probe_bytes(b"{\"a\": 1}", Some("nope")), Some("json"));
+    // A PNG named .yml is still a PNG.
+    assert_eq!(
+        probe_bytes(&fixture("photo-like.png"), Some("yml")),
+        Some("png")
+    );
+}
+
+// `targets` repeats the rule of `Registry::convert_from`, so check every pair against it: an
+// empty file fails to decode, but only after the class of the target was accepted.
+#[test]
+fn targets_are_the_formats_that_convert_accepts() {
+    let names = format_names();
+    let encodes = |to: &str| target_names(to).contains(&to);
+    for from in &names {
+        let targets = target_names(from);
+        for to in &names {
+            let refused = convert_bytes(b"", to, None, None, Some(from))
+                .is_err_and(|err| error_code(&err) == "class_mismatch");
+            assert_eq!(
+                targets.contains(to),
+                !refused && encodes(to),
+                "{from} to {to}"
+            );
+        }
+    }
+    assert!(target_names("png").contains(&"webp"));
+    assert!(!target_names("png").contains(&"svg"));
+    assert!(target_names("nope").is_empty());
 }

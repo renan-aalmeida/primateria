@@ -1,6 +1,6 @@
 // Pure conversion logic over `primateria::registry()`; native-tested, no wasm-bindgen.
 
-use primateria::{EncodeOptions, Error, FormatId, Limits};
+use primateria::{Class, EncodeOptions, Error, FormatId, Limits};
 
 /// Converts `input` to the format named by `to`.
 ///
@@ -58,8 +58,31 @@ fn parse_hex_rgb(hex: &str) -> Option<[u8; 3]> {
 }
 
 /// Returns the canonical name of the probed format, or `None` if nothing matches.
-pub fn probe_bytes(input: &[u8]) -> Option<&'static str> {
-    primateria::registry().probe(input).map(FormatId::as_str)
+/// `hint`, a format name or file extension, decides between text formats, which have
+/// no signature; an unknown one is ignored.
+pub fn probe_bytes(input: &[u8], hint: Option<&str>) -> Option<&'static str> {
+    primateria::registry()
+        .detect(input, hint.and_then(FormatId::from_name))
+        .map(FormatId::as_str)
+}
+
+/// Returns the canonical names of the formats that a file of format `from` converts to,
+/// itself included when it has an encoder. Empty for an unknown name.
+pub fn target_names(from: &str) -> Vec<&'static str> {
+    let registry = primateria::registry();
+    let Some(from) = FormatId::from_name(from).filter(|id| registry.decoder(*id).is_some()) else {
+        return Vec::new();
+    };
+    registry
+        .formats()
+        .into_iter()
+        .filter(|to| registry.encoder(*to).is_some())
+        // The rule of `Registry::convert_from`: same class, or an image to a PDF page.
+        .filter(|to| {
+            to.class() == from.class() || (from.class() == Class::Image && *to == FormatId::Pdf)
+        })
+        .map(FormatId::as_str)
+        .collect()
 }
 
 /// Returns the canonical names of every format compiled into this build.
@@ -201,13 +224,13 @@ mod tests {
     #[test]
     fn probe_png_signature() {
         let sig = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-        assert_eq!(probe_bytes(&sig), Some("png"));
+        assert_eq!(probe_bytes(&sig, None), Some("png"));
     }
 
     #[test]
     fn probe_garbage_is_none() {
         // Binary, not text: YAML claims any UTF-8 text.
-        assert_eq!(probe_bytes(b"\xffnot an image\x00"), None);
+        assert_eq!(probe_bytes(b"\xffnot an image\x00", None), None);
     }
 
     #[test]
