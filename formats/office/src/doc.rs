@@ -108,6 +108,7 @@ impl<'a> Runs<'a> {
                 let changes = if of_paragraphs {
                     // The length in words, less a byte; or 0, then in words.
                     match rest {
+                        [0] => None,
                         [0, len, rest @ ..] => rest.get(..2 * usize::from(*len)),
                         [len, rest @ ..] => rest.get(..2 * usize::from(*len) - 1),
                         [] => Some(&[][..]),
@@ -707,4 +708,23 @@ fn uses(table: &[u8]) -> HashMap<i32, (i32, HashMap<u32, u64>)> {
         out.insert(list as i32 + 1, (id as i32, starts));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page whose one paragraph has its changes in the last bytes, cut
+    /// before their length ends.
+    #[test]
+    fn paragraph_changes_cut_by_the_end_of_the_page() {
+        let mut page = [0u8; 512];
+        page[8] = 255;
+        page[511] = 1;
+        for len in [0, 1] {
+            page[510] = len;
+            let runs = Runs::new(&page, &[0; 12], true);
+            assert!(matches!(runs, Err(Error::Corrupt(_))), "{len}");
+        }
+    }
 }
