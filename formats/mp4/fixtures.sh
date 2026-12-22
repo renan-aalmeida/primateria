@@ -37,7 +37,20 @@ ff -ss 0.12 -i m4a-s16-stereo.m4a -fflags +bitexact -c copy m4a-edit.m4a
 ff -f lavfi -i "color=red:s=16x16:r=10:d=0.2" -f lavfi -i "aevalsrc=$music:s=44100:d=0.2" -map 0 -map 1 \
     -c:v mpeg4 -fflags +bitexact -flags:v +bitexact "${out[@]}" -sample_fmt s16p mp4-video.mp4
 
-for file in m4a-*.m4a mov-*.mov mp4-*.mp4; do
+# Packets in fragments, two of them.
+ff -f lavfi -i "aevalsrc=$music:s=44100:d=0.1" "${out[@]}" -sample_fmt s16p -movflags frag_keyframe+empty_moov m4a-fragmented.m4a
+
+# AAC, which primateria/tests/m4a_aac.rs decodes: a lone track, one cut without
+# decoding, and one in fragments beside a video track.
+aac=(-fflags +bitexact -flags:a +bitexact -c:a aac)
+ff -f lavfi -i "sine=440:r=44100:d=0.05" "${aac[@]}" aac-mono.m4a
+ff -f lavfi -i "aevalsrc=$music:s=44100:d=0.4" "${aac[@]}" whole.m4a
+ff -ss 0.123 -i whole.m4a -t 0.2 -fflags +bitexact -c copy aac-cut.m4a
+rm whole.m4a
+ff -f lavfi -i "color=red:s=16x16:r=10:d=0.4" -f lavfi -i "aevalsrc=$music:s=48000:d=0.4" -map 0 -map 1 \
+    -c:v mpeg4 -g 1 -flags:v +bitexact "${aac[@]}" -movflags frag_keyframe+empty_moov+default_base_moof aac-fragmented.mp4
+
+for file in m4a-*.m4a mov-*.mov mp4-*.mp4 aac-*.m4a aac-*.mp4; do
     case "$(ffprobe -v error -select_streams a:0 -show_entries stream=bits_per_raw_sample -of csv=p=0 "$file")" in
         24) fmt=s24le ;;
         *) fmt=s16le ;;
@@ -45,7 +58,5 @@ for file in m4a-*.m4a mov-*.mov mp4-*.mp4; do
     ff -i "$file" -map 0:a -f "$fmt" "${file%.*}.raw"
 done
 
-# Not read: AAC, a fragmented file, a file with no sound.
-ff -f lavfi -i "sine=440:r=44100:d=0.05" -fflags +bitexact -flags:a +bitexact -c:a aac unsupported-aac.m4a
-ff -f lavfi -i "aevalsrc=$music:s=44100:d=0.1" "${out[@]}" -sample_fmt s16p -movflags frag_keyframe+empty_moov unsupported-fragmented.m4a
+# A file with no sound.
 ff -f lavfi -i "color=red:s=16x16:r=10:d=0.2" -c:v mpeg4 -fflags +bitexact -flags:v +bitexact unsupported-silent.mp4

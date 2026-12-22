@@ -8,7 +8,7 @@ Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
-| `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation |
+| `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the inverse MDCT that Vorbis and AAC share |
 | `primateria-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
 | `primateria-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L encode |
 | `primateria-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
@@ -25,7 +25,8 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
 | `primateria-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
 | `primateria-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode; MPEG-1 constant-bitrate encode |
-| `primateria-format-mp4` | `formats/mp4/` | ✅ now | the sound of M4A, MP4 and QuickTime files: Apple Lossless decode and encode |
+| `primateria-format-mp4` | `formats/mp4/` | ✅ now | the sound of M4A, MP4 and QuickTime files: Apple Lossless decode and encode, AAC decode through `primateria-format-aac` |
+| `primateria-format-aac` | `formats/aac/` | ✅ now | AAC-LC decode, in ADTS frames (`.aac`) |
 | `primateria-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
 | `primateria-format-au` | `formats/au/` | ✅ now | Sun/NeXT AU: PCM, 32-bit float, A-law and μ-law decode; PCM and float encode |
 | `primateria-format-json` | `formats/json/` | ✅ now | JSON (strict RFC 8259 decode; `json.dumps`-style encode) and JSON Lines |
@@ -263,10 +264,10 @@ The target format comes from `--to` or the output file extension. The source for
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 96 synthetic real-world files: 47 images, 21 audio files, 20 data files and 8 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 98 synthetic real-world files: 47 images, 23 audio files, 20 data files and 8 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p primateria --test corpus -- --nocapture   # corpus: 96/98 files convert (97%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 98/100 files convert (98%)
 ```
 
 **Fixtures.** `tests/fixtures/` holds 447 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.

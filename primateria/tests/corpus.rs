@@ -28,6 +28,7 @@
     feature = "vorbis",
     feature = "au",
     feature = "m4a",
+    feature = "aac",
     feature = "json",
     feature = "yaml",
     feature = "toml",

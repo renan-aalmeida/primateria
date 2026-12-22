@@ -1,7 +1,5 @@
-//! The inverse MDCT of Vorbis, without scaling:
-//! `y[i] = sum_k X[k] cos(2 pi / n (i + 1/2 + n/4)(k + 1/2))` for `i < n`,
-//! `k < n/2`. It is a DCT-IV of size n/2, unfolded by symmetry, and that
-//! DCT-IV is one complex FFT of size n/4 between two twiddle passes.
+//! The inverse MDCT, and the overlap-add of its blocks, as Vorbis and AAC use
+//! them.
 
 use std::f64::consts::PI;
 
@@ -30,7 +28,11 @@ fn twiddle(angle: f64) -> Complex {
     }
 }
 
-pub(crate) struct Imdct {
+/// The inverse MDCT of blocks of `n` samples, without scaling:
+/// `y[i] = sum_k X[k] cos(2 pi / n (i + 1/2 + n/4)(k + 1/2))` for `i < n`,
+/// `k < n/2`. It is a DCT-IV of size n/2, unfolded by symmetry, and that
+/// DCT-IV is one complex FFT of size n/4 between two twiddle passes.
+pub struct Imdct {
     n: usize,
     /// `e^(-i pi k / (n/2))`, k < n/4.
     pre: Vec<Complex>,
@@ -46,8 +48,8 @@ pub(crate) struct Imdct {
 }
 
 impl Imdct {
-    /// `n` is a power of two of at least 64.
-    pub(crate) fn new(n: usize) -> Self {
+    /// The tables for blocks of `n` samples. `n` is a power of two of at least 64.
+    pub fn new(n: usize) -> Self {
         let m = (n / 2) as f64;
         let q = n / 4;
         let bits = q.trailing_zeros();
@@ -69,7 +71,7 @@ impl Imdct {
     }
 
     /// `spectrum` holds n/2 coefficients; `out` gets n samples.
-    pub(crate) fn inverse(&mut self, spectrum: &[f32], out: &mut [f32]) {
+    pub fn inverse(&mut self, spectrum: &[f32], out: &mut [f32]) {
         let (n, m, q) = (self.n, self.n / 2, self.n / 4);
         let z = &mut self.z;
         for k in 0..q {
@@ -120,6 +122,24 @@ impl Imdct {
     }
 }
 
+/// Writes the `previous.len() / 2 + current.len() / 2` samples between the
+/// centres of two blocks: `previous` is the earlier block's right half
+/// (n_prev / 2 samples), `current` the new block's left half (n / 2) and
+/// `slope` the rising slope for `min(n_prev, n) / 2` samples.
+pub fn overlap(previous: &[f32], current: &[f32], slope: &[f32], out: &mut [f32]) {
+    let half = slope.len();
+    // Where the overlap starts in each half: past the flat part of the larger
+    // block's window.
+    let a = previous.len() / 2 - half / 2;
+    let b = current.len() / 2 - half / 2;
+    out[..a].copy_from_slice(&previous[..a]);
+    for i in 0..half {
+        out[a + i] = previous[a + i] * slope[half - 1 - i] + current[b + i] * slope[i];
+    }
+    let start = b + half;
+    out[a + half..a + half + b].copy_from_slice(&current[start..]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,5 +172,27 @@ mod tests {
             }
             assert!(worst < 1e-4 * (n as f64).sqrt(), "n = {n}: off by {worst}");
         }
+    }
+
+    #[test]
+    fn overlap_places_the_slope_between_unequal_blocks() {
+        let w = [0.2f32, 0.5, 0.8, 0.9];
+        // Long (16) then short (8): 4 + 2 samples, the first 2 flat.
+        let previous = [1.0f32; 8];
+        let current = [2.0f32; 4];
+        let mut out = [0.0f32; 6];
+        overlap(&previous, &current, &w, &mut out);
+        assert_eq!(out[..2], [1.0, 1.0]);
+        for i in 0..4 {
+            assert_eq!(out[2 + i], w[3 - i] + 2.0 * w[i]);
+        }
+        // Short then long: the slope first, then the long block's flat part.
+        let previous = [1.0f32; 4];
+        let current = [2.0f32; 8];
+        overlap(&previous, &current, &w, &mut out);
+        for i in 0..4 {
+            assert_eq!(out[i], w[3 - i] + 2.0 * w[i]);
+        }
+        assert_eq!(out[4..], [2.0, 2.0]);
     }
 }
