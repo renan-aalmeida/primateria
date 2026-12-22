@@ -52,6 +52,7 @@ primateria-format-plist = { path = "../formats/plist" }
 primateria-format-office = { path = "../formats/office" }
 primateria-format-pdf = { path = "../formats/pdf" }
 primateria-format-jupyter = { path = "../formats/jupyter" }
+primateria-format-eml = { path = "../formats/eml" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
 primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
@@ -464,6 +465,13 @@ bench = false
 [[bin]]
 name = "mobi"
 path = "fuzz_targets/mobi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "eml"
+path = "fuzz_targets/eml.rs"
 test = false
 doc = false
 bench = false

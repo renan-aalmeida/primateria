@@ -336,7 +336,7 @@ fn formats_lists_compiled_formats() {
          wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\nau\taudio\nm4a\taudio\naac\taudio\nopus\taudio\n\
          json\tdata\nyaml\tdata\ntoml\tdata\nini\tdata\nsrt\tdata\nvtt\tdata\nass\tdata\nvcf\tdata\nics\tdata\ncsv\tdata\ntsv\tdata\nxml\tdata\n\
          jsonl\tdata\njson5\tdata\nmsgpack\tdata\ncbor\tdata\nbson\tdata\nplist\tdata\nxlsx\tdata\nods\tdata\nxls\tdata\n\
-         markdown\tdocument\nhtml\tdocument\ntext\tdocument\nadoc\tdocument\ndocx\tdocument\nodt\tdocument\nrtf\tdocument\ndoc\tdocument\npptx\tdocument\nodp\tdocument\nepub\tdocument\nmobi\tdocument\npdf\tdocument\nipynb\tdocument\n"
+         markdown\tdocument\nhtml\tdocument\ntext\tdocument\nadoc\tdocument\ndocx\tdocument\nodt\tdocument\nrtf\tdocument\ndoc\tdocument\npptx\tdocument\nodp\tdocument\nepub\tdocument\nmobi\tdocument\npdf\tdocument\nipynb\tdocument\neml\tdocument\n"
     );
 }
 

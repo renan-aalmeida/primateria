@@ -776,5 +776,12 @@ pub fn registry() -> Registry {
             );
     }
 
+    #[cfg(feature = "eml")]
+    {
+        registry
+            .register_probe(FormatId::Eml, Box::new(primateria_format_eml::EmlProbe))
+            .register_decoder(FormatId::Eml, Box::new(primateria_format_eml::EmlDecoder));
+    }
+
     registry
 }
