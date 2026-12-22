@@ -10,7 +10,7 @@ Workspace layout. Every crate below exists in this repository.
 |---|---|---|---|
 | `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the Ogg pages that Vorbis and Opus share, the inverse MDCT that both share with AAC |
 | `primateria-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
-| `primateria-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L encode |
+| `primateria-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L and VP8 + `ALPH` encode |
 | `primateria-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
 | `primateria-format-bmp` | `formats/bmp/` | ✅ now | 1/4/8/16/24/32-bpp and embedded JPEG/PNG decode; 32-bpp V4 encode |
 | `primateria-format-gif` | `formats/gif/` | ✅ now | First-frame GIF87a/GIF89a decode; single-frame GIF89a encode |
@@ -131,7 +131,7 @@ Decode **and** encode.
 - `WebpDecoder` reads still images: `VP8L` (lossless), `VP8 ` (a lossy key frame, RFC 6386) and `VP8X` with an `ALPH` alpha plane (raw or VP8L-coded, any of the four filters). Output is `PixelFormat::Rgba8`. The first `EXIF` chunk of a `VP8X` file fills `meta.exif` and `meta.orientation`, and its first `ICCP` chunk `meta.icc`; `XMP ` and unknown chunks are skipped.
 - Lossy output matches `image` (image-webp) byte for byte on the 13 lossy fixtures and on a 3840×2160 ffmpeg/libwebp file.
 - Animation (`ANIM`, `ANMF` or the `VP8X` animation flag) is `UnsupportedFeature("webp: animation")`.
-- `WebpEncoder` writes lossless `VP8L` from any `PixelFormat`. There is no lossy encoder. With `meta.exif` or an RGB `meta.icc` the file becomes `VP8X` (ICC, alpha and EXIF flags) with `ICCP` before and `EXIF` after the `VP8L` chunk.
+- `WebpEncoder` writes lossless `VP8L` from any `PixelFormat`, or a lossy `VP8 ` key frame when `EncodeOptions::quality()` is set: every macroblock takes the prediction with the least error for its bits, and a second pass codes with the token probabilities the first one found. Lossy files hold sides up to 16,383 pixels and keep alpha exactly, in an `ALPH` chunk. With `meta.exif`, an RGB `meta.icc` or lossy alpha the file becomes `VP8X` (ICC, alpha and EXIF flags) with `ICCP` before and `EXIF` after the image. `Registry::convert_from` gives a JPEG quality 80 when the options have none.
 
 <details>
 <summary><strong>Decoder internals</strong> — VP8L and VP8</summary>

@@ -526,3 +526,24 @@ fn convert_with_passes_quality_to_the_encoder() {
         default.len()
     );
 }
+
+#[cfg(all(feature = "png", feature = "jpeg", feature = "webp"))]
+#[test]
+fn a_jpeg_becomes_a_lossy_webp_and_a_png_a_lossless_one() {
+    let registry = primateria::registry();
+    let limits = primateria::Limits::default();
+    let to_webp = |bytes: &[u8], opts: &primateria::EncodeOptions| {
+        registry
+            .convert_with(bytes, FormatId::Webp, &limits, opts)
+            .unwrap()
+    };
+    let default = primateria::EncodeOptions::default();
+    let png = fixture("photo-like.png");
+    let jpeg = registry.convert(&png, FormatId::Jpeg).unwrap();
+    assert_eq!(&to_webp(&png, &default)[12..16], b"VP8L");
+    assert_eq!(&to_webp(&jpeg, &default)[12..16], b"VP8 ");
+    assert_eq!(
+        to_webp(&jpeg, &default),
+        to_webp(&jpeg, &default.with_quality(80))
+    );
+}

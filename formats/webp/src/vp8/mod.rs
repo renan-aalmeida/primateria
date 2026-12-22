@@ -1,6 +1,7 @@
-//! VP8 key-frame decoder (RFC 6386), the payload of a `VP8 ` chunk.
+//! VP8 key-frame decoder and encoder (RFC 6386), the payload of a `VP8 ` chunk.
 
 mod bool_decoder;
+mod encoder;
 mod header;
 mod idct;
 mod loop_filter;
@@ -9,6 +10,8 @@ mod tables;
 mod yuv;
 
 use primateria_core::{Error, Limits, Result};
+
+pub(crate) use encoder::encode;
 
 use bool_decoder::BoolDecoder;
 use header::{read_frame_header, FrameHeader, Quant};
@@ -220,12 +223,7 @@ fn read_mb_header(
             left.bmodes[y] = *mode;
         }
     } else {
-        let implied = match luma {
-            V_PRED => B_VE_PRED,
-            H_PRED => B_HE_PRED,
-            TM_PRED => B_TM_PRED,
-            _ => B_DC_PRED,
-        };
+        let implied = implied_sub_mode(luma);
         top.bmodes = [implied; 4];
         left.bmodes = [implied; 4];
     }
@@ -247,6 +245,16 @@ fn read_mb_header(
         luma,
         bmodes,
         chroma,
+    }
+}
+
+/// The sub-block mode that the neighbours of a macroblock predicted whole assume for it.
+fn implied_sub_mode(luma: u8) -> u8 {
+    match luma {
+        V_PRED => B_VE_PRED,
+        H_PRED => B_HE_PRED,
+        TM_PRED => B_TM_PRED,
+        _ => B_DC_PRED,
     }
 }
 
@@ -405,20 +413,7 @@ const CHROMA_STRIDE: usize = 9;
 fn reconstruct(frame: &mut Frame, mbx: usize, mby: usize, mb: &MbHeader, coeffs: &[[i32; 16]; 24]) {
     let stride = frame.mb_w * 16;
     let mut ws = [0u8; LUMA_STRIDE * 17];
-    load_edges(&frame.y, stride, 16, mbx, mby, &mut ws, LUMA_STRIDE);
-    // Pixels above and right of the macroblock, for the right column of 4x4 blocks.
-    if mby == 0 {
-        ws[17..21].fill(127);
-    } else {
-        let above = (mby * 16 - 1) * stride + mbx * 16;
-        if mbx + 1 < frame.mb_w {
-            ws[17..21].copy_from_slice(&frame.y[above + 16..above + 20]);
-        } else {
-            ws[17..21].fill(frame.y[above + 15]);
-        }
-    }
-
-    let block_pos = |i: usize| (1 + (i / 4) * 4) * LUMA_STRIDE + 1 + (i % 4) * 4;
+    load_luma_edges(frame, mbx, mby, &mut ws);
     if mb.luma == B_PRED {
         // Lower rows of 4x4 blocks reuse the top-right pixels from above the macroblock.
         for row in [4, 8, 12] {
@@ -449,6 +444,28 @@ fn reconstruct(frame: &mut Frame, mbx: usize, mby: usize, mb: &MbHeader, coeffs:
             idct::idct_add(block, &mut ws, pos, CHROMA_STRIDE);
         }
         store(plane, stride, 8, mbx, mby, &ws, CHROMA_STRIDE);
+    }
+}
+
+/// Where the 4x4 luma block `i` starts in the workspace.
+fn block_pos(i: usize) -> usize {
+    (1 + (i / 4) * 4) * LUMA_STRIDE + 1 + (i % 4) * 4
+}
+
+/// `load_edges` for luma, and the 4 pixels above and right of the macroblock, for the
+/// right column of 4x4 blocks.
+fn load_luma_edges(frame: &Frame, mbx: usize, mby: usize, ws: &mut [u8; LUMA_STRIDE * 17]) {
+    let stride = frame.mb_w * 16;
+    load_edges(&frame.y, stride, 16, mbx, mby, ws, LUMA_STRIDE);
+    if mby == 0 {
+        ws[17..21].fill(127);
+    } else {
+        let above = (mby * 16 - 1) * stride + mbx * 16;
+        if mbx + 1 < frame.mb_w {
+            ws[17..21].copy_from_slice(&frame.y[above + 16..above + 20]);
+        } else {
+            ws[17..21].fill(frame.y[above + 15]);
+        }
     }
 }
 

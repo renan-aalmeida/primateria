@@ -85,11 +85,7 @@ pub(crate) fn read_frame_header(bd: &mut BoolDecoder<'_>) -> FrameHeader {
     let partitions = 1usize << bd.read_literal(2);
 
     let base_q = bd.read_literal(7) as i32;
-    let y1_dc = bd.read_optional_signed(4);
-    let y2_dc = bd.read_optional_signed(4);
-    let y2_ac = bd.read_optional_signed(4);
-    let uv_dc = bd.read_optional_signed(4);
-    let uv_ac = bd.read_optional_signed(4);
+    let quant_deltas = std::array::from_fn(|_| bd.read_optional_signed(4));
 
     let _refresh_entropy_probs = bd.read_flag();
 
@@ -115,19 +111,12 @@ pub(crate) fn read_frame_header(bd: &mut BoolDecoder<'_>) -> FrameHeader {
     let mut quant = [Quant::default(); 4];
     let mut filter = [[FilterParams::default(); 2]; 4];
     for (segment, (quant, filter)) in quant.iter_mut().zip(filter.iter_mut()).enumerate() {
-        // Like libwebp: segment value, then per-component deltas, clamped once.
         let q = match (segmentation, absolute) {
             (false, _) => base_q,
             (true, true) => segment_quant[segment],
             (true, false) => base_q + segment_quant[segment],
         };
-        let dc = |delta: i32, max: i32| DC_TABLE[(q + delta).clamp(0, max) as usize];
-        let ac = |delta: i32| AC_TABLE[(q + delta).clamp(0, 127) as usize];
-        *quant = Quant {
-            y1: [dc(y1_dc, 127), ac(0)],
-            y2: [dc(y2_dc, 127) * 2, (ac(y2_ac) * 155 / 100).max(8)],
-            uv: [dc(uv_dc, 117), ac(uv_ac)],
-        };
+        *quant = quant_with(q, quant_deltas);
 
         if frame_level == 0 {
             continue;
@@ -164,6 +153,23 @@ pub(crate) fn read_frame_header(bd: &mut BoolDecoder<'_>) -> FrameHeader {
         filter,
         coeff_probs,
         skip_prob,
+    }
+}
+
+/// The factors of quantizer index `q` without per-component deltas.
+pub(super) fn quant_for(q: i32) -> Quant {
+    quant_with(q, [0; 5])
+}
+
+/// `deltas` are for Y1 DC, Y2 DC, Y2 AC, UV DC and UV AC. Like libwebp: clamped once,
+/// after them.
+fn quant_with(q: i32, [y1_dc, y2_dc, y2_ac, uv_dc, uv_ac]: [i32; 5]) -> Quant {
+    let dc = |delta: i32, max: i32| DC_TABLE[(q + delta).clamp(0, max) as usize];
+    let ac = |delta: i32| AC_TABLE[(q + delta).clamp(0, 127) as usize];
+    Quant {
+        y1: [dc(y1_dc, 127), ac(0)],
+        y2: [dc(y2_dc, 127) * 2, (ac(y2_ac) * 155 / 100).max(8)],
+        uv: [dc(uv_dc, 117), ac(uv_ac)],
     }
 }
 

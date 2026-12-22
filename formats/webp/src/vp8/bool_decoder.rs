@@ -1,4 +1,4 @@
-//! Boolean entropy decoder, RFC 6386 section 7.
+//! Boolean entropy coding, RFC 6386 section 7.
 
 /// Reads one byte at a time when the 8-bit decision window runs dry, like libwebp.
 #[derive(Debug, Clone)]
@@ -90,8 +90,7 @@ impl<'a> BoolDecoder<'a> {
     }
 }
 
-/// RFC 6386 section 7.3 encoder, for building test streams.
-#[cfg(test)]
+/// RFC 6386 section 7.3 encoder.
 pub(crate) struct BoolEncoder {
     output: Vec<u8>,
     range: u32,
@@ -99,7 +98,6 @@ pub(crate) struct BoolEncoder {
     bit_count: i32,
 }
 
-#[cfg(test)]
 impl BoolEncoder {
     pub(crate) fn new() -> Self {
         BoolEncoder {
