@@ -1,5 +1,5 @@
 #![deny(unsafe_code)]
-//! Primateria for the browser: `convert`, `probe`, `formats`.
+//! Primateria for the browser: `convert`, `probe`, `formats`, `targets`.
 //!
 //! Build: `cargo build -p primateria-wasm --target wasm32-unknown-unknown --release`
 //!
@@ -17,5 +17,5 @@
 mod convert;
 mod wasm_api;
 
-pub use convert::{convert_bytes, error_code, format_names, probe_bytes};
-pub use wasm_api::{convert, formats, probe};
+pub use convert::{convert_bytes, error_code, format_names, probe_bytes, target_names};
+pub use wasm_api::{convert, formats, probe, targets};

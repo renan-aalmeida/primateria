@@ -3,7 +3,7 @@
 
 use wasm_bindgen::prelude::*;
 
-use crate::convert::{convert_bytes, error_code, format_names, probe_bytes};
+use crate::convert::{convert_bytes, error_code, format_names, probe_bytes, target_names};
 
 /// Converts `input` to the format named by `to`. `quality` (a whole number
 /// 1-100) and `background` (hex `"RRGGBB"`) may be `undefined` for the encoder
@@ -40,9 +40,17 @@ pub fn convert(
 }
 
 /// Returns the canonical name of the probed format, or `undefined` if nothing matches.
+/// `hint`, a format name or file extension such as `"md"`, decides between text formats.
 #[wasm_bindgen]
-pub fn probe(input: &[u8]) -> Option<String> {
-    probe_bytes(input).map(str::to_owned)
+pub fn probe(input: &[u8], hint: Option<String>) -> Option<String> {
+    probe_bytes(input, hint.as_deref()).map(str::to_owned)
+}
+
+/// Returns the canonical names of the formats that a file of format `from` converts to.
+/// Empty for an unknown name.
+#[wasm_bindgen]
+pub fn targets(from: &str) -> Vec<String> {
+    target_names(from).into_iter().map(str::to_owned).collect()
 }
 
 /// Returns the canonical names of every format compiled into this build.
