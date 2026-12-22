@@ -67,6 +67,8 @@ copy_fixtures cbor 'cbor-*.cbor'
 copy_fixtures au 'au-*.au'
 copy_fixtures vorbis 'vorbis-*.ogg'
 copy_fixtures mp3  'mp3-*.mp3'
+copy_fixtures ass 'ass-*.ass'
+copy_fixtures ass 'ssa-*.ssa'
 
 # No PNG fixture is committed (tests/fixtures has none), so derive three seeds
 # through the existing CLI: RGB, palette and alpha-bearing sources.

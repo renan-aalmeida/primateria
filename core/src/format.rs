@@ -58,6 +58,8 @@ pub enum FormatId {
     Srt,
     /// WebVTT subtitles.
     Vtt,
+    /// Advanced SubStation Alpha and SubStation Alpha subtitles.
+    Ass,
     /// CSV.
     Csv,
     /// Tab-separated values.
@@ -167,6 +169,7 @@ impl FormatId {
         FormatId::Ini,
         FormatId::Srt,
         FormatId::Vtt,
+        FormatId::Ass,
         FormatId::Csv,
         FormatId::Tsv,
         FormatId::Xml,
@@ -222,6 +225,7 @@ impl FormatId {
             FormatId::Ini => "ini",
             FormatId::Srt => "srt",
             FormatId::Vtt => "vtt",
+            FormatId::Ass => "ass",
             FormatId::Csv => "csv",
             FormatId::Tsv => "tsv",
             FormatId::Xml => "xml",
@@ -282,6 +286,7 @@ impl FormatId {
             "ini" => Some(FormatId::Ini),
             "srt" => Some(FormatId::Srt),
             "vtt" => Some(FormatId::Vtt),
+            "ass" | "ssa" => Some(FormatId::Ass),
             "csv" => Some(FormatId::Csv),
             "tsv" => Some(FormatId::Tsv),
             "xml" => Some(FormatId::Xml),
@@ -341,6 +346,7 @@ impl FormatId {
             | FormatId::Ini
             | FormatId::Srt
             | FormatId::Vtt
+            | FormatId::Ass
             | FormatId::Csv
             | FormatId::Tsv
             | FormatId::Xml
@@ -440,7 +446,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 50);
+        assert_eq!(FormatId::ALL.len(), 51);
     }
 
     #[test]

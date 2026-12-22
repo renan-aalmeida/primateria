@@ -73,6 +73,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Srt);
     #[cfg(feature = "vtt")]
     ids.push(FormatId::Vtt);
+    #[cfg(feature = "ass")]
+    ids.push(FormatId::Ass);
     #[cfg(feature = "csv")]
     ids.push(FormatId::Csv);
     #[cfg(feature = "tsv")]
@@ -154,6 +156,7 @@ fn registry_lists_every_enabled_format() {
     feature = "ini",
     feature = "srt",
     feature = "vtt",
+    feature = "ass",
     feature = "csv",
     feature = "tsv",
     feature = "xml",
@@ -231,6 +234,7 @@ fn default_features_register_every_format() {
     feature = "ini",
     feature = "srt",
     feature = "vtt",
+    feature = "ass",
     feature = "csv",
     feature = "tsv",
     feature = "xml",

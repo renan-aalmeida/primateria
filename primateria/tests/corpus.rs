@@ -37,6 +37,7 @@
     feature = "ini",
     feature = "srt",
     feature = "vtt",
+    feature = "ass",
     feature = "csv",
     feature = "tsv",
     feature = "xml",
