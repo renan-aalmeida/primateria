@@ -44,7 +44,7 @@ flowchart LR
 
 ## 🗂️ Formats
 
-A file converts to any format of its own class that has an encoder. PNG → WAV is `Error::ClassMismatch`.
+A file converts to any format of its own class that has an encoder, and an image to PDF too. PNG → WAV is `Error::ClassMismatch`.
 
 | Class | Decode and encode | Decode only | Encode only |
 |---|---|---|---|
@@ -135,6 +135,7 @@ prima convert track.wav track.flac                           # lossless
 prima convert config.json config.yaml
 prima convert vendas.xlsx vendas.csv --sheet Março             # one sheet of several, by name or number
 prima convert notes.md notes.html
+prima convert scan.jpg scan.pdf                              # one A4 page, the JPEG as it is
 prima convert data.txt data.yaml --from json                 # name the source format
 prima convert photo.webp out.wav                             # error: cannot convert image to audio
 

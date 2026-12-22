@@ -19,7 +19,7 @@
 //! let yaml = registry.convert(json, FormatId::Yaml)?;
 //! assert_eq!(yaml, b"name: prima\nformats: 40\n");
 //!
-//! // Conversion stays within a class: data never becomes an image.
+//! // Conversion stays within a class, but for images to PDF: data never becomes an image.
 //! let err = registry.convert(json, FormatId::Png).unwrap_err();
 //! assert!(matches!(err, Error::ClassMismatch { from: Class::Data, to: Class::Image }));
 //!

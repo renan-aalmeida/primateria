@@ -103,7 +103,7 @@ pub trait Encoder { fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> 
 
 The registry:
 
-- `convert(input, to)` and `convert_with(input, to, &limits, &opts)` validate the options, check the input length limit, probe, check that the source and `to` share a class (`Error::ClassMismatch`), decode, turn an image upright with `apply_orientation`, then encode. The pictures inside a document that the target cannot show become PNG; more than 16 times `max_pixels` of them is `LimitExceeded("pixels")`. Audio and data pass through untouched. `convert_with_limits(input, &limits, to)` is still there.
+- `convert(input, to)` and `convert_with(input, to, &limits, &opts)` validate the options, check the input length limit, probe, check that the source and `to` share a class (`Error::ClassMismatch`; an image to PDF passes, as a document of that picture), decode, turn an image upright with `apply_orientation`, then encode. The pictures inside a document that the target cannot show become PNG; more than 16 times `max_pixels` of them is `LimitExceeded("pixels")`. Audio and data pass through untouched. `convert_with_limits(input, &limits, to)` is still there.
 - `convert_from(input, from, to, &limits, &opts)` and `decode_from(input, from, &limits)` take the source format instead of probing.
 - `decode(input, &limits)` probes and decodes only; the pixels stay as stored.
 - A missing probe, decoder or encoder is `Error::UnsupportedFormat`.

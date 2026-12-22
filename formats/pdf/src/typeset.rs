@@ -32,7 +32,7 @@ const INSET: f64 = 6.0;
 const NARROWEST: f64 = 120.0;
 /// A pixel of a picture, 96 to the inch, and the most height one gets, which leaves
 /// room for what is around it on a page.
-const PIXEL: f64 = 0.75;
+pub(crate) const PIXEL: f64 = 0.75;
 const TALLEST: f64 = 640.0;
 /// Wider tables show no lines between their columns, which would be a point or two
 /// apart, and as many for each line of text.

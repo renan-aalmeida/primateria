@@ -15,7 +15,7 @@
     feature = "markdown"
 ))]
 
-use primateria::{registry, Block, Error, FormatId, Inline, Limits, Object};
+use primateria::{registry, Block, Class, Error, FormatId, Inline, Limits, Object};
 use primateria_core::picture::{each_image, from_url, kind, to_url, Jpeg};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -140,4 +140,54 @@ fn pictures_to_convert_are_limited_together() {
     };
     assert!(convert(16).is_ok());
     assert!(matches!(convert(17), Err(Error::LimitExceeded("pixels"))));
+}
+
+#[test]
+fn an_image_becomes_a_page() {
+    let jpeg = turned();
+    let pdf = registry().convert(&jpeg, FormatId::Pdf).unwrap();
+    // The file itself, turned as EXIF says: 48 wide and 64 high.
+    assert!(pdf.windows(jpeg.len()).any(|bytes| bytes == jpeg));
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(text.contains("q 0 -48 36 0 279.64 444.94 cm /I0 Do Q"));
+
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/corpus/ok");
+    let mut images = 0;
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let bytes = std::fs::read(&path).unwrap();
+        let hint = path
+            .extension()
+            .and_then(|e| FormatId::from_name(e.to_str()?));
+        let from = registry().detect(&bytes, hint).unwrap();
+        if from.class() != Class::Image {
+            continue;
+        }
+        images += 1;
+        let limits = Limits::default();
+        let image = registry().decode_from(&bytes, from, &limits).unwrap();
+        let buffer = &image.as_image().unwrap().buffer;
+        let (width, height) = (buffer.width, buffer.height);
+        let size = format!("/Width {width} /Height {height} ");
+        let turned = format!("/Width {height} /Height {width} ");
+        let options = primateria::EncodeOptions::default();
+        let pdf = registry().convert_from(&bytes, from, FormatId::Pdf, &limits, &options);
+        let pdf = pdf.unwrap_or_else(|e| panic!("{path:?}: {e}"));
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains(&size) || text.contains(&turned), "{path:?}");
+        assert!(text.contains(" cm /I0 Do Q"), "{path:?}");
+    }
+    assert!(images > 40);
+}
+
+#[test]
+fn other_classes_still_do_not_mix() {
+    let png = fixture("png-rgba8.png");
+    for to in [FormatId::Docx, FormatId::Html, FormatId::Markdown] {
+        let error = registry().convert(&png, to).unwrap_err();
+        assert!(matches!(error, Error::ClassMismatch { .. }), "{to}");
+    }
+    let page = page(&[png]);
+    let error = registry().convert(&page, FormatId::Png).unwrap_err();
+    assert!(matches!(error, Error::ClassMismatch { .. }));
 }

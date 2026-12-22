@@ -63,7 +63,7 @@ convert options:
                          table (CSV, TSV) when the workbook has several
 
 run 'prima formats' to list the formats compiled into this build, with their class
-(a file converts only to formats of its own class)
+(a file converts only to formats of its own class, and an image also to PDF)
 exit codes: 0 ok, 1 conversion error, 2 usage";
 
 /// `argv` excludes the program name.
