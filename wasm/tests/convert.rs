@@ -22,6 +22,7 @@ use primateria_wasm::{convert_bytes, probe_bytes};
     feature = "tga",
     feature = "pcx",
     feature = "psd",
+    feature = "svg",
     feature = "wav",
     feature = "aiff",
     feature = "flac",
@@ -109,6 +110,7 @@ fn convert_target_is_case_insensitive() {
     feature = "tga",
     feature = "pcx",
     feature = "psd",
+    feature = "svg",
     feature = "wav",
     feature = "aiff",
     feature = "flac",
@@ -157,8 +159,8 @@ fn formats_contains_all_default_formats() {
             "aac", "aiff", "au", "bmp", "bson", "cbor", "csv", "doc", "docx", "epub", "flac",
             "gif", "html", "ico", "ini", "jpeg", "json", "jsonl", "m4a", "markdown", "mp3",
             "msgpack", "odp", "ods", "odt", "opus", "pcx", "pdf", "plist", "png", "pnm", "pptx",
-            "psd", "qoi", "rtf", "srt", "text", "tga", "tiff", "toml", "tsv", "vorbis", "vtt",
-            "wav", "webp", "xls", "xlsx", "xml", "yaml"
+            "psd", "qoi", "rtf", "srt", "svg", "text", "tga", "tiff", "toml", "tsv", "vorbis",
+            "vtt", "wav", "webp", "xls", "xlsx", "xml", "yaml"
         ]
     );
 }

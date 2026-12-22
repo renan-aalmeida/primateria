@@ -173,6 +173,40 @@ cp ../../formats/office/tests/fixtures/epub-pandoc.epub "$stage/"
 cp ../../formats/office/tests/fixtures/{xls-libreoffice.xls,doc-libreoffice.doc,rtf-libreoffice.rtf,pptx-pandoc.pptx,odp-libreoffice.odp} "$stage/"
 # A PDF as Typst writes it.
 cp ../../formats/pdf/tests/fixtures/pdf-typst.pdf "$stage/"
+# SVG: an icon drawn with strokes, and a file as Illustrator exports it, with
+# entities in the DOCTYPE, a style sheet, a gradient and a clip path.
+cat > "$stage/svg-icon.svg" <<'DATA'
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+DATA
+cat > "$stage/svg-illustrator.svg" <<'DATA'
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generator: Adobe Illustrator 24.0.1, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
+	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+	<!ENTITY ns_xlink "http://www.w3.org/1999/xlink">
+]>
+<svg version="1.1" id="Layer_1" xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;" x="0px" y="0px"
+	 viewBox="0 0 120 80" style="enable-background:new 0 0 120 80;" xml:space="preserve">
+<style type="text/css">
+	.st0{clip-path:url(#SVGID_2_);fill:url(#SVGID_3_);}
+	.st1{fill:none;stroke:#1D1D1B;stroke-width:4;stroke-miterlimit:10;}
+</style>
+<g>
+	<defs>
+		<rect id="SVGID_1_" x="10" y="10" width="100" height="60"/>
+	</defs>
+	<clipPath id="SVGID_2_">
+		<use xlink:href="#SVGID_1_"  style="overflow:visible;"/>
+	</clipPath>
+	<linearGradient id="SVGID_3_" gradientUnits="userSpaceOnUse" x1="10" y1="40" x2="110" y2="40">
+		<stop  offset="0" style="stop-color:#F9B233"/>
+		<stop  offset="1" style="stop-color:#E6332A"/>
+	</linearGradient>
+	<circle class="st0" cx="60" cy="40" r="42"/>
+</g>
+<rect x="10" y="10" class="st1" width="100" height="60"/>
+</svg>
+DATA
 # Subtitles: a SubRip file and ffmpeg's WebVTT of it.
 cp ../../formats/subtitle/tests/fixtures/srt-crlf.srt ../../formats/subtitle/tests/fixtures/vtt-features.vtt "$stage/"
 # INI: the configparser sample (formats/ini/tests/configparser.ini).

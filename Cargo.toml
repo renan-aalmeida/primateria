@@ -14,6 +14,7 @@ members = [
     "formats/tga",
     "formats/pcx",
     "formats/psd",
+    "formats/svg",
     "formats/wav",
     "formats/aiff",
     "formats/flac",
@@ -68,6 +69,7 @@ primateria-format-qoi = { path = "formats/qoi", version = "0.1.0" }
 primateria-format-tga = { path = "formats/tga", version = "0.1.0" }
 primateria-format-pcx = { path = "formats/pcx", version = "0.1.0" }
 primateria-format-psd = { path = "formats/psd", version = "0.1.0" }
+primateria-format-svg = { path = "formats/svg", version = "0.1.0" }
 primateria-format-wav = { path = "formats/wav", version = "0.1.0" }
 primateria-format-aiff = { path = "formats/aiff", version = "0.1.0" }
 primateria-format-flac = { path = "formats/flac", version = "0.1.0" }

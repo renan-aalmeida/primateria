@@ -21,6 +21,7 @@
     feature = "tga",
     feature = "pcx",
     feature = "psd",
+    feature = "svg",
     feature = "wav",
     feature = "aiff",
     feature = "flac",

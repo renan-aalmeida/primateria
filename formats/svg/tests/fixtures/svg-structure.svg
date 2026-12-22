@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="10 10 200 150" width="300" height="225">
+  <style>
+    .a { fill: seagreen; stroke: currentColor } #b > .c { fill: var(--main, pink) }
+    g[data-x=y] rect { opacity: .5 } rect.a.big { stroke-width: 4px } :hover { fill: red }
+    @media print { * { fill: black } }
+  </style>
+  <defs>
+    <g id="star"><path d="M0-10L3-3L10 0L3 3L0 10L-3 3L-10 0L-3-3z"/><circle r="2" fill="white"/></g>
+    <symbol id="sym" viewBox="0 0 10 10"><rect width="10" height="10" fill="#ccc"/><circle cx="5" cy="5" r="6" fill="currentColor"/></symbol>
+    <rect id="r" width="10" height="10"/>
+  </defs>
+  <g color="maroon"><rect class="a big" x="15" y="15" width="30" height="20"/><g id="b" style="--main: plum"><rect class="c" x="50" y="15" width="30" height="20"/></g></g>
+  <g data-x="y"><rect x="85" y="15" width="30" height="20" fill="blue"/><rect x="100" y="20" width="30" height="20" fill="red"/></g>
+  <g opacity=".5"><rect x="140" y="15" width="30" height="20" fill="blue"/><rect x="155" y="20" width="30" height="20" fill="red"/></g>
+  <use href="#star" x="30" y="60" fill="orange"/><use xlink:href="#star" transform="translate(60 60) rotate(45) scale(1.5)" fill="purple"/>
+  <use href="#sym" x="80" y="45" width="30" height="20" color="navy"/><use href="#sym" x="120" y="45" width="20" height="30" color="tan" style="overflow:visible"/>
+  <use href="#r" x="150" y="50" fill="none" stroke="black"/>
+  <svg x="15" y="80" width="40" height="30" viewBox="0 0 100 100" preserveAspectRatio="xMaxYMin meet"><circle cx="50" cy="50" r="60" fill="lightblue"/><path d="M0 0L100 100" stroke="black" stroke-width="5"/></svg>
+  <svg x="60" y="80" width="40" height="30" viewBox="0 0 100 100" preserveAspectRatio="none"><circle cx="50" cy="50" r="50" fill="lightblue"/></svg>
+  <svg x="105" y="80" width="40" height="30" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax slice"><circle cx="50" cy="50" r="50" fill="lightblue"/></svg>
+  <switch><rect requiredExtensions="http://x" width="999" height="999"/><rect systemLanguage="de" width="999" height="999"/><rect x="150" y="80" width="50%" height="20%" fill="khaki"/></switch>
+  <g transform="translate(20 130) skewX(20)" visibility="hidden"><rect width="30" height="20"/><rect x="35" width="30" height="20" visibility="visible"/></g>
+  <g display="none"><rect width="999" height="999"/><text>no</text></g>
+  <rect x="100" y="125" width="30" height="20" style="transform: rotate(10deg); transform-origin: 115px 135px; fill: #0a0"/>
+  <rect x="150" y="125" width="30" height="20" fill="yellow" stroke="black" stroke-width="6" paint-order="stroke"/>
+  <text> </text><title>t</title>
+</svg>
