@@ -9,7 +9,7 @@ push or a pull request. Results are published in
 
 ```bash
 compare/fetch.sh    # Kodak photos, PngSuite, JSONTestSuite, toml-test, yaml-test-suite, Python venv
-compare/inputs.sh   # images, audio and data inputs made from them (ffmpeg, python)
+compare/inputs.sh   # image, audio, data and document inputs (ffmpeg, python, the venv's Pillow)
 ```
 
 Both write only to gitignored folders: `inputs/`, `suites/`, `.venv/`.
@@ -27,6 +27,7 @@ step by step:
 ```bash
 cd compare
 cargo run --release -- speed all            # results/speed-*.csv
+cargo run --release --example xls           # results/speed-xls.csv, on its own because of calamine
 .venv/Scripts/python py/pillow_bench.py     # results/c-pillow.csv (C references)
 .venv/Scripts/python py/soundfile_bench.py  # results/c-libsndfile.csv
 python py/pydata_bench.py                   # results/c-python.csv; the system Python, whose PyYAML has libyaml
@@ -59,6 +60,17 @@ python py/stability.py run1/ run2/ 10   # groups whose ratio moved more than 10%
   window per library, because a burst of background load on a 2-core machine
   then moves one pass for every library instead of one library's result.
 - Lib names: `primateria`; a popular Rust crate by its crate name; a C library
-  reached through Python prefixed `c:` (`c:pillow`, `c:libsndfile`).
+  reached through Python prefixed `c:` (`c:pillow`, `c:libheif`, `c:libsndfile`).
 - The row format is `Row` in `src/lib.rs`; the Python scripts write the same
   CSV columns.
+- A new library must not change the older ones: Cargo joins the features of
+  every crate in a program. Check with `cargo tree -e features`; one that does
+  gets a program of its own, as `examples/xls.rs`.
+
+## Not measured
+
+- Reading DOC, PPTX, ODP, Jupyter, AsciiDoc and ASS, and writing PDF, RTF and
+  AsciiDoc: no popular library was found that does the same work.
+- Reading and writing DOCX, ODT, EPUB, XLSX, ODS, Markdown and HTML, writing
+  MP3 and M4A, and JSON Lines, MessagePack, CBOR, BSON, plist, INI, SRT, WebVTT,
+  AU, PCX and PSD: not done yet.

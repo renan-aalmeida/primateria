@@ -1,12 +1,13 @@
 //! Speed rows for the data class: Primateria against serde_json, serde_yaml, toml,
-//! csv and roxmltree (written back with quick-xml), on records-1k and
-//! records-50k.
+//! csv, roxmltree (written back with quick-xml), json5 and ical (vCard and
+//! iCalendar), on records-1k and records-50k. XLS is `examples/xls.rs`.
 //!
 //! decode: text → each library's natural tree. encode: each library's own
 //! tree → text. Before timing, decode checks that Primateria reads the same values
 //! as the crate, and encode checks that both outputs read back (with the
 //! crate) as the input; the Primateria row's note says which.
 
+use ical::generator::{Emitter, IcalCalendar, IcalEvent, Property, VcardContact};
 use primateria::{EncodeOptions, FormatId, Limits, Object, Value};
 use quick_xml::events::{BytesDecl, BytesStart, BytesText, Event};
 use quick_xml::Writer;
@@ -98,8 +99,103 @@ pub fn run(quick: bool) -> Vec<Row> {
         );
         xml[1].lib = "quick-xml".into(); // the crate that writes; roxmltree only holds the tree
         rows.extend(xml);
+
+        let bytes = file(FormatId::Json5);
+        rows.extend(case(
+            FormatId::Json5,
+            input,
+            &bytes,
+            quick,
+            ("json5", "", "json5 writes 5.0 as 5"),
+            |b| json5_read(b).unwrap(),
+            |t| json5::to_string(t).unwrap().into_bytes(),
+            |b| json5_read(b).ok(),
+        ));
+
+        let bytes = file(FormatId::Vcf);
+        rows.extend(case(
+            FormatId::Vcf,
+            input,
+            &bytes,
+            quick,
+            ("ical", "ical leaves values as text", ""),
+            |b| vcf_read(b).unwrap(),
+            |cards| {
+                cards
+                    .iter()
+                    .map(Emitter::generate)
+                    .collect::<String>()
+                    .into_bytes()
+            },
+            |b| {
+                let cards = vcf_read(b).ok()?;
+                Some(
+                    cards
+                        .iter()
+                        .map(|card| properties_json(&card.properties))
+                        .collect(),
+                )
+            },
+        ));
+
+        let bytes = file(FormatId::Ics);
+        rows.extend(case(
+            FormatId::Ics,
+            input,
+            &bytes,
+            quick,
+            ("ical", "ical leaves values as text", ""),
+            |b| ics_read(b).unwrap(),
+            |calendars| {
+                calendars
+                    .iter()
+                    .map(Emitter::generate)
+                    .collect::<String>()
+                    .into_bytes()
+            },
+            |b| {
+                let calendars = ics_read(b).ok()?;
+                let events = calendars.iter().flat_map(|calendar| &calendar.events);
+                Some(
+                    events
+                        .map(|event: &IcalEvent| properties_json(&event.properties))
+                        .collect(),
+                )
+            },
+        ));
     }
     rows
+}
+
+fn json5_read(b: &[u8]) -> Result<Json, json5::Error> {
+    json5::from_str(std::str::from_utf8(b).unwrap())
+}
+
+fn vcf_read(b: &[u8]) -> Result<Vec<VcardContact>, ical::parser::ParserError> {
+    ical::VcardParser::new(b).collect()
+}
+
+fn ics_read(b: &[u8]) -> Result<Vec<IcalCalendar>, ical::parser::ParserError> {
+    ical::IcalParser::new(b).collect()
+}
+
+/// A contact or event as Primateria gives it: parameters are part of the name,
+/// and times are in the form of ISO 8601.
+fn properties_json(properties: &[Property]) -> Json {
+    let entry = |property: &Property| {
+        let mut name = property.name.clone();
+        for (key, values) in property.params.iter().flatten() {
+            name += &format!(";{key}={}", values.join(","));
+        }
+        let mut value = property.value.clone().unwrap_or_default();
+        if name.starts_with("DT") {
+            for (at, mark) in [(4, '-'), (7, '-'), (13, ':'), (16, ':')] {
+                value.insert(at, mark);
+            }
+        }
+        (name, Json::from(value))
+    };
+    properties.iter().map(entry).collect()
 }
 
 /// Decode and encode rows for one format and input: the crate's, then Primateria's.
@@ -210,7 +306,7 @@ fn case<'a, T>(
 
 /// A Primateria value as serde_json's, to compare with the other crates' trees.
 /// Map order is lost: serde_json compares maps by key.
-fn to_json(v: &Value) -> Json {
+pub fn to_json(v: &Value) -> Json {
     match v {
         Value::Null => Json::Null,
         Value::Bool(b) => Json::Bool(*b),

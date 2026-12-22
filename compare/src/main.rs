@@ -6,7 +6,7 @@ type Run = fn(bool) -> Vec<primateria_compare::Row>;
 
 const USAGE: &str = "\
 usage:
-  primateria-compare speed <images|audio|data|all> [--quick]
+  primateria-compare speed <images|audio|data|documents|all> [--quick]
   primateria-compare reliability <suites|hostile|all> [--quick]
   primateria-compare merge <pass-dir>...          (each cell's median across passes, into results/)
   primateria-compare report
@@ -28,6 +28,7 @@ fn main() {
                 ("images", speed::images::run),
                 ("audio", speed::audio::run),
                 ("data", speed::data::run),
+                ("documents", speed::documents::run),
             ];
             let mut matched = false;
             for (name, run) in classes {

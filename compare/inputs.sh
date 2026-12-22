@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
 # Makes the speed inputs from the Kodak photos (run fetch.sh first).
-# Needs ffmpeg 6 with libwebp, libmp3lame and libvorbis, and python with PyYAML.
+# Needs ffmpeg 6 with libwebp, libmp3lame, libvorbis and libopus, python with
+# PyYAML, and the venv of fetch.sh, whose Pillow writes the HEIC and ICNS files.
 #   inputs/images/  kodim01, kodim05, kodim23 (768×512) and large (3072×2048)
 #                   as png, jpg (baseline 4:2:0 q3), lossy.webp (q80),
-#                   lossless.webp, bmp, gif, tif (LZW), qoi, tga and ppm
+#                   lossless.webp, bmp, gif, tif (LZW), qoi, tga, ppm and heic
+#                   (q80); icon.icns (16 to 1024 px) and drawing.svg
 #   inputs/audio/   music.*: 60 s stereo 44.1 kHz tones plus pink noise, as
-#                   wav (s16), aiff, flac (level 5), mp3 (192k) and ogg (q5)
-#   inputs/data/    records-1k and records-50k as json, yaml, toml, csv, xml
+#                   wav (s16), aiff, flac (level 5), mp3 (192k), ogg (q5), m4a
+#                   and aac (AAC-LC 128k), alac.m4a and opus (96k, 48 kHz)
+#   inputs/data/    records-1k and records-50k as json, yaml, toml, csv, xml,
+#                   json5, xls, vcf and ics
+#   inputs/documents/  book.* (76,052 words) as pdf, rtf, mobi and eml
 set -euo pipefail
 cd "$(dirname "$0")"
+PY=.venv/Scripts/python.exe
+[ -x "$PY" ] || PY=.venv/bin/python
 IN=${COMPARE_INPUTS:-inputs}
 mkdir -p "$IN/images" "$IN/audio" "$IN/data"
 ff() { ffmpeg -nostdin -hide_banner -loglevel error -y "$@"; }
@@ -41,7 +48,23 @@ au aiff -c:a pcm_s16be
 au flac -c:a flac -compression_level 5
 au mp3 -c:a libmp3lame -b:a 192k
 au ogg -c:a libvorbis -q:a 5
+au m4a -c:a aac -b:a 128k
+au alac.m4a -c:a alac
+au aac -c:a aac -b:a 128k
+au opus -c:a libopus -b:a 96k
+
+"$PY" - "$IN/images" <<'EOF'
+import sys
+import pillow_heif
+from PIL import Image
+pillow_heif.register_heif_opener()
+folder = sys.argv[1]
+for name in ["kodim01", "kodim05", "kodim23", "large"]:
+    Image.open(f"{folder}/{name}.png").save(f"{folder}/{name}.heic", quality=80)
+Image.open(f"{folder}/large.png").crop((1000, 500, 2024, 1524)).save(f"{folder}/icon.icns")
+EOF
 
 python gen_data.py "$IN/data"
+python gen_documents.py "$IN/documents" "$IN/images"
 echo "inputs: done"
-ls -la "$IN/images" "$IN/audio" "$IN/data" | awk '{print $5, $9}' | grep -v '^ *$'
+ls -la "$IN/images" "$IN/audio" "$IN/data" "$IN/documents" | awk '{print $5, $9}' | grep -v '^ *$'

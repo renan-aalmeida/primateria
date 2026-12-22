@@ -11,13 +11,16 @@ description = "Primateria against popular libraries: speed, reliability and foot
 resolver = "2"
 
 [dependencies]
-primateria = { path = "../primateria" }
+# HEIC is off by default there.
+primateria = { path = "../primateria", features = ["heic"] }
 
 # Images: `image` is the crate most Rust projects reach for. No rayon: single thread, like Primateria.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga"] }
+resvg = { version = "0.51", default-features = false }
+icns = "0.5"
 
 # Audio: symphonia decodes every Primateria audio format; hound and flacenc are the usual writers.
-symphonia = { version = "0.6", default-features = false, features = ["wav", "aiff", "pcm", "flac", "mp3", "ogg", "vorbis"] }
+symphonia = { version = "0.6", default-features = false, features = ["wav", "aiff", "pcm", "flac", "mp3", "ogg", "vorbis", "aac", "alac", "isomp4"] }
 hound = "3"
 flacenc = "0.5"
 
@@ -29,3 +32,15 @@ toml = "1"
 csv = "1"
 quick-xml = "0.42"
 roxmltree = "0.21"
+json5 = "1"
+ical = { version = "0.11", features = ["generator"] }
+
+# Documents.
+pdf-extract = "0.12"
+rtf-parser = "0.5"
+mail-parser = "1"
+mobi = "0.8"
+
+# Only for examples/xls.rs, which says why.
+[dev-dependencies]
+calamine = "0.40"

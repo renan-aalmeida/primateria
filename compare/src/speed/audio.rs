@@ -1,6 +1,6 @@
 //! Speed rows for the audio class: decode against symphonia (and hound for
 //! WAV), encode against hound (WAV) and flacenc (FLAC). libsndfile is
-//! measured by `py/soundfile_bench.py`.
+//! measured by `py/soundfile_bench.py`, and is the only one to read Opus.
 //!
 //! Every library ends with interleaved 16-bit samples in memory (decode) or
 //! starts from them (encode), and every case checks the samples first.
@@ -18,12 +18,17 @@ use symphonia::core::io::MediaSourceStream;
 use crate::{measure, read_input, Measurement, Row};
 
 const INPUT: &str = "music";
-const FILES: [(&str, FormatId); 5] = [
+/// File suffix in `inputs/audio/` and Primateria format.
+const FILES: [(&str, FormatId); 9] = [
     ("wav", FormatId::Wav),
     ("aiff", FormatId::Aiff),
     ("flac", FormatId::Flac),
     ("mp3", FormatId::Mp3),
     ("ogg", FormatId::Vorbis),
+    ("m4a", FormatId::M4a),
+    ("alac.m4a", FormatId::M4a),
+    ("aac", FormatId::Aac),
+    ("opus", FormatId::Opus),
 ];
 
 /// Measures every audio case; `quick` only checks that the code runs.
@@ -32,15 +37,20 @@ pub fn run(quick: bool) -> Vec<Row> {
     let mut rows = Vec::new();
     let mut source = None;
 
-    for (ext, id) in FILES {
-        let bytes = read_input(&format!("audio/{INPUT}.{ext}"));
+    for (suffix, id) in FILES {
+        let bytes = read_input(&format!("audio/{INPUT}.{suffix}"));
+        // "alac.m4a" → input "music.alac", so both M4A files get their own row.
+        let (input, ext) = match suffix.rsplit_once('.') {
+            Some((kind, ext)) => (format!("{INPUT}.{kind}"), ext),
+            None => (INPUT.to_string(), suffix),
+        };
         let row = |lib: &str, work: usize, m: &Measurement| {
             let fmt = id.as_str();
             Row::new(
                 "audio",
                 fmt,
                 "decode",
-                INPUT,
+                &input,
                 bytes.len(),
                 work as u64,
                 "samples",
@@ -62,18 +72,38 @@ pub fn run(quick: bool) -> Vec<Row> {
             );
             continue;
         };
-        let lossy = matches!(id, FormatId::Mp3 | FormatId::Vorbis);
-        let theirs: Vec<i16> = if lossy {
+        if id == FormatId::Opus {
+            let m = measure(quick, || {
+                reg.decode_from(&bytes, id, &Limits::default()).unwrap()
+            });
+            let frames = pcm.len() / usize::from(ours.channels);
+            let note = format!("primateria frames {frames} at {} Hz", ours.sample_rate);
+            rows.push(row("primateria", pcm.len(), &m).note(note));
+            continue;
+        }
+        let lossy =
+            matches!(id, FormatId::Mp3 | FormatId::Vorbis | FormatId::Aac) || suffix == "m4a";
+        let mut theirs: Vec<i16> = if lossy {
             let f = sym_decode::<f32>(&bytes, ext).expect("symphonia decode");
             f.into_iter().map(ffmpeg_i16).collect()
         } else {
             sym_decode::<i16>(&bytes, ext).expect("symphonia decode")
         };
-        let note = if lossy {
+        let samples = theirs.len();
+        let mut note = String::new();
+        if id == FormatId::M4a && samples > pcm.len() {
+            // The file says how much silence the encoder put first.
+            theirs.drain(..samples - pcm.len());
+            note = format!(
+                "; symphonia keeps {} samples of silence first",
+                samples - pcm.len()
+            );
+        }
+        note = if lossy {
             lossy_note(pcm, &theirs)
         } else {
             format!("{} vs symphonia", exact_note(pcm, &theirs))
-        };
+        } + &note;
 
         let m = measure(quick, || {
             reg.decode_from(&bytes, id, &Limits::default()).unwrap()
@@ -81,7 +111,7 @@ pub fn run(quick: bool) -> Vec<Row> {
         rows.push(row("primateria", pcm.len(), &m).note(note));
         // Timed into i16 with symphonia's own conversion, like the others.
         let m = measure(quick, || sym_decode::<i16>(&bytes, ext).unwrap());
-        rows.push(row("symphonia", theirs.len(), &m));
+        rows.push(row("symphonia", samples, &m));
 
         if id == FormatId::Wav {
             let hound = hound_decode(&bytes);

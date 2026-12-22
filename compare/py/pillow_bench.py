@@ -1,4 +1,5 @@
-"""Pillow image speed, the C reference for `primateria-compare speed images`.
+"""Pillow image speed, the C reference for `primateria-compare speed images`, and
+libheif for HEIC, through pillow-heif.
 
 Same cases as src/speed/images.rs; writes $COMPARE_RESULTS/c-pillow.csv
 (default compare/results) with the Row columns of src/lib.rs, peak_bytes 0.
@@ -15,6 +16,7 @@ import sys
 import time
 from pathlib import Path
 
+import pillow_heif
 from PIL import Image, ImageChops, ImageStat
 
 COMPARE = Path(__file__).resolve().parent.parent
@@ -22,6 +24,7 @@ INPUTS = Path(os.environ.get("COMPARE_INPUTS", COMPARE / "inputs")) / "images"
 RESULTS = Path(os.environ.get("COMPARE_RESULTS", COMPARE / "results"))
 HEADER = "class,format,op,input,file_bytes,work,work_unit,lib,median_ns,runs,peak_bytes,note"
 QUICK = "--quick" in sys.argv
+pillow_heif.register_heif_opener(decode_threads=1, thumbnails=False)
 
 NAMES = ["kodim01", "kodim05", "kodim23", "large"]
 # Pillow's QOI codec is pure Python (QoiImagePlugin's PyDecoder and PyEncoder),
@@ -38,6 +41,7 @@ FILES = [
     ("tif", "tiff"),
     ("tga", "tga"),
     ("ppm", "pnm"),
+    ("heic", "heic"),
 ]
 # Primateria format name, Pillow format, save options, lossless, what the defaults do.
 ENCODES = [
@@ -74,7 +78,8 @@ def row(fmt, op, name, file_bytes, size, f, note=""):
     median, runs = measure(f)
     work = size[0] * size[1]
     note = note.replace(",", ";")
-    return f"image,{fmt},{op},{name},{file_bytes},{work},px,c:pillow,{median},{runs},0,{note}"
+    lib = "c:libheif" if fmt == "heic" else "c:pillow"
+    return f"image,{fmt},{op},{name},{file_bytes},{work},px,{lib},{median},{runs},0,{note}"
 
 
 def decode(data):
@@ -121,6 +126,10 @@ def main():
                 print(f"encode {fmt} {name}: {check}", file=sys.stderr)
             note = "c:pillow: " + " / ".join(p for p in (check, setting) if p)
             rows.append(row(fmt, "encode", name, len(out), im.size, lambda: encode(im, pil_fmt, opts), note))
+        opts = {"quality": 80}
+        size = len(encode(im, "WEBP", opts))
+        note = f"c:pillow: q80; libwebp method 4 / {size} bytes"
+        rows.append(row("webp", "encode", f"{name}.lossy", size, im.size, lambda: encode(im, "WEBP", opts), note))
     RESULTS.mkdir(parents=True, exist_ok=True)
     path = RESULTS / "c-pillow.csv"
     path.write_text(HEADER + "\n" + "".join(r + "\n" for r in rows), newline="\n")

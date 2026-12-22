@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # ffmpeg (libwebp, libmp3lame, libvorbis) makes the inputs; PyYAML with
+      # ffmpeg (libwebp, libmp3lame, libvorbis, libopus) makes the inputs; PyYAML with
       # libyaml is the c:libyaml reference and generates the data inputs.
       - name: Install ffmpeg and PyYAML
         run: |
