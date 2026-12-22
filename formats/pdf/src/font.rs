@@ -3,21 +3,10 @@
 use primateria_core::{Error, Result};
 
 use crate::cmap::CMap;
-use crate::encoding::{base_char, Base, GLYPH_NAMES};
+use crate::encoding::{base_char, win_ansi, Base, GLYPH_NAMES};
 use crate::file::File;
+use crate::helvetica;
 use crate::object::{Dict, Obj};
-
-/// Advance widths of Helvetica from 0x20 to 0x7E, for the standard fonts, which
-/// files may name without widths.
-// shortcut: used for Times too, whose letters are up to a fifth narrower; add its
-// own widths if words run together in files that place them without spaces.
-const HELVETICA: [u16; 95] = [
-    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
-    556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
-    611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
-    667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
-    222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
-];
 
 /// How a shown string splits into codes.
 enum Codes {
@@ -238,10 +227,20 @@ impl Font {
         }
         if widths.is_empty() {
             self.default_width = if self.style.mono { 0.6 } else { 0.556 };
+            // One of the standard fonts, which files may name without widths.
+            // shortcut: Helvetica's are used for Times too, whose letters are up to a
+            // fifth narrower; add its own widths if words run together in files that
+            // place them without spaces.
+            let known = |text: &Option<String>| {
+                let mut chars = text.as_deref()?.chars();
+                let code = chars.next().and_then(win_ansi)?;
+                let width = helvetica::width(code, self.style.bold);
+                (chars.next().is_none()).then_some(f64::from(width) / 1000.0)
+            };
             if !self.style.mono {
-                let known = (0x20..).zip(HELVETICA);
-                self.widths = known
-                    .map(|(code, w)| (code, code, f64::from(w) / 1000.0))
+                let widths = (0u32..).zip(&self.simple);
+                self.widths = widths
+                    .filter_map(|(code, text)| Some((code, code, known(text)?)))
                     .collect();
             }
         }

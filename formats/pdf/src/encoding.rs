@@ -70,6 +70,19 @@ pub(crate) fn base_char(base: Base, code: u8) -> Option<char> {
     found.filter(|&c| c != NONE && !c.is_control())
 }
 
+/// The code of `c` in `WinAnsiEncoding`, which is Windows-1252.
+pub(crate) fn win_ansi(c: char) -> Option<u8> {
+    static MIDDLE: LazyLock<[Option<char>; 32]> =
+        LazyLock::new(|| std::array::from_fn(|i| base_char(Base::WinAnsi, 0x80 + i as u8)));
+    match c {
+        '\u{20}'..='\u{7E}' | '\u{A0}'..='\u{FF}' => Some(c as u8),
+        _ => {
+            let place = MIDDLE.iter().position(|&middle| middle == Some(c))?;
+            Some(0x80 + place as u8)
+        }
+    }
+}
+
 /// The characters glyph names stand for.
 pub(crate) struct GlyphNames(HashMap<&'static str, char>);
 
