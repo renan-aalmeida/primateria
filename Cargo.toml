@@ -18,6 +18,7 @@ members = [
     "formats/aiff",
     "formats/flac",
     "formats/mp3",
+    "formats/mp4",
     "formats/vorbis",
     "formats/au",
     "formats/json",
@@ -69,6 +70,7 @@ primateria-format-wav = { path = "formats/wav", version = "0.1.0" }
 primateria-format-aiff = { path = "formats/aiff", version = "0.1.0" }
 primateria-format-flac = { path = "formats/flac", version = "0.1.0" }
 primateria-format-mp3 = { path = "formats/mp3", version = "0.1.0" }
+primateria-format-mp4 = { path = "formats/mp4", version = "0.1.0" }
 primateria-format-vorbis = { path = "formats/vorbis", version = "0.1.0" }
 primateria-format-au = { path = "formats/au", version = "0.1.0" }
 primateria-format-json = { path = "formats/json", version = "0.1.0" }

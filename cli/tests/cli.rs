@@ -333,7 +333,7 @@ fn formats_lists_compiled_formats() {
         stdout(&output),
         "png\timage\nwebp\timage\njpeg\timage\nbmp\timage\ngif\timage\n\
          tiff\timage\nico\timage\npnm\timage\nqoi\timage\ntga\timage\npcx\timage\npsd\timage\n\
-         wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\nau\taudio\n\
+         wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\nau\taudio\nm4a\taudio\n\
          json\tdata\nyaml\tdata\ntoml\tdata\nini\tdata\nsrt\tdata\nvtt\tdata\ncsv\tdata\ntsv\tdata\nxml\tdata\n\
          jsonl\tdata\nmsgpack\tdata\ncbor\tdata\nbson\tdata\nplist\tdata\nxlsx\tdata\nods\tdata\n\
          markdown\tdocument\nhtml\tdocument\ntext\tdocument\ndocx\tdocument\nodt\tdocument\nepub\tdocument\npdf\tdocument\n"

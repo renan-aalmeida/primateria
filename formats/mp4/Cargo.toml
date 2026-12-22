@@ -1,0 +1,14 @@
+[package]
+name = "primateria-format-mp4"
+description = "M4A and MP4 audio (ALAC) decoder and encoder for the Primateria file converter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+keywords = ["m4a", "alac", "mp4", "audio", "converter"]
+categories = ["multimedia::audio", "multimedia::encoding"]
+
+[dependencies]
+primateria-core.workspace = true

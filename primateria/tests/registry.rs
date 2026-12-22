@@ -53,6 +53,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Vorbis);
     #[cfg(feature = "au")]
     ids.push(FormatId::Au);
+    #[cfg(feature = "m4a")]
+    ids.push(FormatId::M4a);
     #[cfg(feature = "json")]
     ids.push(FormatId::Json);
     #[cfg(feature = "yaml")]
@@ -126,6 +128,7 @@ fn registry_lists_every_enabled_format() {
     feature = "mp3",
     feature = "vorbis",
     feature = "au",
+    feature = "m4a",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -184,6 +187,7 @@ fn default_features_register_every_format() {
     feature = "mp3",
     feature = "vorbis",
     feature = "au",
+    feature = "m4a",
     feature = "json",
     feature = "yaml",
     feature = "toml",

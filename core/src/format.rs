@@ -38,6 +38,8 @@ pub enum FormatId {
     Vorbis,
     /// Sun/NeXT AU.
     Au,
+    /// The sound of M4A, MP4 and QuickTime files.
+    M4a,
     /// JSON.
     Json,
     /// YAML.
@@ -139,6 +141,7 @@ impl FormatId {
         FormatId::Mp3,
         FormatId::Vorbis,
         FormatId::Au,
+        FormatId::M4a,
         FormatId::Json,
         FormatId::Yaml,
         FormatId::Toml,
@@ -185,6 +188,7 @@ impl FormatId {
             FormatId::Mp3 => "mp3",
             FormatId::Vorbis => "vorbis",
             FormatId::Au => "au",
+            FormatId::M4a => "m4a",
             FormatId::Json => "json",
             FormatId::Yaml => "yaml",
             FormatId::Toml => "toml",
@@ -236,6 +240,7 @@ impl FormatId {
             "mp3" => Some(FormatId::Mp3),
             "vorbis" | "ogg" | "oga" => Some(FormatId::Vorbis),
             "au" | "snd" => Some(FormatId::Au),
+            "m4a" | "m4b" | "mp4" | "m4v" | "mov" => Some(FormatId::M4a),
             "json" => Some(FormatId::Json),
             "yaml" | "yml" => Some(FormatId::Yaml),
             "toml" => Some(FormatId::Toml),
@@ -285,7 +290,8 @@ impl FormatId {
             | FormatId::Flac
             | FormatId::Mp3
             | FormatId::Vorbis
-            | FormatId::Au => Class::Audio,
+            | FormatId::Au
+            | FormatId::M4a => Class::Audio,
             FormatId::Json
             | FormatId::Yaml
             | FormatId::Toml
@@ -349,6 +355,8 @@ mod tests {
             ("aifc", FormatId::Aiff),
             ("ogg", FormatId::Vorbis),
             ("snd", FormatId::Au),
+            ("mp4", FormatId::M4a),
+            ("mov", FormatId::M4a),
             ("oga", FormatId::Vorbis),
             ("yml", FormatId::Yaml),
             ("ndjson", FormatId::Jsonl),
@@ -367,7 +375,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Image, "{name}");
         }
-        for name in ["wav", "aiff", "flac", "mp3", "vorbis", "au"] {
+        for name in ["wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a"] {
             assert_eq!(class_of(name), Class::Audio, "{name}");
         }
         for name in [
@@ -379,7 +387,7 @@ mod tests {
         for name in ["markdown", "html", "text", "docx", "odt", "epub", "pdf"] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 41);
+        assert_eq!(FormatId::ALL.len(), 42);
     }
 
     #[test]

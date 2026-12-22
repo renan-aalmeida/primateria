@@ -97,6 +97,10 @@ gena au-s16-stereo.au 22050 2 -c:a pcm_s16be -bitexact
 gena au-mulaw.au 8000 1 -c:a pcm_mulaw -bitexact
 gena flac-s16-stereo.flac 44100 2 -c:a flac
 gena flac-s24-stereo.flac 48000 2 -c:a flac -sample_fmt s32 -bits_per_raw_sample 24
+# Apple Lossless in M4A, and in a QuickTime file.
+gena m4a-s16-stereo.m4a 44100 2 -c:a alac -sample_fmt s16p -fflags +bitexact
+gena m4a-s24-stereo.m4a 48000 2 -c:a alac -sample_fmt s32p -fflags +bitexact
+gena mov-alac.mov 44100 1 -c:a alac -sample_fmt s16p -fflags +bitexact
 gena vorbis-stereo.ogg 44100 2 -c:a libvorbis -q:a 3 -fflags +bitexact
 gena mp3-stereo.mp3 44100 2 -c:a libmp3lame -b:a 128k -fflags +bitexact
 
@@ -231,7 +235,7 @@ rm -rf ok unsupported
 mkdir ok unsupported
 for f in "$stage"/*; do
   case $f in
-    *.wav | *.aiff | *.aifc | *.au | *.flac | *.mp3 | *.ogg) out=out.wav ;;
+    *.wav | *.aiff | *.aifc | *.au | *.flac | *.mp3 | *.ogg | *.m4a | *.mov) out=out.wav ;;
     *.json | *.jsonl | *.yaml | *.toml | *.csv | *.tsv | *.xml) out=out.yaml ;;
     # Byte strings have no text form: check the binary formats on each other.
     *.msgpack) out=out.cbor ;;

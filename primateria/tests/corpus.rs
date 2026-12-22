@@ -27,6 +27,7 @@
     feature = "mp3",
     feature = "vorbis",
     feature = "au",
+    feature = "m4a",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -116,12 +117,14 @@ fn survives(
             }
         }
         // The lossless encoders give the samples back exactly; MP3 gives back
-        // the shape, its gapless tag keeping the sample count.
+        // the shape, its gapless tag keeping the sample count, and so does M4A
+        // for 8-bit samples, which it holds as 16-bit ones.
         (Object::Audio(original), Object::Audio(decoded)) => {
             let shape = |a: &primateria::Audio| {
                 (a.buffer.sample_rate, a.buffer.channels, a.buffer.frames())
             };
-            let kept = if to == FormatId::Mp3 {
+            let widened = to == FormatId::M4a && original.buffer.samples.bits() == 8;
+            let kept = if to == FormatId::Mp3 || widened {
                 shape(original) == shape(decoded)
             } else {
                 original.buffer == decoded.buffer

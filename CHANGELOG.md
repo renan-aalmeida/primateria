@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Added
 
 - `primateria-format-pdf`: the text of a PDF (`pdf`) as a document, decode only, so a PDF converts to DOCX, ODT, EPUB, Markdown, HTML and plain text. Paragraphs, headings, lists and code are worked out from where the glyphs are; bold, italic, fixed-width text and web links are kept. Tables come out as lines of text. Encrypted files, scanned pages and fonts that do not name their characters are `UnsupportedFeature`. On twelve PDFs of four documents, as LibreOffice, Edge and Typst write them, the words outside tables come out in the source's order at least as well as `pdftotext` 4.00 has them, 99.8% or better except in one file whose page cuts text off. Registered by default (feature `pdf`) with a `cargo-fuzz` target.
+- `primateria-format-mp4`: Apple Lossless sound in M4A, MP4 and QuickTime files (`m4a`; also `.m4b`, `.mp4`, `.m4v` and `.mov`), decode and encode, so an M4A converts to and from WAV, AIFF, AU, FLAC and MP3. The first sound track is read and a video track ignored; the edit list is applied. Every fixture decodes to ffmpeg's samples, and ffmpeg decodes our files to the source's (five compared by size were 0.6–6.7% smaller than ffmpeg's). AAC, protected and fragmented files are `UnsupportedFeature`, float samples `WouldLoseData`. Registered by default (feature `m4a`), with a `cargo-fuzz` target.
 
 ### Changed
 

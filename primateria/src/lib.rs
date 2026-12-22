@@ -45,7 +45,8 @@ pub use primateria_core::{
 ///
 /// With default features that is every format:
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, PNM, QOI, TGA, PCX and PSD;
-/// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only) and AU;
+/// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis (decode only), AU, and the sound of M4A, MP4 and
+///   QuickTime files (ALAC);
 /// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
 ///   CBOR, BSON, XLSX, ODS, and SRT and WebVTT subtitles;
 /// - documents: Markdown, HTML, plain text, DOCX, ODT, EPUB and PDF (decode only).
@@ -236,6 +237,14 @@ pub fn registry() -> Registry {
             .register_probe(FormatId::Au, Box::new(primateria_format_au::AuProbe))
             .register_decoder(FormatId::Au, Box::new(primateria_format_au::AuDecoder))
             .register_encoder(FormatId::Au, Box::new(primateria_format_au::AuEncoder));
+    }
+
+    #[cfg(feature = "m4a")]
+    {
+        registry
+            .register_probe(FormatId::M4a, Box::new(primateria_format_mp4::M4aProbe))
+            .register_decoder(FormatId::M4a, Box::new(primateria_format_mp4::M4aDecoder))
+            .register_encoder(FormatId::M4a, Box::new(primateria_format_mp4::M4aEncoder));
     }
 
     #[cfg(feature = "json")]

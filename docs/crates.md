@@ -25,6 +25,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
 | `primateria-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
 | `primateria-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode; MPEG-1 constant-bitrate encode |
+| `primateria-format-mp4` | `formats/mp4/` | ✅ now | the sound of M4A, MP4 and QuickTime files: Apple Lossless decode and encode |
 | `primateria-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
 | `primateria-format-au` | `formats/au/` | ✅ now | Sun/NeXT AU: PCM, 32-bit float, A-law and μ-law decode; PCM and float encode |
 | `primateria-format-json` | `formats/json/` | ✅ now | JSON (strict RFC 8259 decode; `json.dumps`-style encode) and JSON Lines |
@@ -249,11 +250,11 @@ Binary `prima`, with `convert`, `probe`, `info`, `formats`, `help` and `--versio
 | `1` | any runtime error (I/O, decode, encode, a class mismatch, a `WouldLoseData` refusal, an output extension that names no format, or an unknown `probe` or `info` input) |
 | `2` | usage, including an unknown `--from` or `--to`, a `--quality` outside 1–100, a `--subsampling` other than 444, 422 or 420, and a `--background` that isn't six hex digits |
 
-The target format comes from `--to` or the output file extension. The source format comes from `--from`, which skips detection, or else from the content, with the input file's extension as the hint when no probe is `Certain`; `probe` uses the same hint. `jpg`, `tif`, `pbm`, `pgm`, `ppm`, `pam`, `aif`, `aifc`, `ogg`, `oga` and `yml` are accepted aliases. `--quality`, `--subsampling` and `--background` fill `EncodeOptions` for JPEG, `--bitrate` for MP3. The argument parser is hand-written. One cargo feature per format (all on by default) forwards to the facade's.
+The target format comes from `--to` or the output file extension. The source format comes from `--from`, which skips detection, or else from the content, with the input file's extension as the hint when no probe is `Certain`; `probe` uses the same hint. `jpg`, `tif`, `pbm`, `pgm`, `ppm`, `pam`, `aif`, `aifc`, `ogg`, `oga`, `mp4`, `m4b`, `m4v`, `mov` and `yml` are accepted aliases. `--quality`, `--subsampling` and `--background` fill `EncodeOptions` for JPEG, `--bitrate` for MP3. The argument parser is hand-written. One cargo feature per format (all on by default) forwards to the facade's.
 
 ## Tests
 
-**More than 1600 tests** pass with `cargo test --workspace`; 15 more are `#[ignore]`d: fixture regenerators, and dumps of our FLAC and CSV output for checking by hand against ffmpeg and Python.
+**More than 1600 tests** pass with `cargo test --workspace`; 16 more are `#[ignore]`d: fixture regenerators, and dumps of our FLAC, ALAC and CSV output for checking by hand against ffmpeg and Python.
 
 - Unit tests in every crate
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode, source hint and class check, mock formats only
@@ -262,10 +263,10 @@ The target format comes from `--to` or the output file extension. The source for
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 93 synthetic real-world files: 47 images, 18 audio files, 20 data files and 8 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples, and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 96 synthetic real-world files: 47 images, 21 audio files, 20 data files and 8 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p primateria --test corpus -- --nocapture   # corpus: 93/95 files convert (97%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 96/98 files convert (97%)
 ```
 
 **Fixtures.** `tests/fixtures/` holds 447 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.
