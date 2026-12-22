@@ -31,6 +31,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Tiff);
     #[cfg(feature = "ico")]
     ids.push(FormatId::Ico);
+    #[cfg(feature = "icns")]
+    ids.push(FormatId::Icns);
     #[cfg(feature = "pnm")]
     ids.push(FormatId::Pnm);
     #[cfg(feature = "qoi")]
@@ -141,6 +143,7 @@ fn registry_lists_every_enabled_format() {
     feature = "gif",
     feature = "tiff",
     feature = "ico",
+    feature = "icns",
     feature = "pnm",
     feature = "qoi",
     feature = "tga",
@@ -222,6 +225,7 @@ fn default_features_register_every_format() {
     feature = "gif",
     feature = "tiff",
     feature = "ico",
+    feature = "icns",
     feature = "pnm",
     feature = "qoi",
     feature = "tga",

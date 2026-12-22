@@ -15,7 +15,7 @@ name = "prima"
 path = "src/main.rs"
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "json", "yaml", "toml", "ini", "srt", "vtt", "ass", "vcf", "ics", "csv", "tsv", "xml", "jsonl", "json5", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "pdf"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "icns", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "json", "yaml", "toml", "ini", "srt", "vtt", "ass", "vcf", "ics", "csv", "tsv", "xml", "jsonl", "json5", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "pdf"]
 png = ["primateria/png"]
 webp = ["primateria/webp"]
 jpeg = ["primateria/jpeg"]
@@ -23,6 +23,7 @@ bmp = ["primateria/bmp"]
 gif = ["primateria/gif"]
 tiff = ["primateria/tiff"]
 ico = ["primateria/ico"]
+icns = ["primateria/icns"]
 pnm = ["primateria/pnm"]
 qoi = ["primateria/qoi"]
 tga = ["primateria/tga"]

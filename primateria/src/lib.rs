@@ -134,6 +134,20 @@ pub fn registry() -> Registry {
             .register_encoder(FormatId::Ico, Box::new(primateria_format_ico::IcoEncoder));
     }
 
+    #[cfg(feature = "icns")]
+    {
+        registry
+            .register_probe(FormatId::Icns, Box::new(primateria_format_icns::IcnsProbe))
+            .register_decoder(
+                FormatId::Icns,
+                Box::new(primateria_format_icns::IcnsDecoder),
+            )
+            .register_encoder(
+                FormatId::Icns,
+                Box::new(primateria_format_icns::IcnsEncoder),
+            );
+    }
+
     #[cfg(feature = "pnm")]
     {
         registry

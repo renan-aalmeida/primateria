@@ -16,6 +16,8 @@ pub enum FormatId {
     Tiff,
     /// ICO and CUR icons.
     Ico,
+    /// macOS icons.
+    Icns,
     /// Netpbm: PBM, PGM, PPM and PAM.
     Pnm,
     /// QOI.
@@ -154,6 +156,7 @@ impl FormatId {
         FormatId::Gif,
         FormatId::Tiff,
         FormatId::Ico,
+        FormatId::Icns,
         FormatId::Pnm,
         FormatId::Qoi,
         FormatId::Tga,
@@ -213,6 +216,7 @@ impl FormatId {
             FormatId::Gif => "gif",
             FormatId::Tiff => "tiff",
             FormatId::Ico => "ico",
+            FormatId::Icns => "icns",
             FormatId::Pnm => "pnm",
             FormatId::Qoi => "qoi",
             FormatId::Tga => "tga",
@@ -277,6 +281,7 @@ impl FormatId {
             "gif" => Some(FormatId::Gif),
             "tiff" | "tif" => Some(FormatId::Tiff),
             "ico" => Some(FormatId::Ico),
+            "icns" => Some(FormatId::Icns),
             "pnm" | "pbm" | "pgm" | "ppm" | "pam" => Some(FormatId::Pnm),
             "qoi" => Some(FormatId::Qoi),
             "tga" => Some(FormatId::Tga),
@@ -340,6 +345,7 @@ impl FormatId {
             | FormatId::Gif
             | FormatId::Tiff
             | FormatId::Ico
+            | FormatId::Icns
             | FormatId::Pnm
             | FormatId::Qoi
             | FormatId::Tga
@@ -464,7 +470,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 54);
+        assert_eq!(FormatId::ALL.len(), 55);
     }
 
     #[test]
