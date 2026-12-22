@@ -389,6 +389,7 @@ dependencies = [
  "primateria-format-ini",
  "primateria-format-jpeg",
  "primateria-format-json",
+ "primateria-format-jupyter",
  "primateria-format-markdown",
  "primateria-format-mp3",
  "primateria-format-mp4",
@@ -554,6 +555,16 @@ name = "primateria-format-json"
 version = "0.1.0"
 dependencies = [
  "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-jupyter"
+version = "0.1.0"
+dependencies = [
+ "primateria-core",
+ "primateria-format-html",
+ "primateria-format-json",
+ "primateria-format-markdown",
 ]
 
 [[package]]

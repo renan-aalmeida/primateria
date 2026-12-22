@@ -50,6 +50,7 @@ primateria-format-bson = { path = "../formats/bson" }
 primateria-format-plist = { path = "../formats/plist" }
 primateria-format-office = { path = "../formats/office" }
 primateria-format-pdf = { path = "../formats/pdf" }
+primateria-format-jupyter = { path = "../formats/jupyter" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
 primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
@@ -441,6 +442,13 @@ bench = false
 [[bin]]
 name = "icns"
 path = "fuzz_targets/icns.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ipynb"
+path = "fuzz_targets/ipynb.rs"
 test = false
 doc = false
 bench = false

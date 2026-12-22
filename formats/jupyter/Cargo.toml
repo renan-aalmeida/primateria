@@ -1,0 +1,17 @@
+[package]
+name = "primateria-format-jupyter"
+description = "Jupyter notebook decoder for the Primateria file converter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+readme.workspace = true
+repository.workspace = true
+keywords = ["jupyter", "ipynb", "notebook", "converter"]
+categories = ["text-processing", "parser-implementations"]
+
+[dependencies]
+primateria-core.workspace = true
+primateria-format-html.workspace = true
+primateria-format-json.workspace = true
+primateria-format-markdown.workspace = true
