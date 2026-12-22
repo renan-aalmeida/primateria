@@ -18,7 +18,7 @@ Thirteen image formats decode into the IR and encode from it, and SVG decodes on
 |---|---|---|
 | PNG | every colour type at bit depth 1/2/4/8/16, `tRNS`, Adam7; 16-bit reduced to 8 | 8-bit gray, gray+alpha, RGB or RGBA, non-interlaced, per-row filters |
 | JPEG | baseline and extended (`SOF1`) sequential, interleaved or not; progressive (`SOF2`); restart markers | baseline, chroma 4:4:4, 4:2:2 or 4:2:0 (default 4:4:4), quality 1–100 (default 90), alpha composited onto a background (default white) |
-| WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; still images | lossless `VP8L` |
+| WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; still images | lossless `VP8L`; lossy `VP8` when a quality (1–100, on libwebp's scale) is given, alpha kept exactly in `ALPH`; a JPEG becomes a lossy one of quality 80 unless told otherwise |
 | BMP | 1/4/8/16/24/32 bpp, RLE4/RLE8, bitfields; `BI_JPEG`/`BI_PNG` payloads | 32-bpp `BITMAPV4HEADER` |
 | GIF | GIF87a/GIF89a, first frame | one GIF89a frame, ≤ 256 colours |
 | TIFF | classic strips or tiles, chunky or planar, 8/16-bit, none/LZW/PackBits/Deflate, predictor 2, YCbCr | uncompressed baseline RGB/RGBA |
@@ -125,7 +125,6 @@ Every document format decodes to a tree of blocks (paragraphs, headings, lists, 
 - No animation: GIF decodes its first frame, APNG its default image, animated WebP is `UnsupportedFeature`, and nothing writes animation.
 - The IR is 8 bits per channel: 16-bit PNG, TIFF and PNM input is reduced to 8 bits, and nothing encodes 16-bit.
 - No colour-space conversion: ICC profiles pass through untouched. TIFF doesn't keep EXIF, and GIF, ICO, PNM, QOI and TGA keep no metadata.
-- No lossy WebP encoding: the WebP encoder is lossless `VP8L` only.
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
 - No HEIC, AVIF or JPEG XL. SVG is drawn without text, filters or patterns: a file that shows any is refused. PSD gives its composite image only, never layers, and no CMYK.
 - No BMP output other than 32-bpp V4.

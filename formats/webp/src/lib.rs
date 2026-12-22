@@ -1,6 +1,6 @@
 #![deny(unsafe_code)]
 //! Primateria WebP format crate: decodes still VP8L, VP8 and VP8X (with ALPH) files;
-//! encodes VP8L.
+//! encodes VP8L, and VP8 with ALPH when a quality is given.
 
 mod alpha;
 mod bitreader;

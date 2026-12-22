@@ -1,5 +1,5 @@
-//! VP8L (lossless) encoder: subtract-green and predictor transforms, then literals +
-//! LZ77 + colour cache.
+//! The encoder's entry point and container, and the VP8L (lossless) encoder:
+//! subtract-green and predictor transforms, then literals + LZ77 + colour cache.
 
 use primateria_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
 
@@ -8,6 +8,7 @@ use crate::decoder::{prefix_code_for, ColorCache, DistanceCodes, StreamLevel};
 use crate::huffman_writer::{canonical_codes, huffman_lengths, write_huffman_code};
 use crate::matcher::Matcher;
 use crate::transforms::{choose_predictors, predictor_forward, subtract_green_forward};
+use crate::vp8;
 
 /// Colour-cache size written in the 4-bit field (the decoder accepts 1..=11).
 const CACHE_BITS: u8 = 8;
@@ -16,23 +17,29 @@ const CACHE_SIZE: usize = 1 << CACHE_BITS;
 const GREEN_ALPHABET: usize = 256 + 24 + CACHE_SIZE;
 const DISTANCE_ALPHABET: usize = 40;
 const MAX_DIMENSION: u32 = 16_384;
+const MAX_LOSSY_DIMENSION: u32 = 16_383;
 /// Each block of `1 << PREDICTOR_BITS` pixels squared has its own predictor.
 const PREDICTOR_BITS: u32 = 4;
 
-/// Writes `Object::Image` as a lossless VP8L WebP. With `meta.exif` or an
-/// RGB `meta.icc` the file is extended (`VP8X`) and carries them as `EXIF`
-/// and `ICCP` chunks.
+/// Writes `Object::Image` as a WebP: lossless (`VP8L`), or lossy (`VP8`) when
+/// `EncodeOptions::quality` is set. Lossy files keep alpha exactly, in an `ALPH`
+/// chunk. With `meta.exif` or an RGB `meta.icc` the file is extended (`VP8X`) and
+/// carries them as `EXIF` and `ICCP` chunks.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WebpEncoder;
 
 impl Encoder for WebpEncoder {
-    fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
+    fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.image()?;
         let buffer = &image.buffer;
         if buffer.width == 0 || buffer.height == 0 {
             return Err(Error::Corrupt("webp: zero dimension"));
         }
-        if buffer.width > MAX_DIMENSION || buffer.height > MAX_DIMENSION {
+        let max = match opts.quality() {
+            Some(_) => MAX_LOSSY_DIMENSION,
+            None => MAX_DIMENSION,
+        };
+        if buffer.width > max || buffer.height > max {
             return Err(Error::LimitExceeded("webp: dimension"));
         }
         let expected = ImageBuffer::expected_len(buffer.width, buffer.height, buffer.format)
@@ -41,18 +48,31 @@ impl Encoder for WebpEncoder {
             return Err(Error::Corrupt("webp: pixel data size mismatch"));
         }
 
-        let pixels = pack_argb(&buffer.to_format(PixelFormat::Rgba8)?.data);
+        let rgba = buffer.to_format(PixelFormat::Rgba8)?;
+        let pixels = pack_argb(&rgba.data);
         let alpha_is_used = pixels.iter().any(|pixel| pixel >> 24 != 255);
-        let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, pixels)?;
-        // Lossless WebP is RGB(A), so only an RGB profile describes it.
+        let (fourcc, payload, alpha) = match opts.quality() {
+            None => {
+                let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, pixels)?;
+                (*b"VP8L", payload, None)
+            }
+            Some(quality) => {
+                let payload = vp8::encode(&rgba.data, buffer.width, buffer.height, quality)?;
+                let alpha = alpha_is_used
+                    .then(|| encode_alpha(buffer.width, buffer.height, &pixels))
+                    .transpose()?;
+                (*b"VP8 ", payload, alpha)
+            }
+        };
+        // WebP is RGB(A), so only an RGB profile describes it.
         let icc = image
             .meta
             .icc
             .as_deref()
             .filter(|_| image.meta.icc_colour_space() == Some(*b"RGB "));
         let exif = image.meta.exif.as_deref();
-        if icc.is_none() && exif.is_none() {
-            return container(&[(*b"VP8L", &payload)]);
+        if icc.is_none() && exif.is_none() && alpha.is_none() {
+            return container(&[(fourcc, &payload)]);
         }
         // VP8X: flags (ICC 0x20, alpha 0x10, EXIF 0x08), 3 reserved bytes,
         // then the canvas width and height less one, 24-bit little-endian.
@@ -64,10 +84,24 @@ impl Encoder for WebpEncoder {
         vp8x.extend_from_slice(&(buffer.height - 1).to_le_bytes()[..3]);
         let mut chunks: Vec<([u8; 4], &[u8])> = vec![(*b"VP8X", &vp8x)];
         chunks.extend(icc.map(|icc| (*b"ICCP", icc)));
-        chunks.push((*b"VP8L", &payload));
+        chunks.extend(alpha.as_deref().map(|alpha| (*b"ALPH", alpha)));
+        chunks.push((fourcc, &payload));
         chunks.extend(exif.map(|exif| (*b"EXIF", exif)));
         container(&chunks)
     }
+}
+
+/// The `ALPH` chunk of a lossy image: one byte that says "compressed, not filtered",
+/// then alpha as the green of a lossless image, without the 5 bytes of its header.
+fn encode_alpha(width: u32, height: u32, pixels: &[u32]) -> Result<Vec<u8>> {
+    let grey = pixels
+        .iter()
+        .map(|pixel| 0xff00_0000 | ((pixel >> 24) * 0x01_0101))
+        .collect();
+    let mut chunk = encode_vp8l(width, height, false, grey)?;
+    chunk.drain(1..5);
+    chunk[0] = 1;
+    Ok(chunk)
 }
 
 /// Packs `Rgba8` bytes into the ARGB pixels the VP8L stream codes.

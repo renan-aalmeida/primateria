@@ -49,7 +49,8 @@ sample rate, channels and duration (audio)
 convert options:
   --from <format>        source format; skips detection
   --to <format>          target format; default: the output file's extension
-  --quality <1-100>      JPEG quality; default 90
+  --quality <1-100>      JPEG quality, default 90; for WebP, writes a lossy file:
+                         default 80 from a JPEG, else lossless
   --subsampling <444|422|420>
                          JPEG chroma subsampling; 420 makes the smallest files;
                          default 444

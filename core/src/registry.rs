@@ -145,7 +145,8 @@ impl Registry {
     /// 2. `Error::ClassMismatch` if `from.class() != to.class()`, before decoding
     /// 3. `decode_from(input, from, limits)`, then `apply_orientation` for images
     /// 4. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
-    /// 5. `encoder.encode(&obj, opts)`
+    /// 5. `encoder.encode(&obj, opts)`; a JPEG becomes a lossy WebP of quality 80
+    ///    when `opts` has none, as keeping its pixels exactly takes several times its size
     pub fn convert_from(
         &self,
         input: &[u8],
@@ -166,7 +167,11 @@ impl Registry {
             other => other,
         };
         let encoder = self.encoder(to).ok_or(Error::UnsupportedFormat)?;
-        encoder.encode(&object, opts)
+        let mut opts = *opts;
+        if (from, to, opts.quality()) == (FormatId::Jpeg, FormatId::Webp, None) {
+            opts = opts.with_quality(80);
+        }
+        encoder.encode(&object, &opts)
     }
 
     /// Sorted, deduplicated ids that have a decoder or an encoder.
