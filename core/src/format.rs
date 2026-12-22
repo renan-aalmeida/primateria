@@ -112,6 +112,8 @@ pub enum FormatId {
     Odp,
     /// EPUB e-book.
     Epub,
+    /// Mobipocket and old Kindle books.
+    Mobi,
     /// PDF.
     Pdf,
     /// Jupyter notebooks.
@@ -208,6 +210,7 @@ impl FormatId {
         FormatId::Pptx,
         FormatId::Odp,
         FormatId::Epub,
+        FormatId::Mobi,
         FormatId::Pdf,
         FormatId::Ipynb,
     ];
@@ -270,6 +273,7 @@ impl FormatId {
             FormatId::Pptx => "pptx",
             FormatId::Odp => "odp",
             FormatId::Epub => "epub",
+            FormatId::Mobi => "mobi",
             FormatId::Pdf => "pdf",
             FormatId::Ipynb => "ipynb",
         }
@@ -337,6 +341,7 @@ impl FormatId {
             "pptx" => Some(FormatId::Pptx),
             "odp" => Some(FormatId::Odp),
             "epub" => Some(FormatId::Epub),
+            "mobi" | "prc" | "azw" => Some(FormatId::Mobi),
             "pdf" => Some(FormatId::Pdf),
             "ipynb" | "jupyter" => Some(FormatId::Ipynb),
             _ => None,
@@ -403,6 +408,7 @@ impl FormatId {
             | FormatId::Pptx
             | FormatId::Odp
             | FormatId::Epub
+            | FormatId::Mobi
             | FormatId::Pdf
             | FormatId::Ipynb => Class::Document,
         }
@@ -482,7 +488,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 57);
+        assert_eq!(FormatId::ALL.len(), 58);
     }
 
     #[test]
