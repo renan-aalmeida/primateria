@@ -1,16 +1,20 @@
 //! The document IR to RTF that Word, WordPad, LibreOffice and pandoc open.
 
-use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
+use primateria_core::{picture, Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
 
 use crate::docx_write::{Context, LEVELS};
+use crate::media::{inches, is_data, plain_text};
 
 /// Writes an RTF document with the styles `DocxEncoder` uses, which
 /// `RtfDecoder` reads back: headings, quotes, code, lists that each count from
 /// their own start, links with their titles as tooltips, a paragraph with a line
 /// below as a thematic break, and tables with a grid, full width with equal
-/// columns, the header row in bold and repeated on each page. An image becomes
-/// a link to its URL showing its alt text. All characters beyond ASCII are
-/// Unicode escapes, so the text is the same in any reader's code page.
+/// columns, the header row in bold and repeated on each page. A picture in a
+/// `data:` URL is kept as it is if it is PNG or JPEG, at 96 pixels an inch or
+/// smaller to fit the page, and is only its alt text otherwise. An image
+/// elsewhere becomes a link to its URL showing its alt text. All characters
+/// beyond ASCII are Unicode escapes, so the text is the same in any reader's
+/// code page.
 ///
 /// Errors: `WouldLoseData` for a control character, or lists nested deeper than
 /// Word's nine levels.
@@ -53,6 +57,9 @@ impl Encoder for RtfEncoder {
         if !writer.lists.is_empty() {
             lists(&writer.lists, &mut out);
         }
+        // As Word does unless told not to: no first line of a paragraph alone on a page.
+        // LibreOffice does not draw a picture that starts a page in such a list item.
+        out.push_str("\\widowctrl\n");
         out.push_str(&writer.body);
         out.push_str("}\n");
         Ok(out.into_bytes())
@@ -111,6 +118,8 @@ struct Writer {
     /// The first number and level of each list.
     lists: Vec<(Option<u64>, u32)>,
     after_table: bool,
+    /// Inches a line has in the paragraph being written.
+    room: f64,
 }
 
 impl Writer {
@@ -194,6 +203,7 @@ impl Writer {
         if self.after_table {
             self.body.push_str("\\pard\\plain\\par\n");
         }
+        self.room = Context::default().room(columns);
         for (at, row) in rows.into_iter().enumerate() {
             let header = header && at == 0;
             self.body.push_str("\\trowd\\trgaph108\\trleft0");
@@ -228,6 +238,7 @@ impl Writer {
     /// The start of a paragraph, ready for its text.
     fn open_paragraph(&mut self, style: Style, context: &Context, marker: Option<Marker>) {
         self.after_table = false;
+        self.room = context.room(1);
         let (number, look, _) = style;
         self.body.push_str("\\pard\\plain");
         if *number > 0 {
@@ -293,6 +304,9 @@ impl Writer {
                     title,
                     content,
                 } => self.link(url, title, content, in_link)?,
+                Inline::Image { url, alt, .. } if is_data(url) => {
+                    self.picture(url, alt, in_link)?;
+                }
                 Inline::Image { url, title, alt } if alt.is_empty() => {
                     self.link(url, title, &[Inline::Text(url.clone())], in_link)?;
                 }
@@ -300,6 +314,38 @@ impl Writer {
                 _ => return Err(Error::UnsupportedFeature("rtf: unknown inline")),
             }
         }
+        Ok(())
+    }
+
+    fn picture(&mut self, url: &str, alt: &[Inline], in_link: bool) -> Result<()> {
+        let bytes = picture::from_url(url).unwrap_or_default();
+        let (kind, size) = (picture::kind(&bytes), picture::size(&bytes));
+        let (Some(kind @ ("png" | "jpeg")), Some((width, height))) = (kind, size) else {
+            return self.inlines(alt, in_link);
+        };
+        self.body.push_str("{\\pict");
+        let description = plain_text(alt);
+        if !description.is_empty() {
+            self.body
+                .push_str("{\\*\\picprop{\\sp{\\sn wzDescription}{\\sv ");
+            self.text(&description)?;
+            self.body.push_str("}}}");
+        }
+        let (across, down) = inches(size, self.room);
+        self.body.push_str(&format!(
+            "\\{kind}blip\\picw{width}\\pich{height}\\picwgoal{:.0}\\pichgoal{:.0}",
+            across * 1440.0,
+            down * 1440.0
+        ));
+        for line in bytes.chunks(64) {
+            self.body.push('\n');
+            for byte in line {
+                let digits =
+                    [byte >> 4, byte & 15].map(|digit| b"0123456789abcdef"[digit as usize]);
+                self.body.extend(digits.map(char::from));
+            }
+        }
+        self.body.push_str("}\n");
         Ok(())
     }
 

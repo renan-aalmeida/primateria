@@ -3,6 +3,7 @@
 
 use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
 
+use crate::media::{inches, is_data, plain_text, Media, KINDS};
 use crate::xml::escape;
 use crate::zip;
 
@@ -15,8 +16,11 @@ use crate::zip;
 /// link's title becomes its `office:title`. A table has its header in
 /// `table:table-header-rows`, in the bold `Table Heading` style, and keeps
 /// rows of different lengths as they are. Spaces ODF would collapse (runs,
-/// a leading space) are written as `text:s`. An image becomes a link to its
-/// URL showing its alt text, as images are not fetched.
+/// a leading space) are written as `text:s`. A picture in a `data:` URL is
+/// kept as it is if it is PNG, JPEG, GIF, EMF or WMF, at 96 pixels an inch or
+/// smaller to fit the page, and is only its alt text otherwise. An image
+/// elsewhere becomes a link to its URL showing its alt text, as images are not
+/// fetched.
 ///
 /// Errors: `WouldLoseData` for a control character XML cannot hold, or
 /// lists nested deeper than ODF's ten levels.
@@ -30,6 +34,7 @@ xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" \
 xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" \
 xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" \
 xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" \
+xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" \
 xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" \
 xmlns:xlink=\"http://www.w3.org/1999/xlink\" office:version=\"1.3\"";
 
@@ -40,8 +45,7 @@ const MANIFEST: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\">\n\
 <manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/>\n\
 <manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>\n\
-<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>\n\
-</manifest:manifest>\n";
+<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>\n";
 
 /// Bold, italic and both, for spans (`T1`–`T3`).
 const TEXT_STYLES: &str = "<style:style style:name=\"T1\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style>\
@@ -50,7 +54,10 @@ const TEXT_STYLES: &str = "<style:style style:name=\"T1\" style:family=\"text\">
 
 impl Encoder for OdtEncoder {
     fn encode(&self, obj: &Object<'_>, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let mut writer = Writer::default();
+        let mut writer = Writer {
+            columns: 1,
+            ..Writer::default()
+        };
         writer.blocks(&obj.document()?.blocks, false)?;
         if writer.body.is_empty() {
             writer.body.push_str("<text:p/>");
@@ -63,15 +70,27 @@ impl Encoder for OdtEncoder {
         content.push_str("</office:automatic-styles><office:body><office:text>");
         content.push_str(&writer.body);
         content.push_str("</office:text></office:body></office:document-content>\n");
-        zip::write(&[
+        let mut manifest = MANIFEST.to_owned();
+        for file in &writer.media.files {
+            manifest.push_str(&format!(
+                "<manifest:file-entry manifest:full-path=\"Pictures/{}\" manifest:media-type=\"image/{}\"/>\n",
+                file.name, file.kind
+            ));
+        }
+        manifest.push_str("</manifest:manifest>\n");
+        let mut parts = vec![
             (
-                "mimetype",
+                "mimetype".to_owned(),
                 b"application/vnd.oasis.opendocument.text".to_vec(),
             ),
-            ("META-INF/manifest.xml", MANIFEST.as_bytes().to_vec()),
-            ("content.xml", content.into_bytes()),
-            ("styles.xml", styles().into_bytes()),
-        ])
+            ("META-INF/manifest.xml".to_owned(), manifest.into_bytes()),
+            ("content.xml".to_owned(), content.into_bytes()),
+            ("styles.xml".to_owned(), styles().into_bytes()),
+        ];
+        for file in writer.media.files {
+            parts.push((format!("Pictures/{}", file.name), file.bytes));
+        }
+        zip::write(&parts)
     }
 }
 
@@ -161,6 +180,13 @@ struct Writer {
     /// The last character written in this paragraph is a space ODF would
     /// collapse another into, or there is none yet.
     space: bool,
+    media: Media,
+    /// How often a picture was shown.
+    pictures: usize,
+    /// The paragraph being written is in a quote.
+    quote: bool,
+    /// How many cells share a table's row.
+    columns: usize,
 }
 
 impl Writer {
@@ -172,6 +198,7 @@ impl Writer {
     }
 
     fn block(&mut self, block: &Block, quote: bool) -> Result<()> {
+        self.quote = quote;
         match block {
             Block::Paragraph(content) => {
                 let style = quote.then_some("Quotations");
@@ -249,6 +276,7 @@ impl Writer {
                     });
                 }
                 self.tables += 1;
+                self.columns = columns;
                 self.body.push_str(&format!(
                     "<table:table table:name=\"Table{}\"><table:table-column table:number-columns-repeated=\"{columns}\"/>",
                     self.tables
@@ -276,6 +304,7 @@ impl Writer {
                     }
                 }
                 self.body.push_str("</table:table>");
+                self.columns = 1;
                 for (style, header) in &mut self.open {
                     self.body.push_str(&format!(
                         "<text:list text:style-name=\"L{style}\" text:continue-numbering=\"true\"><text:list-header>"
@@ -335,6 +364,9 @@ impl Writer {
                     title,
                     content,
                 } => self.link(url, title, content, format)?,
+                Inline::Image { url, title, alt } if is_data(url) => {
+                    self.picture(url, title, alt, format)?
+                }
                 Inline::Image { url, title, alt } if alt.is_empty() => {
                     self.link(url, title, &[Inline::Text(url.clone())], format)?
                 }
@@ -342,6 +374,37 @@ impl Writer {
                 _ => return Err(Error::UnsupportedFeature("odt: unknown inline")),
             }
         }
+        Ok(())
+    }
+
+    fn picture(&mut self, url: &str, title: &str, alt: &[Inline], format: Format) -> Result<()> {
+        let Some(file) = self.media.add(url, &KINDS) else {
+            return self.inlines(alt, format);
+        };
+        let indent = 0.25 * (self.open.len() + 1) as f64;
+        let quote = if self.quote { 0.8 } else { 0.0 };
+        let room = match (self.columns, self.open.len()) {
+            (1, 0) => 6.5 - quote,
+            (1, _) => 6.5 - indent - quote,
+            (columns, _) => 6.5 / columns as f64,
+        };
+        let (width, height) = inches(file.size, room.max(0.1));
+        self.pictures += 1;
+        self.body.push_str(&format!(
+            "<draw:frame draw:name=\"Image{}\" text:anchor-type=\"as-char\" svg:width=\"{width:.4}in\" \
+svg:height=\"{height:.4}in\"><draw:image xlink:href=\"Pictures/{}\" xlink:type=\"simple\" xlink:show=\"embed\" \
+xlink:actuate=\"onLoad\"/>",
+            self.pictures, file.name
+        ));
+        for (name, text) in [("title", title.to_owned()), ("desc", plain_text(alt))] {
+            if !text.is_empty() {
+                self.body.push_str(&format!("<svg:{name}>"));
+                escape(&mut self.body, &text).then_some(()).ok_or(CONTROL)?;
+                self.body.push_str(&format!("</svg:{name}>"));
+            }
+        }
+        self.body.push_str("</draw:frame>");
+        self.space = false;
         Ok(())
     }
 

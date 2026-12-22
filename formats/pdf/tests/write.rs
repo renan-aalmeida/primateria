@@ -2,12 +2,14 @@
 //! `pdftotext` 4.00 finds all the letters of 155 READMEs from crates.io, in
 //! order, in the PDFs made from them.
 
+use primateria_core::picture::to_url;
 use primateria_core::{
-    Block, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline, Limits, Object,
-    Result,
+    Block, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Image, ImageBuffer,
+    Inline, Limits, Object, PixelFormat, Result,
 };
 use primateria_format_markdown::{MarkdownDecoder, MarkdownEncoder};
 use primateria_format_pdf::{PdfDecoder, PdfEncoder};
+use primateria_format_png::PngEncoder;
 
 fn parse(markdown: &str) -> Object<'static> {
     let limits = Limits::default();
@@ -196,5 +198,99 @@ fn extreme_shapes() {
     let hyphens = paragraph(&"-".repeat(100_000));
     for block in [table(vec![wide]), table(vec![vec![]]), nested, hyphens] {
         write(&document(vec![block])).unwrap();
+    }
+}
+
+fn picture(width: u32, height: u32) -> Inline {
+    let data = vec![100; (width * height) as usize];
+    let buffer = ImageBuffer::new(width, height, PixelFormat::Gray8, data).unwrap();
+    let image = Object::Image(Image::new(buffer));
+    let png = PngEncoder.encode(&image, &EncodeOptions::default());
+    Inline::Image {
+        url: to_url(&png.unwrap()).unwrap(),
+        title: String::new(),
+        alt: vec![Inline::Text("described".to_owned())],
+    }
+}
+
+/// The content of all pages.
+fn drawn(pdf: &[u8]) -> String {
+    let start = b"<< /Filter /FlateDecode /Length ";
+    let mut out = String::new();
+    for at in (0..pdf.len()).filter(|&at| pdf[at..].starts_with(start)) {
+        let head = &pdf[at..];
+        let data = head.windows(7).position(|w| w == b"stream\n").unwrap() + 7;
+        let content = miniz_oxide::inflate::decompress_to_vec_zlib(&head[data..]);
+        out += &String::from_utf8_lossy(&content.unwrap());
+    }
+    out
+}
+
+#[test]
+fn pictures_stand_in_their_lines() {
+    let text = |text: &str| Inline::Text(text.to_owned());
+    let line = vec![text("Before "), picture(40, 20), text(" after")];
+    let link = Inline::Link {
+        url: "https://example.com/".to_owned(),
+        title: String::new(),
+        content: vec![picture(40, 20)],
+    };
+    let pdf = write(&document(vec![
+        Block::Paragraph(line),
+        Block::Paragraph(vec![link]),
+    ]));
+    let pdf = pdf.unwrap();
+    assert_eq!(read(&pdf), "Before after\n");
+    let content = drawn(&pdf);
+    // 40 pixels are 30 points; the line is as tall as the picture, whose foot is
+    // the text's.
+    assert!(content.contains("BT /F0 11 Tf 72 754.89 Td (Before ) Tj ET\nq 30 0 0 15 "));
+    assert_eq!(content.matches(" 754.89 cm /I0 Do Q\n").count(), 1);
+    assert_eq!(content.matches("/I0 Do").count(), 2);
+    let file = String::from_utf8_lossy(&pdf).into_owned();
+    assert_eq!(file.matches("/Subtype /Image").count(), 1);
+    assert!(file.contains("/Rect [72 728.04 102 743.04]"), "{file}");
+}
+
+#[test]
+fn large_pictures_fit() {
+    let cell = |content| vec![content];
+    let blocks = vec![
+        Block::Paragraph(vec![picture(4000, 1000)]),
+        Block::Paragraph(vec![picture(100, 4000)]),
+        Block::Quote(vec![Block::Paragraph(vec![picture(4000, 1000)])]),
+        Block::Table {
+            header: false,
+            rows: vec![vec![cell(picture(4000, 1000)), cell(picture(10, 10))]],
+        },
+    ];
+    let pdf = write(&document(blocks)).unwrap();
+    assert_eq!(pages(&pdf), 3);
+    let content = drawn(&pdf);
+    for size in [
+        "451.28 0 0 112.82",
+        "16 0 0 640",
+        "437.28 0 0 109.32",
+        "217.64 0 0 54.41",
+    ] {
+        assert!(content.contains(&format!("q {size} ")), "{size}: {content}");
+    }
+}
+
+#[test]
+fn what_cannot_be_shown_is_its_description() {
+    let image = |url: &str| Inline::Image {
+        url: url.to_owned(),
+        title: String::new(),
+        alt: vec![Inline::Text("described".to_owned())],
+    };
+    for url in [
+        "data:image/png;base64,iVBORw0KGgo=",
+        "data:image/gif;base64,R0lGODlh",
+        "data:,",
+    ] {
+        let pdf = write(&document(vec![Block::Paragraph(vec![image(url)])])).unwrap();
+        assert_eq!(read(&pdf), "described\n");
+        assert!(!String::from_utf8_lossy(&pdf).contains("/Annot"));
     }
 }

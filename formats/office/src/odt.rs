@@ -5,10 +5,11 @@ use std::collections::HashMap;
 
 use primateria_core::{Block, DecodeContext, Decoder, Document, Error, Limits, Object, Result};
 
-use crate::docx::{code_line, inlines, Builder, Kind, Link, Piece, TableReader, MONOSPACE};
-use crate::pptx::{add_slide, Lists};
+use crate::docx::{
+    code_line, image, inlines, pictured, Builder, Kind, Link, Piece, TableReader, MONOSPACE,
+};
+use crate::pptx::{add_slide, resolve, Lists, Package};
 use crate::xml::{attr, Token, Tokens};
-use crate::zip::Archive;
 
 /// Decodes the body text: headings (`text:h` by outline level),
 /// paragraphs, lists (numbered or bulleted as their list style, or an item's
@@ -19,8 +20,9 @@ use crate::zip::Archive;
 /// Text` style or a monospace font) from styles, links, line breaks and
 /// tabs; tables as for DOCX, the first row a header when it is in
 /// `table:table-header-rows` (its paragraph style's bold is the header's
-/// look, as a heading's is). Left out: footnotes, comments, frames (images, text boxes), tables
-/// of contents, tracked deletions.
+/// look, as a heading's is). A picture is a `data:` URL with its
+/// description. Left out: footnotes, comments, text boxes, tables of
+/// contents, tracked deletions.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; core's `check_data_depth` for list nesting.
@@ -37,7 +39,7 @@ impl Decoder for OdtDecoder {
 /// a level 1 heading, and a slide without one starts after a thematic break;
 /// the rest is as in `OdtDecoder`. A table's first row is a header when the
 /// table styles it as one. Left out: speaker notes, slide numbers, dates and
-/// footers, charts, and pictures.
+/// footers, charts, and the pictures of backgrounds.
 ///
 /// Errors: as `OdtDecoder`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -53,16 +55,16 @@ impl Decoder for OdpDecoder {
 
 fn decode<'a>(input: &[u8], limits: &Limits, body: &str) -> Result<Object<'a>> {
     limits.check_input_len(input.len())?;
-    let archive = Archive::open(input)?;
-    let content = archive
-        .read("content.xml", limits)?
+    let mut package = Package::open(input, limits)?;
+    let content = package
+        .part("content.xml")?
         .ok_or(Error::Corrupt("odf: no content.xml"))?;
     let mut styles = Styles::default();
-    if let Some(bytes) = archive.read("styles.xml", limits)? {
+    if let Some(bytes) = package.part("styles.xml")? {
         styles.read(&bytes)?;
     }
     styles.read(&content)?;
-    let blocks = walk(&content, &styles, body, limits)?;
+    let blocks = walk(&content, &styles, body, limits, &mut package)?;
     Ok(Object::Document(Document { blocks }))
 }
 
@@ -322,7 +324,67 @@ struct Format {
     code: bool,
 }
 
-fn walk(bytes: &[u8], styles: &Styles, body: &str, limits: &Limits) -> Result<Vec<Block>> {
+/// The picture of a frame, which may have it in more than one kind.
+#[derive(Default)]
+struct Picture {
+    url: Option<String>,
+    alt: String,
+    in_alt: bool,
+}
+
+impl Picture {
+    /// Takes what `token`, in a frame, says of its picture.
+    fn read(&mut self, token: &Token<'_>, package: &mut Package<'_>) -> Result<()> {
+        match token {
+            Token::Start {
+                name: "draw:image",
+                attrs,
+                ..
+            } => {
+                // Every program reads these, and drawings often come with one.
+                let plain = |url: &String| {
+                    let kinds = ["data:image/png", "data:image/jpeg"];
+                    kinds.iter().any(|kind| url.starts_with(kind))
+                };
+                if self.url.as_ref().is_some_and(plain) {
+                    return Ok(());
+                }
+                let href = attr(attrs, "xlink:href").unwrap_or_default();
+                let url = match href.contains("://") {
+                    true => Some(href.into_owned()),
+                    false => package.picture(&resolve("", &href))?,
+                };
+                self.url = match url {
+                    Some(url) if self.url.is_none() || plain(&url) => Some(url),
+                    _ => self.url.take(),
+                };
+            }
+            Token::Start {
+                name: "svg:desc" | "svg:title",
+                self_closing,
+                ..
+            } => {
+                self.in_alt = !self_closing;
+                // The description comes second, and says more.
+                if self.in_alt {
+                    self.alt.clear();
+                }
+            }
+            Token::End("svg:desc" | "svg:title") => self.in_alt = false,
+            Token::Text(text) if self.in_alt => self.alt.push_str(text),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+fn walk(
+    bytes: &[u8],
+    styles: &Styles,
+    body: &str,
+    limits: &Limits,
+    package: &mut Package<'_>,
+) -> Result<Vec<Block>> {
     let mut tokens = Tokens::new(bytes)?;
     let slides = body == SLIDES;
     // The slides before this one, and this one's title.
@@ -332,6 +394,8 @@ fn walk(bytes: &[u8], styles: &Styles, body: &str, limits: &Limits) -> Result<Ve
     let mut out = Builder::default();
     let mut in_body = false;
     let mut skip = 0u32;
+    // `None` out of frames.
+    let mut frame: Option<Picture> = None;
     let mut paragraph: Option<Paragraph> = None;
     let mut formats: Vec<Format> = Vec::new();
     let mut link: Option<Link> = None;
@@ -349,6 +413,9 @@ fn walk(bytes: &[u8], styles: &Styles, body: &str, limits: &Limits) -> Result<Ve
             );
             continue;
         }
+        if let Some(frame) = &mut frame {
+            frame.read(&token, package)?;
+        }
         if skip > 0 {
             match token {
                 Token::Start {
@@ -358,7 +425,22 @@ fn walk(bytes: &[u8], styles: &Styles, body: &str, limits: &Limits) -> Result<Ve
                 Token::End(_) => skip -= 1,
                 _ => {}
             }
-            continue;
+            if skip > 0 {
+                continue;
+            }
+        }
+        if let Token::End("draw:frame") = token {
+            let Picture { url, alt, .. } = frame.take().unwrap_or_default();
+            if let Some(url) = url {
+                let link = link.clone();
+                match &mut paragraph {
+                    Some(p) => {
+                        p.pieces.push(Piece::Picture { url, alt, link });
+                        p.space = false;
+                    }
+                    None => out.block(Block::Paragraph(vec![image(url, alt)])),
+                }
+            }
         }
         let format = formats.last().copied().unwrap_or_default();
         match token {
@@ -367,16 +449,20 @@ fn walk(bytes: &[u8], styles: &Styles, body: &str, limits: &Limits) -> Result<Ve
                 name,
                 attrs,
                 self_closing: false,
-            } if skipped(name, attrs, slides) => skip = 1,
+            } if skipped(name, attrs, slides) => {
+                skip = 1;
+                frame = (name == "draw:frame" && !slides).then(Picture::default);
+            }
             Token::End("draw:page") => {
                 let content = std::mem::take(&mut out).finish(limits)?;
                 add_slide(std::mem::take(&mut title), content, &mut blocks);
             }
             Token::Start {
-                name: "draw:frame" | "draw:custom-shape",
+                name: name @ ("draw:frame" | "draw:custom-shape"),
                 attrs,
                 ..
             } => {
+                frame = (name == "draw:frame").then(Picture::default);
                 in_title = attr(attrs, "presentation:class").is_some_and(|class| class == "title");
                 if let Some(lists) = &mut slide_lists {
                     lists.end(&mut out);
@@ -549,7 +635,7 @@ fn walk(bytes: &[u8], styles: &Styles, body: &str, limits: &Limits) -> Result<Ve
                 formats.pop();
             }
             Token::Start {
-                name: "text:a",
+                name: "text:a" | "draw:a",
                 attrs,
                 self_closing: false,
             } => {
@@ -557,7 +643,7 @@ fn walk(bytes: &[u8], styles: &Styles, body: &str, limits: &Limits) -> Result<Ve
                 let title = attr(attrs, "office:title").unwrap_or_default().into_owned();
                 link = Some((url, title));
             }
-            Token::End("text:a") => link = None,
+            Token::End("text:a" | "draw:a") => link = None,
             Token::Start {
                 name: "text:s",
                 attrs,
@@ -644,7 +730,7 @@ fn end_paragraph(
         return;
     }
     let named = p.style.as_deref().and_then(|s| styles.kind(s));
-    if named == Some(Named::Paragraph(Kind::Code)) && lists.is_empty() {
+    if named == Some(Named::Paragraph(Kind::Code)) && lists.is_empty() && !pictured(&p.pieces) {
         out.code(code_line(p.pieces));
         return;
     }
@@ -703,8 +789,18 @@ mod tests {
 </office:text></office:body></office:document-content>"#;
         let mut styles = Styles::default();
         styles.read(content).unwrap();
+        let empty = crate::zip::write::<&str>(&[]).unwrap();
+        let limits = Limits::default();
+        let mut package = Package::open(&empty, &limits).unwrap();
         assert_eq!(
-            walk(content, &styles, "office:text", &Limits::default()).unwrap(),
+            walk(
+                content,
+                &styles,
+                "office:text",
+                &Limits::default(),
+                &mut package
+            )
+            .unwrap(),
             [Block::List {
                 start: Some(4),
                 tight: true,

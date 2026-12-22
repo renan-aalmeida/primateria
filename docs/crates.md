@@ -51,7 +51,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-html` | `formats/html/` | ✅ now | forgiving HTML decode; HTML5 page encode, safe-mode URLs |
 | `primateria-format-text` | `formats/text/` | ✅ now | plain text decode and encode |
 | `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT, RTF and EPUB (documents), decode and encode; XLS (data), DOC, PPTX, ODP and MOBI (documents), decode; uses `primateria-format-html` for the pages of e-books |
-| `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document; documents as PDF pages |
+| `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document; documents as PDF pages; uses `primateria-format-png` for pictures with transparency |
 | `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`), `probe`, `info`, `formats`, `help`, `--version` |
 | `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
 | `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |
@@ -103,12 +103,14 @@ pub trait Encoder { fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> 
 
 The registry:
 
-- `convert(input, to)` and `convert_with(input, to, &limits, &opts)` validate the options, check the input length limit, probe, check that the source and `to` share a class (`Error::ClassMismatch`), decode, turn an image upright with `apply_orientation`, then encode. Audio and data pass through untouched. `convert_with_limits(input, &limits, to)` is still there.
+- `convert(input, to)` and `convert_with(input, to, &limits, &opts)` validate the options, check the input length limit, probe, check that the source and `to` share a class (`Error::ClassMismatch`), decode, turn an image upright with `apply_orientation`, then encode. The pictures inside a document that the target cannot show become PNG; more than 16 times `max_pixels` of them is `LimitExceeded("pixels")`. Audio and data pass through untouched. `convert_with_limits(input, &limits, to)` is still there.
 - `convert_from(input, from, to, &limits, &opts)` and `decode_from(input, from, &limits)` take the source format instead of probing.
 - `decode(input, &limits)` probes and decodes only; the pixels stay as stored.
 - A missing probe, decoder or encoder is `Error::UnsupportedFormat`.
 
 `primateria_core::exif::orientation(blob)` reads the Orientation from a TIFF-structured EXIF blob; malformed EXIF reads as "no orientation" and never fails a decode. `apply_orientation(image)` applies orientations 2..=8 and resets `meta.orientation` (and the tag inside `meta.exif`) to 1, so an image is never rotated twice.
+
+`primateria_core::picture` is for pictures inside documents: `to_url(bytes)` and `from_url(url)` make and read the `data:` URL of an `Inline::Image`, `kind`, `size` and `Jpeg::read` look at a file's header, and `each_image(blocks, f)` visits every image of a document. `primateria_core::base64` is the codec under it.
 
 **Limits**, checked *before* allocation, default to:
 
@@ -267,14 +269,14 @@ The target format comes from `--to` or the output file extension. The source for
 - Unit tests in every crate
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode, source hint and class check, mock formats only
 - `formats/<name>/tests/` — differential oracles, hand-built bitstreams and hostile input for every format; every audio and data crate also tries each prefix of its fixtures and single-byte flips. The oracles: `image` for images (QOI against ffmpeg's output), ffmpeg 6.0 for audio, Python 3.13's `json`, `tomllib`, `csv` and `xml.etree` for data, and handwritten YAML 1.2 spec examples for YAML
-- `primateria/tests/` — the facade: `registry.rs`, `pixel_formats.rs` (every encoder takes every pixel format), `orientation.rs` (EXIF orientation end to end against `image`), `metadata.rs` (ICC, EXIF and DPI through PNG and JPEG), `bmp_embedded.rs` (JPEG and PNG inside BMP) and `corpus.rs`
+- `primateria/tests/` — the facade: `registry.rs`, `pixel_formats.rs` (every encoder takes every pixel format), `orientation.rs` (EXIF orientation end to end against `image`), `metadata.rs` (ICC, EXIF and DPI through PNG and JPEG), `bmp_embedded.rs` (JPEG and PNG inside BMP), `pictures.rs` (pictures inside documents) and `corpus.rs`
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 117 synthetic real-world files: 51 images, 25 audio files, 25 data files and 16 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 118 synthetic real-world files: 51 images, 25 audio files, 25 data files and 17 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p primateria --test corpus -- --nocapture   # corpus: 117/119 files convert (98%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 118/120 files convert (98%)
 ```
 
 **Fixtures.** `tests/fixtures/` holds 447 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.

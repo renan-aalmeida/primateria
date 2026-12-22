@@ -13,7 +13,7 @@
 //! `- ` or their number, code is indented by four spaces, a thematic break is
 //! `* * *`, a table row is a line with its cells split by ` | ` (a header row
 //! underlined with `---` per cell, line breaks in a cell as spaces), and a link or image keeps its address after its text as
-//! `text <url>`. Emphasis, strong and code spans lose their markers.
+//! `text <url>`, but for a picture held in the document itself. Emphasis, strong and code spans lose their markers.
 
 use primateria_core::text::{
     decode_text_head, decode_text_or_windows_1252, windows_1252_text, InvalidText,
@@ -216,6 +216,10 @@ fn inlines(content: &[Inline]) -> Result<String> {
             Inline::Text(text) | Inline::Code(text) => out.push_str(text),
             Inline::Emphasis(inner) | Inline::Strong(inner) => out.push_str(&inlines(inner)?),
             Inline::Link { url, content, .. } => with_url(&mut out, &inlines(content)?, url),
+            // A picture itself, not where one is.
+            Inline::Image { url, alt, .. } if url.starts_with("data:") => {
+                out.push_str(&inlines(alt)?);
+            }
             Inline::Image { url, alt, .. } => with_url(&mut out, &inlines(alt)?, url),
             Inline::SoftBreak | Inline::HardBreak => out.push('\n'),
             _ => return Err(Error::UnsupportedFeature("text: unknown inline")),

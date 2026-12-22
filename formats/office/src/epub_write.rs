@@ -3,6 +3,7 @@
 use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
 use primateria_format_html::{body, plain_text};
 
+use crate::media::{is_data, Media};
 use crate::zip;
 
 const CONTAINER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
@@ -18,9 +19,11 @@ const CONTAINER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 /// chapters. The book's title is its first heading's text ("Untitled"
 /// without one), its language `und` (undetermined: the IR has none). The
 /// identifier is derived from the content and every date is fixed, so the
-/// same document always gives the same bytes. An image becomes a link to
-/// its URL showing its alt text, as in DOCX: images are not fetched, and an
-/// EPUB may not point at images outside the book.
+/// same document always gives the same bytes. A picture in a `data:` URL is
+/// a file of the book if it is PNG, JPEG, GIF, WebP or SVG, and is only its
+/// alt text otherwise. An image elsewhere becomes a link to its URL showing
+/// its alt text, as in DOCX: images are not fetched, and an EPUB may not point
+/// at images outside the book.
 ///
 /// Errors: `WouldLoseData` for text with characters XML cannot hold
 /// (control characters other than tab and line breaks).
@@ -29,7 +32,8 @@ pub struct EpubEncoder;
 
 impl Encoder for EpubEncoder {
     fn encode(&self, object: &Object<'_>, _options: &EncodeOptions) -> Result<Vec<u8>> {
-        let blocks: Vec<Block> = object.document()?.blocks.iter().map(block).collect();
+        let mut media = Media::default();
+        let blocks = blocks(&object.document()?.blocks, &mut media);
         let book_title = first_heading(&blocks).unwrap_or_else(|| "Untitled".to_owned());
         let mut parts: Vec<(String, Vec<u8>)> = vec![
             ("mimetype".into(), b"application/epub+zip".to_vec()),
@@ -60,6 +64,15 @@ impl Encoder for EpubEncoder {
                 page(&title, &html).into_bytes(),
             ));
         }
+        for file in media.files {
+            let name = &file.name;
+            hash.write(&file.bytes);
+            manifest.push_str(&format!(
+                "<item id=\"image{name}\" href=\"images/{name}\" media-type=\"image/{}\" />\n",
+                file.kind
+            ));
+            parts.push((format!("EPUB/images/{name}"), file.bytes));
+        }
         let nav = page(
             &book_title,
             &format!("<nav epub:type=\"toc\" id=\"toc\">\n<ol>\n{toc}</ol>\n</nav>\n"),
@@ -89,10 +102,15 @@ impl Encoder for EpubEncoder {
 
 /// An XHTML page around a body.
 fn page(title: &str, body: &str) -> String {
+    // Not every reader makes a large picture fit.
+    let style = match body.contains("<img ") {
+        true => "<style>img { max-width: 100%; }</style>\n",
+        false => "",
+    };
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n\
 <html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\">\n\
-<head>\n<meta charset=\"utf-8\" />\n<title>{title}</title>\n</head>\n<body>\n{body}</body>\n</html>\n"
+<head>\n<meta charset=\"utf-8\" />\n<title>{title}</title>\n{style}</head>\n<body>\n{body}</body>\n</html>\n"
     )
 }
 
@@ -122,15 +140,19 @@ fn first_heading(blocks: &[Block]) -> Option<String> {
     })
 }
 
-/// A block with its images as links.
-fn block(block: &Block) -> Block {
+/// Blocks with their pictures in `media`, and links to the images elsewhere.
+fn blocks(content: &[Block], media: &mut Media) -> Vec<Block> {
+    content.iter().map(|inner| block(inner, media)).collect()
+}
+
+fn block(block: &Block, media: &mut Media) -> Block {
     match block {
-        Block::Paragraph(content) => Block::Paragraph(inlines(content, false)),
+        Block::Paragraph(content) => Block::Paragraph(inlines(content, false, media)),
         Block::Heading { level, content } => Block::Heading {
             level: *level,
-            content: inlines(content, false),
+            content: inlines(content, false, media),
         },
-        Block::Quote(blocks) => Block::Quote(blocks.iter().map(self::block).collect()),
+        Block::Quote(content) => Block::Quote(blocks(content, media)),
         Block::List {
             start,
             tight,
@@ -138,33 +160,41 @@ fn block(block: &Block) -> Block {
         } => Block::List {
             start: *start,
             tight: *tight,
-            items: items
-                .iter()
-                .map(|item| item.iter().map(self::block).collect())
-                .collect(),
+            items: items.iter().map(|item| blocks(item, media)).collect(),
         },
-        Block::Table { header, rows } => Block::Table {
-            header: *header,
-            rows: rows
-                .iter()
-                .map(|row| row.iter().map(|cell| inlines(cell, false)).collect())
-                .collect(),
-        },
+        Block::Table { header, rows } => {
+            let mut cells = |row: &Vec<Vec<Inline>>| {
+                row.iter().map(|cell| inlines(cell, false, media)).collect()
+            };
+            Block::Table {
+                header: *header,
+                rows: rows.iter().map(&mut cells).collect(),
+            }
+        }
         other => other.clone(),
     }
 }
 
-/// Inlines with each image as a link to it showing its alt text; inside a
-/// link, as just the alt text (links do not nest).
-fn inlines(content: &[Inline], in_link: bool) -> Vec<Inline> {
+/// Inlines with each image a file of the book, or a link to it showing its alt
+/// text; inside a link, as just the alt text (links do not nest).
+fn inlines(content: &[Inline], in_link: bool, media: &mut Media) -> Vec<Inline> {
+    const KINDS: [&str; 5] = ["png", "jpeg", "gif", "webp", "svg+xml"];
     let mut out = Vec::with_capacity(content.len());
     for inline in content {
         match inline {
-            Inline::Image { alt, .. } if in_link => out.extend(inlines(alt, true)),
+            Inline::Image { url, title, alt } if is_data(url) => match media.add(url, &KINDS) {
+                Some(file) => out.push(Inline::Image {
+                    url: format!("../images/{}", file.name),
+                    title: title.clone(),
+                    alt: alt.clone(),
+                }),
+                None => out.extend(inlines(alt, in_link, media)),
+            },
+            Inline::Image { alt, .. } if in_link => out.extend(inlines(alt, true, media)),
             Inline::Image { url, title, alt } => out.push(Inline::Link {
                 url: url.clone(),
                 title: title.clone(),
-                content: inlines(alt, true),
+                content: inlines(alt, true, media),
             }),
             Inline::Link {
                 url,
@@ -173,10 +203,10 @@ fn inlines(content: &[Inline], in_link: bool) -> Vec<Inline> {
             } => out.push(Inline::Link {
                 url: url.clone(),
                 title: title.clone(),
-                content: inlines(content, true),
+                content: inlines(content, true, media),
             }),
-            Inline::Emphasis(children) => out.push(Inline::Emphasis(inlines(children, in_link))),
-            Inline::Strong(children) => out.push(Inline::Strong(inlines(children, in_link))),
+            Inline::Emphasis(inner) => out.push(Inline::Emphasis(inlines(inner, in_link, media))),
+            Inline::Strong(inner) => out.push(Inline::Strong(inlines(inner, in_link, media))),
             other => out.push(other.clone()),
         }
     }

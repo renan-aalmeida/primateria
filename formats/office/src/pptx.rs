@@ -4,10 +4,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use primateria_core::{
-    Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
+    picture, Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
 };
 
-use crate::docx::{drop_look, inlines, Builder, Link, Piece, TableReader, MONOSPACE};
+use crate::docx::{drop_look, inlines, linked, Builder, Link, Piece, TableReader, MONOSPACE};
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
 
@@ -18,8 +18,10 @@ use crate::zip::Archive;
 /// where all of it is in a monospace font. Bold, italic and code text,
 /// hyperlinks to external targets and line breaks are kept. The first row of a
 /// table is a header when the table's look says so. Text comes in the order of
-/// the slide's shapes, which is what a screen reader says. Left out: speaker
-/// notes, slide numbers, dates and footers, charts, SmartArt, and pictures.
+/// the slide's shapes, which is what a screen reader says. A picture is a
+/// paragraph of its own, a `data:` URL with its description. Left out: speaker
+/// notes, slide numbers, dates and footers, charts, SmartArt, and the pictures of
+/// backgrounds and layouts.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package.
@@ -32,11 +34,7 @@ impl Decoder for PptxDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
-        let mut package = Package {
-            archive: Archive::open(input)?,
-            limits,
-            read: 0,
-        };
+        let mut package = Package::open(input, limits)?;
         let main = package
             .part(MAIN)?
             .ok_or(Error::Corrupt("pptx: no ppt/presentation.xml"))?;
@@ -52,7 +50,7 @@ impl Decoder for PptxDecoder {
             };
             let rels = package.relationships(path)?;
             let layout = package.sheet_of(&rels, "/slideLayout", &mut sheets)?;
-            let (title, content) = walk(&slide, &rels, &layout)?;
+            let (title, content) = walk(&slide, &rels, &layout, &mut package)?;
             add_slide(title, content.finish(limits)?, &mut blocks);
         }
         Ok(Object::Document(Document { blocks }))
@@ -118,24 +116,51 @@ impl Lists {
     }
 }
 
-struct Relationship {
+pub(crate) struct Relationship {
     kind: String,
     /// The path in the package, or the address when `external`.
-    target: String,
-    external: bool,
+    pub(crate) target: String,
+    pub(crate) external: bool,
 }
 
-type Relationships = HashMap<String, Relationship>;
+pub(crate) type Relationships = HashMap<String, Relationship>;
 
-struct Package<'a> {
+pub(crate) struct Package<'a> {
     archive: Archive<'a>,
     limits: &'a Limits,
     /// Bytes of parts so far: a small file can name one large part many times.
     read: usize,
 }
 
-impl Package<'_> {
-    fn part(&mut self, path: &str) -> Result<Option<Vec<u8>>> {
+impl<'a> Package<'a> {
+    pub(crate) fn open(input: &'a [u8], limits: &'a Limits) -> Result<Package<'a>> {
+        Ok(Package {
+            archive: Archive::open(input)?,
+            limits,
+            read: 0,
+        })
+    }
+
+    /// The address of a picture: that of the one at `path`, as a `data:` URL, or
+    /// `None` when there is none or it is of no known kind.
+    pub(crate) fn picture(&mut self, path: &str) -> Result<Option<String>> {
+        Ok(self.part(path)?.and_then(|bytes| picture::to_url(&bytes)))
+    }
+
+    /// `picture` of what a part refers to as `id`, which may be elsewhere.
+    pub(crate) fn related_picture(
+        &mut self,
+        id: &str,
+        rels: &Relationships,
+    ) -> Result<Option<String>> {
+        match rels.get(id) {
+            Some(part) if part.external => Ok(Some(part.target.clone())),
+            Some(part) => self.picture(&part.target),
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn part(&mut self, path: &str) -> Result<Option<Vec<u8>>> {
         let part = self.archive.read(path, self.limits)?;
         self.read += part.as_ref().map_or(0, Vec::len);
         self.limits.check_input_len(self.read)?;
@@ -143,7 +168,7 @@ impl Package<'_> {
     }
 
     /// What the part at `path` refers to, by id.
-    fn relationships(&mut self, path: &str) -> Result<Relationships> {
+    pub(crate) fn relationships(&mut self, path: &str) -> Result<Relationships> {
         let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
         let mut rels = HashMap::new();
         let Some(bytes) = self.part(&format!("{folder}/_rels/{name}.rels"))? else {
@@ -210,10 +235,10 @@ impl Package<'_> {
 }
 
 /// The path in the package of a target written in a part of `folder`.
-fn resolve(folder: &str, target: &str) -> String {
+pub(crate) fn resolve(folder: &str, target: &str) -> String {
     let mut path: Vec<&str> = match target.starts_with('/') {
         true => Vec::new(),
-        false => folder.split('/').collect(),
+        false => folder.split('/').filter(|step| !step.is_empty()).collect(),
     };
     for step in target.split('/') {
         match step {
@@ -388,7 +413,12 @@ struct Format {
 }
 
 /// The title and the content of a slide.
-fn walk(bytes: &[u8], rels: &Relationships, layout: &Sheet) -> Result<(Vec<Piece>, Builder)> {
+fn walk(
+    bytes: &[u8],
+    rels: &Relationships,
+    layout: &Sheet,
+    package: &mut Package<'_>,
+) -> Result<(Vec<Piece>, Builder)> {
     let (mut title, mut out) = (Vec::new(), Builder::default());
     let mut lists = Lists::default();
     let mut tokens = Tokens::new(bytes)?;
@@ -402,6 +432,8 @@ fn walk(bytes: &[u8], rels: &Relationships, layout: &Sheet) -> Result<(Vec<Piece
     let mut format = Format::default();
     let mut table = TableReader::default();
     let mut merged = false;
+    // The description of the picture being read.
+    let mut described: Option<String> = None;
     while let Some(token) = tokens.next_token()? {
         // The older stand-in for what comes before it.
         match token {
@@ -418,12 +450,35 @@ fn walk(bytes: &[u8], rels: &Relationships, layout: &Sheet) -> Result<(Vec<Piece
         }
         match token {
             Token::Start {
-                name: "p:sp" | "p:graphicFrame" | "p:pic",
+                name: name @ ("p:sp" | "p:graphicFrame" | "p:pic"),
                 ..
             } => {
                 place = Placeholder::default();
                 levels = vec![Levels::default()];
                 lists.end(&mut out);
+                described = (name == "p:pic").then(String::new);
+                format = Format::default();
+            }
+            Token::End("p:pic") => described = None,
+            Token::Start {
+                name: "p:cNvPr",
+                attrs,
+                ..
+            } if described.is_some() => {
+                described = attr(attrs, "descr").map(|descr| descr.into_owned());
+                described.get_or_insert_default();
+            }
+            Token::Start {
+                name: "a:blip",
+                attrs,
+                ..
+            } if described.is_some() => {
+                let id = attr(attrs, "r:embed").or_else(|| attr(attrs, "r:link"));
+                if let Some(url) = package.related_picture(&id.unwrap_or_default(), rels)? {
+                    let alt = described.take().unwrap_or_default();
+                    let link = format.link.take();
+                    out.text(vec![Piece::Picture { url, alt, link }]);
+                }
             }
             Token::Start {
                 name: "p:ph",
@@ -555,13 +610,7 @@ fn walk(bytes: &[u8], rels: &Relationships, layout: &Sheet) -> Result<(Vec<Piece
                 name: "a:hlinkClick",
                 attrs,
                 ..
-            } => {
-                let link = attr(attrs, "r:id").and_then(|id| rels.get(id.as_ref()));
-                let tooltip = attr(attrs, "tooltip").unwrap_or_default().into_owned();
-                format.link = link
-                    .filter(|link| link.external)
-                    .map(|link| (link.target.clone(), tooltip));
-            }
+            } => format.link = linked(attrs, "tooltip", rels),
             Token::Start {
                 name: "a:t",
                 self_closing,

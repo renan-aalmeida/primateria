@@ -1,7 +1,9 @@
 """Writes the XLSX and DOCX fixtures with Python's zipfile, laid out the way
 Excel and Word save them (part names, relationships, namespaces). Run from
 the repository root: python formats/office/tests/make_fixtures.py"""
+import struct
 import zipfile
+import zlib
 
 OUT = "formats/office/tests/fixtures/"
 NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
@@ -13,7 +15,8 @@ def package(path, parts):
         for name, text in parts.items():
             # A fixed date keeps the output byte for byte the same.
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
-            z.writestr(info, DECL + text, compress_type=zipfile.ZIP_DEFLATED)
+            data = text if isinstance(text, bytes) else DECL + text
+            z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
 
 def workbook(path, sheets, strings, date1904=False):
     rels = "".join(f'<Relationship Id="rId{i+1}" Type="{REL}/worksheet" Target="worksheets/sheet{i+1}.xml"/>' for i in range(len(sheets)))
@@ -77,4 +80,39 @@ package(OUT + "docx-report.docx", {
     "word/styles.xml": f'<w:styles {W}><w:style w:type="paragraph" w:styleId="Ttulo1"><w:name w:val="heading 1"/></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/></w:style></w:styles>',
     "word/numbering.xml": f'<w:numbering {W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="3"/><w:numFmt w:val="decimal"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum>'
         '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>',
+})
+
+# Pictures as Word saves them: in a line, linked, in a text box with a stand-in for
+# older programs, old VML, on another site, and missing from the package.
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+# Two pixels, red and blue.
+RED = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+    + chunk(b"IDAT", zlib.compress(b"\0\xff\0\0\0\0\xff", 9)) + chunk(b"IEND", b""))
+A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+def drawing(blip, descr="", link=""):
+    return (f'<w:drawing><wp:inline><wp:extent cx="19050" cy="9525"/><wp:docPr id="1" name="Picture 1" descr="{descr}">{link}</wp:docPr>'
+        f'<a:graphic {A}><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="red.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+        f'<pic:blipFill><a:blip {blip}/><a:stretch><a:fillRect/></a:stretch></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>')
+def vml(descr=""):
+    return f'<w:pict><v:shape id="_x0000_i1025" style="width:1.5pt;height:.75pt" alt="{descr}"><v:imagedata r:id="rId1" o:title="red"/></v:shape></w:pict>'
+pictures = "".join([
+    p(r("Before ") + f'<w:r>{drawing('r:embed="rId1"', "Red &amp; &quot;blue&quot;")}</w:r>' + r(" after")),
+    p(f'<w:r>{drawing('r:embed="rId1"', "linked", f'<a:hlinkClick {A} r:id="rId2" tooltip="tip"/>')}</w:r>'),
+    p(f'<w:hyperlink r:id="rId2"><w:r>{drawing('r:embed="rId1"')}</w:r></w:hyperlink>'),
+    p(f'<w:r><mc:AlternateContent><mc:Choice Requires="wps">{drawing('r:embed="rId1"', "once")}</mc:Choice><mc:Fallback>{vml("twice")}</mc:Fallback></mc:AlternateContent></w:r>'),
+    p(f'<w:r>{vml("old")}</w:r>'),
+    p(f'<w:r>{drawing('r:link="rId3"', "elsewhere")}</w:r>'),
+    p(r("Missing: ") + f'<w:r>{drawing('r:embed="rId4"', "gone")}{drawing('r:embed="rId5"', "unknown")}</w:r>' + r("nothing")),
+])
+WP = W + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"'
+package(OUT + "docx-pictures.docx", {
+    "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    "word/document.xml": f"<w:document {WP}><w:body>{pictures}<w:sectPr/></w:body></w:document>",
+    "word/_rels/document.xml.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rId1" Type="{REL}/image" Target="media/image1.png"/>'
+        f'<Relationship Id="rId2" Type="{REL}/hyperlink" Target="https://example.com/" TargetMode="External"/>'
+        f'<Relationship Id="rId3" Type="{REL}/image" Target="https://example.com/red.png" TargetMode="External"/>'
+        f'<Relationship Id="rId4" Type="{REL}/image" Target="media/image2.png"/></Relationships>',
+    "word/media/image1.png": RED,
 })

@@ -1,8 +1,9 @@
-//! Standard base64 (RFC 4648 §4), for `<data>`.
+//! Standard base64 (RFC 4648 §4).
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-pub(crate) fn encode(bytes: &[u8]) -> String {
+/// `bytes` as text, padded.
+pub fn encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let n = chunk
@@ -21,7 +22,7 @@ pub(crate) fn encode(bytes: &[u8]) -> String {
 }
 
 /// The bytes of `text`, ignoring whitespace; `None` when it is not base64.
-pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
+pub fn decode(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut n, mut bits, mut padding) = (0u32, 0, 0);
     for b in text.bytes() {
@@ -35,8 +36,15 @@ pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
         if padding > 0 {
             return None;
         }
-        let value = ALPHABET.iter().position(|&a| a == b)? as u32;
-        n = n << 6 | value;
+        let value = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        n = n << 6 | u32::from(value);
         bits += 6;
         if bits >= 8 {
             bits -= 8;

@@ -13,7 +13,6 @@
 //! `plistlib.dumps` do. Property lists have no null: a null is
 //! `WouldLoseData`.
 
-mod base64;
 mod binary;
 mod encoder;
 mod xml;

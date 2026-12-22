@@ -136,12 +136,15 @@ impl<'a> Archive<'a> {
 }
 
 /// A ZIP archive of `parts` in order, each deflated, dated 1980-01-01 so the
-/// same parts give the same bytes. `UnsupportedFeature` past 4 GiB, which
-/// needs ZIP64.
+/// same parts give the same bytes. `UnsupportedFeature` past 4 GiB or 65534
+/// parts, which need ZIP64.
 pub(crate) fn write<N: AsRef<str>>(parts: &[(N, Vec<u8>)]) -> Result<Vec<u8>> {
     const TOO_BIG: Error = Error::UnsupportedFeature("zip: archive over 4 GiB (ZIP64)");
     const DOS_DATE: u16 = (1 << 5) | 1;
     let fit = |n: usize| u32::try_from(n).map_err(|_| TOO_BIG);
+    if parts.len() >= usize::from(u16::MAX) {
+        return Err(Error::UnsupportedFeature("zip: over 65534 members (ZIP64)"));
+    }
     let (mut out, mut central) = (Vec::new(), Vec::new());
     for (name, data) in parts {
         let name = name.as_ref();
