@@ -51,7 +51,7 @@ A file converts to any format of its own class that has an encoder. PNG → WAV 
 | 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · PNM · QOI · TGA · PCX · PSD | | |
 | 🔊 **Audio** | WAV · AIFF · AU · FLAC · MP3 · M4A (Apple Lossless) | Ogg Vorbis · Ogg Opus · AAC (`.aac`, and in M4A and MP4) | |
 | 📊 **Data** | JSON · JSON Lines · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT | | |
-| 📄 **Document** | Markdown · HTML · Plain text · DOCX · ODT · EPUB | PDF (its text) | |
+| 📄 **Document** | Markdown · HTML · Plain text · DOCX · ODT · EPUB · PDF (its text) | | |
 
 🔎 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md)**.
 

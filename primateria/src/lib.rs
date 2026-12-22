@@ -49,7 +49,7 @@ pub use primateria_core::{
 ///   and the sound of M4A, MP4 and QuickTime files (ALAC and AAC);
 /// - data: JSON, JSON Lines, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
 ///   CBOR, BSON, XLSX, ODS, and SRT and WebVTT subtitles;
-/// - documents: Markdown, HTML, plain text, DOCX, ODT, EPUB and PDF (decode only).
+/// - documents: Markdown, HTML, plain text, DOCX, ODT, EPUB and PDF (its text).
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -584,7 +584,8 @@ pub fn registry() -> Registry {
     {
         registry
             .register_probe(FormatId::Pdf, Box::new(primateria_format_pdf::PdfProbe))
-            .register_decoder(FormatId::Pdf, Box::new(primateria_format_pdf::PdfDecoder));
+            .register_decoder(FormatId::Pdf, Box::new(primateria_format_pdf::PdfDecoder))
+            .register_encoder(FormatId::Pdf, Box::new(primateria_format_pdf::PdfEncoder));
     }
 
     registry

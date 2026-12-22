@@ -161,9 +161,10 @@ fn survives(
             }
         }
         // Each document format lays a document out its own way; read back by
-        // its own decoder, a document is unchanged.
+        // its own decoder, a document is unchanged. Except PDF: pages do not say
+        // what is a table or where a paragraph ends.
         (Object::Document(original), Object::Document(decoded)) => {
-            if from == to && original != decoded
+            if from == to && to != FormatId::Pdf && original != decoded
                 || original.blocks.is_empty() != decoded.blocks.is_empty()
             {
                 return Err("document changed".into());

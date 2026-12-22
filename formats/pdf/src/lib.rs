@@ -1,5 +1,6 @@
 #![deny(unsafe_code)]
-//! Primateria PDF format crate: the text of a PDF as a `Document`. Decode only.
+//! Primateria PDF format crate: the text of a PDF as a `Document`, and documents
+//! laid out on pages ([`PdfEncoder`]).
 //!
 //! A PDF places glyphs on pages and says nothing of words or paragraphs, so
 //! those are worked out from where the glyphs are: lines close together are a
@@ -21,14 +22,19 @@ mod encoding;
 mod file;
 mod filter;
 mod font;
+mod helvetica;
 mod layout;
 mod object;
+mod typeset;
+mod writer;
 
 use std::collections::HashSet;
 
 use primateria_core::{
     Confidence, DecodeContext, Decoder, Document, Error, Limits, Object, Probe, Result,
 };
+
+pub use writer::PdfEncoder;
 
 use content::Reader;
 use file::File;

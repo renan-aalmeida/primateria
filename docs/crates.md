@@ -45,7 +45,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-html` | `formats/html/` | ✅ now | forgiving HTML decode; HTML5 page encode, safe-mode URLs |
 | `primateria-format-text` | `formats/text/` | ✅ now | plain text decode and encode |
 | `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT and EPUB (documents), decode and encode; uses `primateria-format-html` for EPUB pages |
-| `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document, decode only |
+| `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document; documents as PDF pages |
 | `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`), `probe`, `info`, `formats`, `help`, `--version` |
 | `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default) |
 | `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (optional quality, background and source format), `probe`, `formats` |

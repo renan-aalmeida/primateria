@@ -1,0 +1,200 @@
+//! What the encoder writes, read back by this crate's decoder. Not run here:
+//! `pdftotext` 4.00 finds all the letters of 155 READMEs from crates.io, in
+//! order, in the PDFs made from them.
+
+use primateria_core::{
+    Block, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline, Limits, Object,
+    Result,
+};
+use primateria_format_markdown::{MarkdownDecoder, MarkdownEncoder};
+use primateria_format_pdf::{PdfDecoder, PdfEncoder};
+
+fn parse(markdown: &str) -> Object<'static> {
+    let limits = Limits::default();
+    let object = MarkdownDecoder.decode(markdown.as_bytes(), &DecodeContext::new(&limits));
+    Object::Document(object.unwrap().document().unwrap().clone())
+}
+
+fn write(object: &Object<'_>) -> Result<Vec<u8>> {
+    PdfEncoder.encode(object, &EncodeOptions::default())
+}
+
+fn document(blocks: Vec<Block>) -> Object<'static> {
+    Object::Document(Document { blocks })
+}
+
+fn paragraph(text: &str) -> Block {
+    Block::Paragraph(vec![Inline::Text(text.to_owned())])
+}
+
+/// The Markdown of what the decoder reads in the file.
+fn read(pdf: &[u8]) -> String {
+    let limits = Limits::default();
+    let object = PdfDecoder
+        .decode(pdf, &DecodeContext::new(&limits))
+        .unwrap();
+    let text = MarkdownEncoder.encode(&object, &EncodeOptions::default());
+    String::from_utf8(text.unwrap()).unwrap()
+}
+
+fn pages(pdf: &[u8]) -> usize {
+    let page = b"/Type /Page ";
+    pdf.windows(page.len()).filter(|w| w == page).count()
+}
+
+/// Letters only: where lines and paragraphs end is up to the page.
+fn letters(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+#[test]
+fn reads_back() {
+    let source = "\
+# Relatório de março
+
+Um parágrafo com **negrito**, *itálico*, `código (x)` e um
+[link](https://example.com/a?b=1), que é comprido o bastante para passar da largura da
+página — e “aspas”, € e reticências…
+
+## Lista
+
+1. Primeiro
+2. Segundo
+   - filho
+   - outro filho
+
+### Código
+
+```
+fn main() {
+    print!(\"\\\\ (olá)\");
+}
+```
+
+Fim.
+";
+    let joined = "\
+Um parágrafo com **negrito**, *itálico*, `código (x)` e um [link](https://example.com/a?b=1), \
+que é comprido o bastante para passar da largura da página — e “aspas”, € e reticências…";
+    let back = read(&write(&parse(source)).unwrap());
+    let (start, end) = (source.find("Um ").unwrap(), source.find("\n\n## ").unwrap());
+    assert_eq!(back, source.replace(&source[start..end], joined));
+}
+
+#[test]
+fn table_cells_in_order() {
+    let source = "\
+| Produto | Observação |
+| --- | --- |
+| Pão | assado na hora e servido quente, com queijo da serra e polvilho azedo de Minas Gerais |
+| Café |
+";
+    let pdf = write(&parse(source)).unwrap();
+    assert_eq!(letters(&read(&pdf)), letters(source));
+}
+
+#[test]
+fn same_bytes_each_time() {
+    let object = parse("# Título\n\n[a](b) *c*\n");
+    assert_eq!(write(&object).unwrap(), write(&object).unwrap());
+}
+
+#[test]
+fn cross_reference_table_points_at_the_objects() {
+    let pdf = write(&parse("# a\n\n[b](c)\n")).unwrap();
+    let find = |what: &[u8]| pdf.windows(what.len()).rposition(|w| w == what).unwrap();
+    let tail = |at: usize| String::from_utf8(pdf[at..].to_vec()).unwrap();
+    let table = tail(find(b"startxref")).lines().nth(1).unwrap().parse();
+    let table = tail(table.unwrap());
+    let mut entries = table.lines().skip(1);
+    let count: usize = entries.next().unwrap()[2..].parse().unwrap();
+    for (number, entry) in entries.take(count).enumerate().skip(1) {
+        // Each is 20 bytes, with a space before the line's end.
+        assert_eq!(entry.len(), 19);
+        let start: usize = entry[..10].parse().unwrap();
+        assert!(pdf[start..].starts_with(format!("{number} 0 obj\n").as_bytes()));
+    }
+}
+
+/// What the last page draws.
+fn last_page(pdf: &[u8]) -> String {
+    let find = |what: &[u8]| pdf.windows(what.len()).rposition(|w| w == what).unwrap();
+    let data = &pdf[find(b">>\nstream\n") + 10..find(b"\nendstream")];
+    let content = miniz_oxide::inflate::decompress_to_vec_zlib(data).unwrap();
+    String::from_utf8(content).unwrap()
+}
+
+#[test]
+fn heading_moves_to_the_next_page_with_its_text() {
+    let mut moved = 0;
+    for lines in 20..40 {
+        let mut blocks: Vec<Block> = (0..lines).map(|_| paragraph("x")).collect();
+        let content = vec![Inline::Text("t".to_owned())];
+        blocks.push(Block::Heading { level: 1, content });
+        let alone = pages(&write(&document(blocks.clone())).unwrap());
+        blocks.push(paragraph("y"));
+        let pdf = write(&document(blocks)).unwrap();
+        let last = last_page(&pdf);
+        assert!(
+            last.contains("(t) Tj") && last.contains("(y) Tj"),
+            "{lines}"
+        );
+        moved += pages(&pdf) - alone;
+    }
+    assert!(moved > 0);
+}
+
+#[test]
+fn soft_hyphens_are_left_out() {
+    let pdf = write(&document(vec![paragraph("co\u{AD}op")])).unwrap();
+    assert_eq!(read(&pdf), "coop\n");
+}
+
+#[test]
+fn a_word_wider_than_the_page_is_split() {
+    // Not after a hyphen, which the decoder would take for the split's.
+    for word in ["x".repeat(1000), "x-".repeat(500)] {
+        let pdf = write(&document(vec![paragraph(&word)])).unwrap();
+        let read: String = read(&pdf).split_whitespace().collect();
+        assert_eq!(read, word);
+    }
+}
+
+#[test]
+fn empty_documents_have_a_page() {
+    for blocks in [vec![], vec![paragraph("")]] {
+        assert_eq!(pages(&write(&document(blocks)).unwrap()), 1);
+    }
+}
+
+#[test]
+fn other_scripts_are_refused() {
+    for text in ["Ω", "日本", "✓", "\u{81}", "\u{1}"] {
+        let result = write(&document(vec![paragraph(text)]));
+        assert!(matches!(result, Err(Error::WouldLoseData(_))), "{text:?}");
+    }
+}
+
+/// Each is quick only if the work grows with the size of the document.
+#[test]
+fn extreme_shapes() {
+    let cell = |text: &str| vec![Inline::Text(text.to_owned())];
+    let mut wide = vec![cell(""); 20_000];
+    wide[0] = cell(&"y".repeat(100_000));
+    let mut nested = paragraph("fundo");
+    for i in 0..60 {
+        nested = match i % 2 {
+            0 => Block::Quote(vec![nested]),
+            _ => Block::List {
+                start: Some(u64::MAX),
+                tight: true,
+                items: vec![vec![nested], vec![]],
+            },
+        };
+    }
+    let table = |rows| Block::Table { header: true, rows };
+    let hyphens = paragraph(&"-".repeat(100_000));
+    for block in [table(vec![wide]), table(vec![vec![]]), nested, hyphens] {
+        write(&document(vec![block])).unwrap();
+    }
+}
