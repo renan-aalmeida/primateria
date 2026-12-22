@@ -16,6 +16,7 @@
     feature = "gif",
     feature = "tiff",
     feature = "ico",
+    feature = "icns",
     feature = "pnm",
     feature = "qoi",
     feature = "tga",

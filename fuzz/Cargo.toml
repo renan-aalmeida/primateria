@@ -23,6 +23,7 @@ primateria-format-bmp = { path = "../formats/bmp" }
 primateria-format-gif = { path = "../formats/gif" }
 primateria-format-tiff = { path = "../formats/tiff" }
 primateria-format-ico = { path = "../formats/ico" }
+primateria-format-icns = { path = "../formats/icns" }
 primateria-format-pnm = { path = "../formats/pnm" }
 primateria-format-qoi = { path = "../formats/qoi" }
 primateria-format-tga = { path = "../formats/tga" }
@@ -433,6 +434,13 @@ bench = false
 [[bin]]
 name = "json5"
 path = "fuzz_targets/json5.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "icns"
+path = "fuzz_targets/icns.rs"
 test = false
 doc = false
 bench = false
