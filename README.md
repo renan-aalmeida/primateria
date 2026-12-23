@@ -1,68 +1,57 @@
 <div align="center">
 
-# ⚗️ Primateria
+<h1><a href="https://renan-aalmeida.github.io/primateria/"><img alt="Primateria: turn a file into something else" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/banner.jpg" width="100%"></a></h1>
 
 **A pure-Rust file-conversion engine for images, audio, data and documents.**
 
 Every format decodes into one canonical IR and encodes from it, with readers and writers written here:<br/>no wrapped codecs, no C libraries, no `unsafe`.
 
-[![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange?logo=rust&logoColor=white)](#development)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
-[![unsafe: none](https://img.shields.io/badge/unsafe-none-brightgreen)](#guarantees)
-[![Formats: 60](https://img.shields.io/badge/formats-60-informational)](#formats)
-[![wasm32: ready](https://img.shields.io/badge/wasm32-ready-654ff0?logo=webassembly&logoColor=white)](#webassembly)
+[![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-a34a57?style=flat-square&labelColor=1f2b40&logo=rust&logoColor=eceeea)](#development)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-86680f?style=flat-square&labelColor=1f2b40)](#license)
+[![unsafe: none](https://img.shields.io/badge/unsafe-none-35705a?style=flat-square&labelColor=1f2b40)](#guarantees)
+[![Formats: 60](https://img.shields.io/badge/formats-60-38639a?style=flat-square&labelColor=1f2b40)](#formats)
+[![wasm32: ready](https://img.shields.io/badge/wasm32-ready-2f4468?style=flat-square&labelColor=1f2b40&logo=webassembly&logoColor=eceeea)](#webassembly)
 
-🧪 [Try it in your browser](https://renan-aalmeida.github.io/primateria/) · 🚀 [Quick start](#quick-start) · 🗂️ [Formats](#formats) · ⚖️ [Benchmarks](#how-it-compares) · 🏗️ [Architecture](#architecture) · 📝 [Changelog](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md)
+**[Try it in your browser](https://renan-aalmeida.github.io/primateria/)**
+
+[Quick start](#quick-start) · [Formats](#formats) · [Benchmarks](#how-it-compares) · [Architecture](#architecture) · [Changelog](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md)
 
 </div>
 
----
-
-## ✨ Why Primateria
+## Why Primateria
 
 Primateria is the conversion backbone you embed in a desktop app, a service, a CLI or a web page. A converter is a parser farm running on untrusted input, so Primateria writes every reader and writer itself, in safe Rust.
 
-```mermaid
-flowchart LR
-    IN([Input bytes]) --> P{Probe<br/>highest Confidence}
-    P --> D[Decoder]
-    D --> IR[(Canonical IR<br/>Image · Audio · Data · Document)]
-    IR --> T[Transform<br/>EXIF orientation]
-    T --> E[Encoder]
-    E --> OUT([Output bytes])
-    P -.->|no match| ERR[Error::UnsupportedFormat]
-    P -.->|target of another class| CM[Error::ClassMismatch]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/pipeline-dark.jpg">
+  <img alt="How a file is converted. Input bytes go to the probe, where the surest match wins, then to a decoder, into one canonical IR for images, audio, data and documents, through a transform for the EXIF orientation, to an encoder and out as bytes. No match is Error::UnsupportedFormat, and a target of another class is Error::ClassMismatch." src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/pipeline-light.jpg" width="100%">
+</picture>
 
-- 🔁 **One IR, no N×M matrix.** N decoders and M encoders meet in one IR instead of a converter for every pair.
-- 🛡️ **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7508 hostile inputs.
-- 🚫 **No silent data loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change. Presentation it has no place for (document styling, WebVTT cue settings in SRT) is left out, as [docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md) lists.
-- 📦 **Small.** 3 runtime dependencies, where the popular crates for 31 of the formats pull in 190. The CLI with the 59 formats that are on by default is 4.2 MB.
-- 🎯 **Deterministic.** The same input and options give the same bytes.
+- **One IR, no N×M matrix.** N decoders and M encoders meet in one IR instead of a converter for every pair.
+- **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7508 hostile inputs.
+- **No silent data loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change. Presentation it has no place for (document styling, WebVTT cue settings in SRT) is left out, as [docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md) lists.
+- **Small.** 3 runtime dependencies, where the popular crates for 31 of the formats pull in 190. The CLI with the 59 formats that are on by default is 4.2 MB.
+- **Deterministic.** The same input and options give the same bytes.
 
-<a id="formats"></a>
-
-## 🗂️ Formats
+## Formats
 
 A file converts to any format of its own class that has an encoder, and an image to PDF too. PNG → WAV is `Error::ClassMismatch`.
 
-| Class | Decode and encode | Decode only | Encode only |
-|---|---|---|---|
-| 🖼️ **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · ICNS · PNM · QOI · TGA · PCX · PSD | SVG (drawn as pixels, no text yet) · HEIC ([off by default](#heic)) | |
-| 🔊 **Audio** | WAV · AIFF · AU · FLAC · MP3 · M4A (Apple Lossless) | Ogg Vorbis · Ogg Opus · AAC (`.aac`, and in M4A and MP4) | |
-| 📊 **Data** | JSON · JSON Lines · JSON5 · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT · ASS/SSA · vCard · iCalendar | XLS | |
-| 📄 **Document** | Markdown · AsciiDoc · HTML · Plain text · DOCX · ODT · RTF · EPUB · PDF (its text) | DOC · PPTX · ODP · MOBI · Jupyter notebooks · EML | |
+| Class | Decode and encode | Decode only |
+|---|---|---|
+| <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/image.svg" width="20" height="20"> **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · ICNS · PNM · QOI · TGA · PCX · PSD | SVG (drawn as pixels, no text yet) · HEIC ([off by default](#heic)) |
+| <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/audio.svg" width="20" height="20"> **Audio** | WAV · AIFF · AU · FLAC · MP3 · M4A (Apple Lossless) | Ogg Vorbis · Ogg Opus · AAC (`.aac`, and in M4A and MP4) |
+| <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/data.svg" width="20" height="20"> **Data** | JSON · JSON Lines · JSON5 · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT · ASS/SSA · vCard · iCalendar | XLS |
+| <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/document.svg" width="20" height="20"> **Document** | Markdown · AsciiDoc · HTML · Plain text · DOCX · ODT · RTF · EPUB · PDF (its text) | DOC · PPTX · ODP · MOBI · Jupyter notebooks · EML |
 
 <a id="heic"></a>
-📱 **HEIC is off by default.** Its codec, HEVC, is patented, and the licences of this project give no rights to those patents ([what that means](https://github.com/renan-aalmeida/primateria/blob/master/formats/heic/README.md)). To turn it on: `cargo install primateria-cli --features heic`, or `cargo add primateria --features heic`.
+**HEIC is off by default.** Its codec, HEVC, is patented, and the licences of this project give no rights to those patents ([what that means](https://github.com/renan-aalmeida/primateria/blob/master/formats/heic/README.md)). To turn it on: `cargo install primateria-cli --features heic`, or `cargo add primateria --features heic`.
 
-🔎 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md)**.
+Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md)**.
 
-🚧 **Not there yet:** animation, 16-bit output, AVIF, JPEG XL, Vorbis and Opus encoding, resampling, YAML tags and conversion across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
+**Not there yet:** animation, 16-bit output, AVIF, JPEG XL, Vorbis and Opus encoding, resampling, YAML tags and conversion across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
 
-<a id="quick-start"></a>
-
-## 🚀 Quick start
+## Quick start
 
 Add the facade crate; it registers every format compiled into the build:
 
@@ -70,7 +59,7 @@ Add the facade crate; it registers every format compiled into the build:
 cargo add primateria
 ```
 
-### 📚 Library
+### Library
 
 Inside a function returning `primateria::Result<()>`:
 
@@ -126,7 +115,7 @@ let image = primateria_format_png::PngDecoder.decode(&bytes, &DecodeContext::new
 
 </details>
 
-### 💻 CLI
+### CLI
 
 The binary is `prima`. Install it with `cargo install primateria-cli`, or from a clone run it with `cargo run -p primateria-cli --`.
 
@@ -156,9 +145,7 @@ prima help
 prima --version
 ```
 
-<a id="webassembly"></a>
-
-### 🌐 WebAssembly
+### WebAssembly
 
 ```bash
 wasm-pack build wasm --target web --release
@@ -180,13 +167,11 @@ const to   = targets('docx');                                      // ['markdown
 
 There is no file name in wasm: `convert` detects the source from the bytes alone, so for a text format pass `from`, such as what `probe` gives with the extension. [`web/`](https://github.com/renan-aalmeida/primateria/tree/master/web) is the demo page, a working example. Errors are thrown as `Error` with a `primateria:<code>:` prefix, such as `primateria:unknown_format`, `primateria:invalid_option`, `primateria:class_mismatch` and `primateria:would_lose_data`.
 
-<a id="how-it-compares"></a>
-
-## ⚖️ How it compares
+## How it compares
 
 Against the popular Rust crate for each format, one thread each, on GitHub's Linux runner (AMD EPYC 9V74). A ratio is Primateria's speed ÷ the crate's: above 1, Primateria is faster. Two runs agreed within 10% on all but 4 of 187 ratios, but another processor can move them much more. Method, C libraries through Python, output sizes and memory: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
-⚡ **Speed: depends on the format; slower at most image formats.**
+**Speed: depends on the format; slower at most image formats.**
 
 | Class | Decode | Encode | Primateria faster at | Primateria slower at |
 |---|---:|---:|---|---|
@@ -199,7 +184,7 @@ Against the popular Rust crate for each format, one thread each, on GitHub's Lin
 
 HEIC reads as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 
-✅ **Reliability: as safe; stricter on TOML, behind on YAML.**
+**Reliability: as safe; stricter on TOML, behind on YAML.**
 
 | | Primateria | Popular crate |
 |---|---:|---:|
@@ -211,7 +196,7 @@ HEIC reads as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 
 <sub>² Duplicate keys are refused on purpose. ³ 89 cases use YAML features Primateria leaves out: tags, directives, complex keys, multiple documents.</sub>
 
-📦 **Footprint: much smaller.**
+**Footprint: much smaller.**
 
 | | Primateria | The 19 crates above |
 |---|---:|---:|
@@ -220,60 +205,41 @@ HEIC reads as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 | CLI binary, 59 formats | 4.2 MB | – |
 | WASM module, 59 formats | 3.5 MB | – |
 
-### 🧭 When to use it
+### When to use it
 
-| ✅ Use Primateria when | ❌ Use something else when |
+| Use Primateria when | Use something else when |
 |---|---|
 | you embed conversion in an app, a service or a web page and want one small API for images, audio, data and documents | speed is the point for images: `image` and Pillow decode them 1.2–1.3× faster on average, JPEG about 3× |
 | the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 5–12× slower to write than with `image`, for smaller files |
 | you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, animation, 16-bit images, AVIF or JPEG XL |
 
-<a id="architecture"></a>
+## Architecture
 
-## 🏗️ Architecture
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/architecture-dark.jpg">
+  <img alt="What depends on what. Your app, primateria-cli with all file I/O and primateria-wasm with the JS bindings use primateria, the facade with registry(). It holds the image, audio, data, document and office crates, and all of them depend on primateria-core: IR, traits, registry, limits and orientation." src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/architecture-light.jpg" width="100%">
+</picture>
 
-```mermaid
-flowchart LR
-    APP["Your app or service"] --> FACADE
-    CLI["primateria-cli<br/>all file I/O"] --> FACADE
-    WASM["primateria-wasm<br/>JS bindings"] --> FACADE
-
-    FACADE["primateria<br/>facade · registry()"] --> IMG & AUD & DAT & DOC & OFF
-
-    IMG["Image crates<br/>png · jpeg · webp · bmp<br/>gif · tiff · ico · icns<br/>pnm · qoi · tga<br/>pcx · psd · svg · heic"]
-    AUD["Audio crates<br/>wav · aiff · au · flac<br/>mp3 · mp4 · aac<br/>vorbis · opus"]
-    DAT["Data crates<br/>json · yaml · toml · ini<br/>csv · xml · plist<br/>msgpack · cbor · bson<br/>subtitle · vobject"]
-    DOC["Document crates<br/>markdown · html · text<br/>pdf"]
-    OFF["Office crate<br/>xlsx · ods · xls<br/>docx · odt · rtf · doc<br/>pptx · odp · epub"]
-
-    OFF -->|EPUB pages| DOC
-    IMG & AUD & DAT & DOC & OFF --> CORE["primateria-core<br/>IR · traits · registry<br/>limits · orientation"]
-```
-
-- A format crate owns its bitstream end to end and depends on `primateria-core`, not on other format crates. The one exception is `primateria-format-office`, which reads and writes an EPUB's pages with `primateria-format-html`. A container that embeds another format (a PNG inside an ICO, a JPEG inside a BMP) hands the payload to `DecodeContext::decode_nested`.
+- A format crate owns its bitstream end to end and depends on `primateria-core`. Five also use another format crate for a part they hold: `office` (an EPUB's pages), `eml` and `jupyter` use `html`, `eml` also `text`, `jupyter` also `json` and `markdown`, and `icns` and `pdf` use `png`. A container that embeds another format (a PNG inside an ICO, a JPEG inside a BMP) hands the payload to `DecodeContext::decode_nested`.
 - `Object` is a `#[non_exhaustive]` enum with one variant per class, so a `Video` class can be added without changing the pipeline.
 - The caller fills the registry, or `primateria::registry()` does it with every format compiled into the build. The CLI and `primateria-wasm` both use the facade.
 - Every crate, its scope and its internals: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md).
 
-<a id="guarantees"></a>
-
-## 🛡️ Guarantees
+## Guarantees
 
 These hold for the current code and are not to be traded away later.
 
 | Guarantee | Meaning |
 |---|---|
-| 📦 **Bytes in, bytes out** | The public API converts slices and returns `Vec<u8>`; filesystem access lives in the CLI. |
-| 🎯 **Deterministic** | The same input and options produce the same output bytes. |
-| 🔒 **No `unsafe`** | Every crate is `#![deny(unsafe_code)]`. |
-| 🚫 **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
-| 🧱 **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#primateria-core--core). |
-| 🌐 **Embeddable** | No filesystem, threads or OS-specific code outside the CLI. The core and format crates build for `wasm32-unknown-unknown` without a shim. |
-| 🦀 **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG, TIFF and the ZIP-based office formats. No C libraries. |
+| **Bytes in, bytes out** | The public API converts slices and returns `Vec<u8>`; filesystem access lives in the CLI. |
+| **Deterministic** | The same input and options produce the same output bytes. |
+| **No `unsafe`** | Every crate is `#![deny(unsafe_code)]`. |
+| **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
+| **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#primateria-core--core). |
+| **Embeddable** | No filesystem, threads or OS-specific code outside the CLI. The core and format crates build for `wasm32-unknown-unknown` without a shim. |
+| **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG, TIFF and the ZIP-based office formats. No C libraries. |
 
-<a id="development"></a>
-
-## 🛠️ Development
+## Development
 
 Requires **Rust 1.88** or newer.
 
@@ -284,27 +250,25 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt    --check
 ```
 
-- 🧪 **More than 1600 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
-- 📁 **Corpus:** 118 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
-- 🐛 **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
-- 📈 **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
+- **More than 1600 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
+- **Corpus:** 118 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
+- **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
+- **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
 The workspace has 49 crates at version `0.2.0`, edition 2021; all but `primateria-wasm` and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
 
-## 🗺️ Roadmap
+## Roadmap
 
-| | Milestone | Scope |
-|:-:|---|---|
-| ✅ | **Solid** | PNG, JPEG, BMP, GIF, WebP and TIFF, with library, CLI and WASM; fuzzed and benchmarked |
-| ✅ | **Depth** | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
-| ✅ | **Classes** | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md) |
-| ⏳ | **Fidelity** | ✅ ICC, EXIF and DPI passthrough (PNG, JPEG, TIFF, WebP, BMP); 16-bit and interlaced PNG encode, streaming and tiled decode |
-| 🔭 | **Modern** | Animation; a decision on AVIF and JPEG XL (skip them, or use FFI) |
+| Milestone | State | Scope |
+|---|---|---|
+| **Solid** | done | PNG, JPEG, BMP, GIF, WebP and TIFF, with library, CLI and WASM; fuzzed and benchmarked |
+| **Depth** | done | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
+| **Classes** | done | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md) |
+| **Fidelity** | in progress | Done: ICC, EXIF and DPI passthrough (PNG, JPEG, TIFF, WebP, BMP). To do: 16-bit and interlaced PNG encode, streaming and tiled decode |
+| **Modern** | later | Animation; a decision on AVIF and JPEG XL (skip them, or use FFI) |
 
-> ⚠️ Phases may move: this is a roadmap, not a promise.
+> Phases may move: this is a roadmap, not a promise.
 
-<a id="license"></a>
-
-## 📜 License
+## License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
