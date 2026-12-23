@@ -148,11 +148,11 @@ prima --version
 ### WebAssembly
 
 ```bash
-wasm-pack build wasm --target web --release
+npm install primateria
 ```
 
 ```js
-import init, { convert, probe, formats, targets } from './pkg/primateria_wasm.js';
+import init, { convert, probe, formats, targets } from 'primateria';
 
 await init();
 
@@ -163,6 +163,8 @@ const name = probe(bytes);                                                  // '
 const text = probe(bytes, 'md');                                            // the file extension decides between text formats
 const to   = targets('docx');                                               // ['markdown', 'html', …], what it converts to
 ```
+
+Vite and webpack need no settings; for Node and other bundlers, see [the package](https://www.npmjs.com/package/primateria). `wasm-pack build wasm --target web --release` builds the module from this repository.
 
 There is no file name in wasm: `convert` detects the source from the bytes alone, so for a text format pass `from`, such as what `probe` gives with the extension. [`web/`](https://github.com/renan-aalmeida/primateria/tree/master/web) is the demo page, a working example. Errors are thrown as `Error` with a `primateria:<code>:` prefix, such as `primateria:unknown_format`, `primateria:invalid_option`, `primateria:class_mismatch` and `primateria:would_lose_data`.
 
@@ -254,7 +256,7 @@ cargo fmt    --check
 - **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
 - **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
-The workspace has 49 crates at version `0.2.0`, edition 2021; all but `primateria-wasm` and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
+The workspace has 49 crates at version `0.2.0`, edition 2021; all but `primateria-wasm`, which goes to npm as `primateria`, and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
 
 ## Roadmap
 

@@ -137,8 +137,9 @@ b { font-weight: 400; }
 /* On a narrow screen the formats go below the circle, and the reasons below them. */
 @media (max-width: 56rem) {
   header { gap: 0; padding-block: .6rem 1.1rem; }
-  .logo svg { height: 2.1rem; }
-  .link { padding: 0 .7rem; }
+  .logo { flex: 0 1 9.3rem; min-width: 0; }
+  .logo svg { width: 100%; height: auto; }
+  .link { padding: 0 .5rem; }
   .link span { display: none; }
   main { grid-template-columns: minmax(0, 1fr); align-content: start; padding-bottom: 1.5rem; }
   #words { display: contents; }
