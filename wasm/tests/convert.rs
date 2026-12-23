@@ -184,6 +184,18 @@ fn formats_contains_all_default_formats() {
     );
 }
 
+// The demo page has its own table of formats, with an icon for each, and does not offer one that is not there.
+#[test]
+fn the_demo_page_has_an_icon_for_every_format() {
+    let table = include_str!("../../web/formats.js");
+    for name in format_names() {
+        assert!(
+            table.contains(&format!("\n    {name}: '")),
+            "{name} is not in web/formats.js"
+        );
+    }
+}
+
 #[cfg(feature = "jpeg")]
 #[test]
 fn quality_and_background_reach_the_jpeg_encoder() {
