@@ -406,8 +406,9 @@ fn walk(
     let mut last_list: Option<String> = None;
     let mut table = TableReader::default();
     let mut header_rows = false;
-    // The repeats of the covered cell being read.
-    let mut covered = 1;
+    // Columns that the last cell of the outer table has yet to cover; and of the
+    // covered cell being read, the repeats in those and the ones past them.
+    let (mut span, mut covered) = (0, (0, 1));
     while let Some(token) = tokens.next_token()? {
         if !in_body {
             in_body = matches!(
@@ -498,27 +499,42 @@ fn walk(
             Token::End("table:table-header-rows") => header_rows = false,
             Token::Start {
                 name: "table:table-cell",
-                self_closing: true,
-                ..
+                attrs,
+                self_closing,
+            } => {
+                if table.depth == 1 {
+                    let columns = attr(attrs, "table:number-columns-spanned")
+                        .and_then(|n| n.parse().ok())
+                        .unwrap_or(1usize);
+                    span = columns.saturating_sub(1);
+                }
+                if self_closing {
+                    table.end_cell();
+                }
             }
-            | Token::End("table:table-cell") => table.end_cell(),
+            Token::End("table:table-cell") => table.end_cell(),
             Token::Start {
                 name: "table:covered-table-cell",
                 attrs,
                 self_closing,
             } => {
-                // At least one, or its text would run into the next cell.
-                let cells = attr(attrs, "table:number-columns-repeated")
-                    .and_then(|n| n.parse().ok())
-                    .unwrap_or(1usize)
-                    .clamp(1, 1000);
+                if table.depth == 1 {
+                    // At least one, or its text would run into the next cell.
+                    let cells = attr(attrs, "table:number-columns-repeated")
+                        .and_then(|n| n.parse().ok())
+                        .unwrap_or(1usize)
+                        .clamp(1, 1000);
+                    let across = cells.min(span);
+                    span -= across;
+                    covered = (across, cells - across);
+                }
                 if self_closing {
-                    table.cover(cells, limits)?;
-                } else if table.depth == 1 {
-                    covered = cells;
+                    table.cover(covered.0, covered.1, limits)?;
                 }
             }
-            Token::End("table:covered-table-cell") => table.cover(covered, limits)?,
+            Token::End("table:covered-table-cell") => {
+                table.cover(covered.0, covered.1, limits)?;
+            }
             Token::End("table:table-row") => table.end_row(),
             Token::Start {
                 name: "text:list",
@@ -839,6 +855,13 @@ mod tests {
         format!("<table:table-cell><text:p>{text}</text:p></table:table-cell>")
     }
 
+    /// A cell `span` columns wide, holding `content`, and without its covered ones.
+    fn wide(span: u32, content: &str) -> String {
+        format!(
+            r#"<table:table-cell table:number-columns-spanned="{span}">{content}</table:table-cell>"#
+        )
+    }
+
     /// A covered cell, repeated `times`, holding `content`.
     fn covered(times: u32, content: &str) -> String {
         format!(
@@ -860,8 +883,16 @@ mod tests {
     }
 
     #[test]
+    fn a_self_closing_cell_is_a_cell() {
+        let row = cell("a") + "<table:table-cell/>" + &cell("b");
+        assert_eq!(rows(&[&row]), [["a", "", "b"]]);
+    }
+
+    #[test]
     fn odd_repeats() {
-        let columns = |first: String| rows(&[&(first + &cell("z"))])[0].len();
+        // The second row keeps more columns apart than any first one may have.
+        let apart = cell("z").repeat(6000);
+        let columns = |first: String| rows(&[&(first + &cell("z")), &apart])[0].len();
         assert_eq!(columns(covered(5000, "")), 1001);
         // Text stays in a column of its own even where the count says none.
         assert_eq!(columns(covered(0, "<text:p>t</text:p>")), 2);
@@ -874,9 +905,54 @@ mod tests {
             cell("in"),
             covered(5, "<text:p/>")
         );
+        let row = cell("x") + &covered(2, &inner) + &cell("y");
+        assert_eq!(rows(&[&row, &cell("z").repeat(9)])[0], ["x", "in", "", "y"]);
+    }
+
+    #[test]
+    fn columns_that_no_row_keeps_apart_are_one() {
+        // The border between two columns is a little off in the first row.
+        let (item, value) = (cell("Item"), wide(2, "<text:p>Value</text:p>"));
+        let (bolt, nut) = (
+            wide(2, "<text:p>Bolt</text:p>"),
+            wide(2, "<text:p>Nut</text:p>"),
+        );
+        let across = "<table:covered-table-cell/>";
         assert_eq!(
-            rows(&[&(cell("x") + &covered(2, &inner) + &cell("y"))]),
-            [["x", "in", "", "y"]]
+            rows(&[
+                &(item.clone() + &value + across),
+                &(bolt.clone() + across + &cell("4")),
+                &(nut + across + &cell("9")),
+            ]),
+            [["Item", "Value"], ["Bolt", "4"], ["Nut", "9"]]
+        );
+        // A table inside a merged cell has cells of another width.
+        let inner = format!(
+            "<table:table><table:table-row>{}</table:table-row></table:table>",
+            cell("in")
+        );
+        assert_eq!(
+            rows(&[
+                &(bolt + across + &cell("4")),
+                &(item + &wide(2, &inner) + across),
+            ]),
+            [["Bolt", "4"], ["Item", "in"]]
+        );
+    }
+
+    #[test]
+    fn a_cell_covered_from_above_keeps_its_column() {
+        // `C` is not under `D`, which the rows below still have.
+        let (x, y) = (wide(2, "<text:p>x</text:p>"), wide(2, "<text:p>y</text:p>"));
+        let top = x + "<table:covered-table-cell/>" + &cell("D");
+        let bottom = cell("w") + &cell("C") + "<table:covered-table-cell/>";
+        assert_eq!(rows(&[&top, &bottom]), [["x", "", "D"], ["w", "C", ""]]);
+        // The cells that `y` and `D` cover, as one element and as two.
+        let one = y.clone() + &covered(2, "");
+        let two = y + &covered(1, "").repeat(2);
+        assert_eq!(
+            rows(&[&top, &one, &two, &bottom]),
+            [["x", "", "D"], ["y", "", ""], ["y", "", ""], ["w", "C", ""]]
         );
     }
 

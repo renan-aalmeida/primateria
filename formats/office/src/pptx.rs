@@ -525,7 +525,7 @@ fn walk(
                 attrs,
                 ..
             } => merged = attr(attrs, "hMerge").is_some_and(|on| on == "1" || on == "true"),
-            Token::End("a:tc") if merged => table.cover(1, package.limits)?,
+            Token::End("a:tc") if merged => table.cover(1, 0, package.limits)?,
             Token::End("a:tc") => table.end_cell(),
             Token::End("a:tr") => table.end_row(),
             Token::Start {
