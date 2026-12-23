@@ -82,6 +82,36 @@ fn a_libreoffice_spreadsheet_keeps_its_types() {
     );
 }
 
+/// `odt-merged-libreoffice.odt` is an HTML table with `colspan` and
+/// `rowspan`, saved as ODT by LibreOffice Writer 24.2.
+#[test]
+fn merged_cells_keep_the_columns() {
+    let input = include_bytes!("fixtures/odt-merged-libreoffice.odt");
+    let blocks = document(&OdtDecoder, input).blocks;
+    let table = blocks
+        .iter()
+        .find(|block| matches!(block, Block::Table { .. }));
+    let row = |cells: [&str; 4]| -> Vec<Vec<Inline>> {
+        cells
+            .into_iter()
+            .map(|cell| match cell {
+                "" => Vec::new(),
+                text => vec![Inline::Text(text.into())],
+            })
+            .collect()
+    };
+    let expected = Block::Table {
+        header: true,
+        rows: vec![
+            row(["Item", "Jan", "Fev", "Total"]),
+            row(["A", "sem venda", "", "0"]),
+            row(["B", "1", "2", "3"]),
+            row(["", "4", "5", "9"]),
+        ],
+    };
+    assert_eq!(table, Some(&expected));
+}
+
 #[test]
 fn a_pandoc_text_document_reads_as_its_docx_does() {
     let odt = document(&OdtDecoder, ODT_PANDOC).blocks;
