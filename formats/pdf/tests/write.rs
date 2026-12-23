@@ -170,8 +170,69 @@ fn empty_documents_have_a_page() {
 }
 
 #[test]
-fn other_scripts_are_refused() {
-    for text in ["Ω", "日本", "✓", "\u{81}", "\u{1}"] {
+fn other_letters_and_symbols_read_back() {
+    for text in [
+        "Zażółć gęślą jaźń",
+        "Ξεσκεπάζω την ψυχοφθόρα βδελυγμία",
+        "Съешь ещё этих мягких булок",
+        "a → b ⟶ c, x ≥ 2 ✓ ✗",
+        "🦀 ok 🎉",
+        "𝔪𝔞𝔦𝔩 (ツ) 10⁻⁹ ₹ 5 ① Ⅳ ℃",
+    ] {
+        assert_eq!(
+            read(&write(&document(vec![paragraph(text)])).unwrap()).trim(),
+            text
+        );
+    }
+}
+
+/// Joiners and variation selectors show nothing, and are still in the text.
+#[test]
+fn emoji_of_several_characters_are_kept() {
+    let text = "👩\u{200D}💻 ⚠\u{FE0F} 🇧🇷 👍🏽";
+    let read = read(&write(&document(vec![paragraph(text)])).unwrap());
+    assert_eq!(read.trim(), text);
+}
+
+#[test]
+fn styles_of_other_letters_read_back() {
+    let source = "# Żółw → żaba\n\nTo **żółty** i *biały* słoń, `λ → μ`.\n";
+    assert_eq!(read(&write(&parse(source)).unwrap()), source);
+}
+
+/// The line that makes letters bold would blot out emoji.
+#[test]
+fn only_letters_get_a_line_for_bold() {
+    let bold = |text: &str| {
+        let strong = Inline::Strong(vec![Inline::Text(text.to_owned())]);
+        let pdf = write(&document(vec![Block::Paragraph(vec![strong])])).unwrap();
+        last_page(&pdf).contains(" 2 Tr ")
+    };
+    assert!(bold("ż"));
+    assert!(!bold("📦"));
+}
+
+#[test]
+fn trees_in_code_keep_their_columns() {
+    let source = "The files of this folder, and what is in them:\n\n```\nsrc\n├── lib.rs\n│   └── a.rs\n└── main.rs\n```\n";
+    assert_eq!(read(&write(&parse(source)).unwrap()), source);
+}
+
+/// A file has a font only for what the fonts of every reader lack, and of that font only
+/// the glyphs it shows.
+#[test]
+fn only_the_glyphs_shown_are_in_the_file() {
+    let has_font = |pdf: &[u8]| pdf.windows(9).any(|w| w == b"FontFile2");
+    let plain = write(&document(vec![paragraph("Olá “€”")])).unwrap();
+    assert!(!has_font(&plain));
+    let crab = write(&document(vec![paragraph("Olá “€” 🦀")])).unwrap();
+    assert!(has_font(&crab));
+    assert!(crab.len() < plain.len() + 4000, "{}", crab.len());
+}
+
+#[test]
+fn scripts_without_glyphs_are_refused() {
+    for text in ["日本", "שלום", "سلام", "हिन्दी", "\u{81}", "\u{1}"] {
         let result = write(&document(vec![paragraph(text)]));
         assert!(matches!(result, Err(Error::WouldLoseData(_))), "{text:?}");
     }

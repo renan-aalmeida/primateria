@@ -62,4 +62,4 @@ What each format keeps, and the limits: [docs/formats.md](https://github.com/ren
 
 ## License
 
-[MIT](https://github.com/renan-aalmeida/primateria/blob/master/LICENSE-MIT) or [Apache-2.0](https://github.com/renan-aalmeida/primateria/blob/master/LICENSE-APACHE), at your option.
+[MIT](https://github.com/renan-aalmeida/primateria/blob/master/LICENSE-MIT) or [Apache-2.0](https://github.com/renan-aalmeida/primateria/blob/master/LICENSE-APACHE), at your option. The glyphs it puts into PDF files come from the Liberation and Noto fonts, under the [SIL Open Font License 1.1](https://github.com/renan-aalmeida/primateria/blob/master/formats/pdf/fonts/OFL.txt), which asks nothing of the PDF files.

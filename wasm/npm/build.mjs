@@ -15,3 +15,5 @@ execSync('wasm-pack build .. --target web --release --no-pack --out-name primate
 // wasm-pack ignores everything in pkg/, and npm would leave it out of the package.
 rmSync(new URL('.gitignore', pkg));
 for (const name of ['LICENSE-MIT', 'LICENSE-APACHE']) copyFileSync(new URL(name, root), new URL(name, pkg));
+// Of the fonts whose glyphs go into PDF files.
+copyFileSync(new URL('formats/pdf/fonts/OFL.txt', root), new URL('LICENSE-OFL', pkg));

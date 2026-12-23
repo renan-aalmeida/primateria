@@ -32,6 +32,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo install wasm-pack --version 0.15.0 --locked
       - run: wasm-pack build wasm --target web --release --out-dir ../web/pkg
+      - run: cp formats/pdf/fonts/OFL.txt web/pkg/LICENSE-OFL
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web

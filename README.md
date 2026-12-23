@@ -272,4 +272,4 @@ The workspace has 49 crates at version `0.2.0`, edition 2021; all but `primateri
 
 ## License
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. The glyphs that `primateria-format-pdf` puts into PDF files come from the Liberation and Noto fonts, under the [SIL Open Font License 1.1](formats/pdf/fonts/OFL.txt), which asks nothing of the PDF files.

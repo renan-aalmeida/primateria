@@ -9,9 +9,11 @@ All notable changes to this project are documented in this file. The format is b
 - A demo page, `web/`, that converts files in the browser with `primateria-wasm`: <https://renan-aalmeida.github.io/primateria/>.
 - `primateria-wasm`: `targets(from)` names the formats that a format converts to, and `probe` takes the file extension as an optional second argument, which decides between text formats.
 - The npm package `primateria`, in `wasm/npm/`: the WebAssembly build with types and a README, checked in Node by CI.
+- Documents with characters outside Windows-1252 convert to PDF: the Latin letters of other languages, Greek, Cyrillic, kana, arrows, box drawing, mathematics, symbols and emoji, in black and white. One such character was `WouldLoseData` for the whole document before. The file holds a font of the glyphs it shows, made from 8,091 glyphs of the Liberation and Noto fonts that `primateria-format-pdf` now carries. Of 247 projects with a README in a local cargo registry, 4 are still refused, 40 before; Poppler's `pdftotext` finds all 695 of those characters in the 50 READMEs that convert now. The 331 PDFs that could be written before have the same bytes. Chinese, Japanese, Korean, Arabic, Hebrew and Indic text is still `WouldLoseData`.
 
 ### Changed
 
+- `primateria-format-pdf` is `(MIT OR Apache-2.0) AND OFL-1.1`, for those glyphs, and so is the npm package. They add 0.7 MB to the CLI and the WebAssembly module, which is 1.85 MB compressed, 1.18 MB before.
 - `primateria-wasm`: `convert` takes its options by name, `convert(bytes, 'jpeg', { quality: 80, background: '000000', from: 'png' })`, and no longer by position.
 
 ### Fixed

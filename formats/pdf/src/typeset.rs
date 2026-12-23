@@ -7,6 +7,7 @@ use std::ops::Range;
 use primateria_core::{picture, Block, Error, Inline, Result};
 
 use crate::encoding::win_ansi;
+use crate::glyphs::{self, GLYPHS};
 use crate::helvetica;
 use crate::image::Picture;
 
@@ -38,6 +39,10 @@ const TALLEST: f64 = 640.0;
 /// apart, and as many for each line of text.
 const RULED: usize = 50;
 
+const NEW_LINE: u16 = b'\n' as u16;
+const SPACE: u16 = b' ' as u16;
+const HYPHEN: u16 = b'-' as u16;
+
 /// How text looks. `link` counts in `Typesetter::links`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(crate) struct Style {
@@ -50,10 +55,13 @@ pub(crate) struct Style {
     pub(crate) picture: Option<(u32, f32)>,
 }
 
-/// A character in Windows-1252, or `\n` for a line that ends here.
+/// Codes from here on are places in `GLYPHS`. Those below are Windows-1252.
+pub(crate) const OWN: u16 = 256;
+
+/// A character, or `\n` for a line that ends here.
 #[derive(Clone, Copy)]
 struct Char {
-    code: u8,
+    code: u16,
     style: Style,
 }
 
@@ -63,9 +71,12 @@ impl Char {
         if let Some((_, width)) = self.style.picture {
             return width.into();
         }
-        let thousandths = match self.style.mono {
-            true => 600,
-            false => helvetica::width(self.code, self.style.bold),
+        let thousandths = match u8::try_from(self.code) {
+            // shortcut: in code, letters from here are as wide as in text, so what follows
+            // them is not in its column; a fixed-width font of them would be another 60 KB.
+            Err(_) => GLYPHS[usize::from(self.code - OWN)].width,
+            Ok(_) if self.style.mono => 600,
+            Ok(code) => helvetica::width(code, self.style.bold),
         };
         f64::from(thousandths) / 1000.0
     }
@@ -85,7 +96,8 @@ pub(crate) struct Run {
     pub(crate) width: f64,
     pub(crate) size: f64,
     pub(crate) style: Style,
-    pub(crate) text: Vec<u8>,
+    /// Codes that are all below `OWN`, or all not.
+    pub(crate) text: Vec<u16>,
 }
 
 /// A filled rectangle; `gray` is 0 for black.
@@ -232,7 +244,11 @@ impl Typesetter {
                 None => vec![0x95],
             };
             let style = Style::default();
-            text.iter().map(|&code| Char { code, style }).collect()
+            let code = |&code: &u8| Char {
+                code: code.into(),
+                style,
+            };
+            text.iter().map(code).collect()
         };
         let widest = width(&marker(items.len().saturating_sub(1))) * BODY;
         let inner = frame.indented((widest + 6.0).max(18.0));
@@ -303,9 +319,9 @@ impl Typesetter {
         for (at, row) in rows() {
             for (column, cell) in row.iter().enumerate() {
                 let chars = self.chars(cell, style(at), SMALL, share_of_room)?;
-                for line in chars.split(|c| c.code == b'\n') {
+                for line in chars.split(|c| c.code == NEW_LINE) {
                     lines[column] = lines[column].max(width(line));
-                    for word in line.split(|c| c.code == b' ') {
+                    for word in line.split(|c| c.code == SPACE) {
                         words[column] = words[column].max(width(word));
                     }
                 }
@@ -568,21 +584,26 @@ fn share(words: &[f64], lines: &[f64], room: f64) -> Vec<f64> {
 
 /// `None` for a soft hyphen: it only says where a word may be split, which this
 /// typesetter does not do.
-fn code(c: char) -> Result<Option<u8>> {
+fn code(c: char) -> Result<Option<u16>> {
     if c == '\u{AD}' {
         return Ok(None);
     }
-    // shortcut: the fonts every reader has end here; other scripts need a font
-    // inside the file, and one to put there.
-    let outside = Error::WouldLoseData("pdf: character outside Windows-1252");
-    win_ansi(c).map(Some).ok_or(outside)
+    // shortcut: no East Asian scripts, whose fonts are megabytes, and none whose letters
+    // join or run from right to left; those need a font from the caller, and shaping.
+    let missing = Error::WouldLoseData("pdf: character without a glyph");
+    let own = || glyphs::place(c).map(|place| OWN + place);
+    win_ansi(c)
+        .map(u16::from)
+        .or_else(own)
+        .map(Some)
+        .ok_or(missing)
 }
 
 fn push(text: &str, style: Style, out: &mut Vec<Char>) -> Result<()> {
     for c in text.chars() {
         let code = match c {
-            '\n' => Some(b'\n'),
-            '\r' | '\t' => Some(b' '),
+            '\n' => Some(NEW_LINE),
+            '\r' | '\t' => Some(SPACE),
             c => code(c)?,
         };
         out.extend(code.map(|code| Char { code, style }));
@@ -592,7 +613,8 @@ fn push(text: &str, style: Style, out: &mut Vec<Char>) -> Result<()> {
 
 /// Adds text to a row, a run for each style and picture.
 fn put(row: &mut Row, chars: &[Char], order: usize, mut x: f64, foot: f64, size: f64) {
-    for part in chars.chunk_by(|a, b| a.style == b.style && a.style.picture.is_none()) {
+    let alike = |a: &Char, b: &Char| a.style == b.style && (a.code < OWN) == (b.code < OWN);
+    for part in chars.chunk_by(|a, b| alike(a, b) && a.style.picture.is_none()) {
         let width = width(part) * size;
         row.runs.push(Run {
             order,
@@ -615,26 +637,29 @@ fn wrap(chars: &[Char], space: f64) -> Vec<Range<usize>> {
     let mut lines = Vec::new();
     let mut end_line = |start: usize, end: usize| {
         let spaces = chars[start..end].iter().rev();
-        lines.push(start..end - spaces.take_while(|c| c.code == b' ').count());
+        lines.push(start..end - spaces.take_while(|c| c.code == SPACE).count());
     };
     let (mut start, mut at, mut x) = (0, 0, 0.0);
     // The last space after a word.
     let mut gap = None;
     let mut in_word = false;
     while let Some(c) = chars.get(at) {
-        if c.code == b'\n' {
+        if c.code == NEW_LINE {
             end_line(start, at);
             (start, x, gap, in_word) = (at + 1, 0.0, None, false);
-        } else if c.code == b' ' {
+        } else if c.code == SPACE {
             gap = if in_word { Some(at) } else { gap };
             x += c.width();
         } else if x + c.width() > space && at > start {
             // Not after a hyphen, which readers take for one that splits the word.
-            let hyphens = chars[start..at].iter().rev().take_while(|c| c.code == b'-');
+            let hyphens = chars[start..at]
+                .iter()
+                .rev()
+                .take_while(|c| c.code == HYPHEN);
             let split = at - hyphens.count();
             let end = gap.unwrap_or(if split > start { split } else { at });
             end_line(start, end);
-            let spaces = chars[end..].iter().take_while(|c| c.code == b' ');
+            let spaces = chars[end..].iter().take_while(|c| c.code == SPACE);
             start = end + spaces.count();
             (at, x, gap, in_word) = (start, 0.0, None, false);
             continue;
