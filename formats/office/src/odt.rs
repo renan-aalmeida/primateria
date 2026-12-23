@@ -537,6 +537,11 @@ fn walk(
             Token::End("table:covered-table-cell") => {
                 table.cover(covered.0, covered.1, limits)?;
             }
+            // A span that found too few covered cells ends with its row.
+            Token::Start {
+                name: "table:table-row",
+                ..
+            } if table.depth == 1 => span = 0,
             Token::End("table:table-row") => table.end_row(),
             Token::Start {
                 name: "text:list",
@@ -955,6 +960,16 @@ mod tests {
         assert_eq!(
             rows(&[&top, &one, &two, &bottom]),
             [["x", "", "D"], ["y", "", ""], ["y", "", ""], ["w", "C", ""]]
+        );
+    }
+
+    #[test]
+    fn a_span_ends_with_its_row() {
+        // The covered cell of the first row is missing; the one below is not it.
+        let below = covered(1, "") + &cell("x");
+        assert_eq!(
+            rows(&[&wide(2, "<text:p>A</text:p>"), &below]),
+            [vec!["A"], vec!["", "x"]]
         );
     }
 
