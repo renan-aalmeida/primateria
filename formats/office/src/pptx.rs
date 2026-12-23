@@ -127,7 +127,7 @@ pub(crate) type Relationships = HashMap<String, Relationship>;
 
 pub(crate) struct Package<'a> {
     archive: Archive<'a>,
-    limits: &'a Limits,
+    pub(crate) limits: &'a Limits,
     /// Bytes of parts so far: a small file can name one large part many times.
     read: usize,
 }

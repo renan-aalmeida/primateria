@@ -23,8 +23,9 @@ use crate::xml::{attr, Token, Tokens};
 /// a bottom border, or a VML `hr` rule) as a thematic break; tables, a cell's
 /// paragraphs joined by line breaks, the first row a header when it repeats
 /// (`w:tblHeader`) or the table's look formats it (`w:tblLook` first row, as
-/// pandoc reads it). Merged cells count once; a nested table's text runs into
-/// its cell. A picture is a `data:` URL with its description. Left out:
+/// pandoc reads it). The columns a merged cell covers (`w:gridSpan`) are empty
+/// cells, so the next ones stay in their column; a nested table's text runs
+/// into its cell. A picture is a `data:` URL with its description. Left out:
 /// headers, footers, footnotes, comments, text boxes, shapes and charts,
 /// deleted text and field codes (their displayed results stay).
 ///
@@ -340,6 +341,12 @@ pub(crate) struct TableReader {
     rows: Vec<Vec<Vec<Inline>>>,
     row: Vec<Vec<Inline>>,
     cell: Vec<Piece>,
+    /// Where the rightmost cell of its own ends; columns past it, which only
+    /// merged cells reach, are cut.
+    own: usize,
+    /// Cells covered by merged ones, over every table of the file: a small
+    /// file can ask for many, so they count as nodes.
+    covered: u64,
 }
 
 impl TableReader {
@@ -365,7 +372,26 @@ impl TableReader {
     pub(crate) fn end_cell(&mut self) {
         if self.depth == 1 {
             self.row.push(inlines(std::mem::take(&mut self.cell)));
+            self.own = self.own.max(self.row.len());
         }
+    }
+
+    /// Adds `cells` cells that a merged one covers. Text in the first, which no
+    /// program shows, stays in its column.
+    pub(crate) fn cover(&mut self, mut cells: usize, limits: &Limits) -> Result<()> {
+        if self.depth != 1 {
+            return Ok(());
+        }
+        if cells > 0 && !self.cell.is_empty() {
+            self.end_cell();
+            cells -= 1;
+        }
+        for _ in 0..cells {
+            self.row.push(Vec::new());
+            self.covered += 1;
+            limits.check_data_nodes(self.covered)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn end_row(&mut self) {
@@ -381,7 +407,9 @@ impl TableReader {
             return None;
         }
         let header = std::mem::take(&mut self.header);
-        let rows = std::mem::take(&mut self.rows);
+        let mut rows = std::mem::take(&mut self.rows);
+        let own = std::mem::take(&mut self.own);
+        rows.iter_mut().for_each(|row| row.truncate(own));
         (!rows.is_empty()).then_some(Block::Table { header, rows })
     }
 }
@@ -571,7 +599,7 @@ impl Builder {
 }
 
 /// Elements whose content is not body text.
-const SKIP: [&str; 9] = [
+const SKIP: [&str; 10] = [
     "w:instrText",
     "w:delText",
     "w:drawing",
@@ -581,6 +609,7 @@ const SKIP: [&str; 9] = [
     "w:footnoteReference",
     "w:commentReference",
     "w:rPrChange",
+    "w:tcPrChange",
 ];
 
 fn walk(
@@ -601,6 +630,8 @@ fn walk(
     // drawing, and the link that it is itself.
     let (mut fallback, mut alt, mut own_link) = (false, String::new(), None);
     let mut table = TableReader::default();
+    // Columns the current cell of the outer table is wide.
+    let mut span = 1usize;
     while let Some(token) = tokens.next_token()? {
         if skip_depth > 0 {
             match token {
@@ -673,7 +704,19 @@ fn walk(
                     out.block(block);
                 }
             }
-            Token::End("w:tc") => table.end_cell(),
+            Token::Start {
+                name: "w:gridSpan",
+                attrs,
+                ..
+            } if table.depth == 1 => {
+                let columns = attr(attrs, "w:val").and_then(|v| v.parse().ok());
+                span = columns.unwrap_or(1).min(1000);
+            }
+            Token::End("w:tc") if table.depth == 1 => {
+                table.end_cell();
+                table.cover(span.saturating_sub(1), package.limits)?;
+                span = 1;
+            }
             Token::End("w:tr") => table.end_row(),
             Token::Start {
                 name: "w:tblHeader",
@@ -988,5 +1031,155 @@ fn innermost_text(inline: &mut Inline) -> Option<&mut String> {
         Inline::Text(text) | Inline::Code(text) => Some(text),
         Inline::Emphasis(inner) | Inline::Strong(inner) => innermost_text(inner.last_mut()?),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `walk` over a body, with a `max_data_nodes` of `nodes`.
+    fn read(body: &str, nodes: u64) -> Result<Vec<Block>> {
+        let xml = format!("<w:document><w:body>{body}</w:body></w:document>");
+        let empty = crate::zip::write::<&str>(&[]).unwrap();
+        let limits = Limits {
+            max_data_nodes: nodes,
+            ..Limits::default()
+        };
+        let mut package = Package::open(&empty, &limits).unwrap();
+        let mut out = Builder::default();
+        walk(
+            xml.as_bytes(),
+            &Relationships::default(),
+            &mut package,
+            &Styles::default(),
+            &Numbering::default(),
+            &mut out,
+        )?;
+        out.finish(&limits)
+    }
+
+    /// The text of the cells of each table.
+    fn tables(body: &str) -> Vec<Vec<Vec<String>>> {
+        let text = |cell: &Vec<Inline>| match cell.as_slice() {
+            [] => String::new(),
+            [Inline::Text(text)] => text.clone(),
+            other => panic!("{other:?}"),
+        };
+        read(body, u64::MAX)
+            .unwrap()
+            .iter()
+            .map(|block| match block {
+                Block::Table { rows, .. } => rows
+                    .iter()
+                    .map(|row| row.iter().map(text).collect())
+                    .collect(),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    fn table(rows: &[&str]) -> String {
+        let rows: String = rows.iter().map(|r| format!("<w:tr>{r}</w:tr>")).collect();
+        format!("<w:tbl>{rows}</w:tbl>")
+    }
+
+    fn cell(text: &str) -> String {
+        format!("<w:tc><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>")
+    }
+
+    /// A cell `span` columns wide.
+    fn wide(span: u32, content: &str) -> String {
+        format!(
+            r#"<w:tc><w:tcPr><w:gridSpan w:val="{span}"/></w:tcPr><w:p><w:r><w:t>{content}</w:t></w:r></w:p></w:tc>"#
+        )
+    }
+
+    #[test]
+    fn a_table_inside_a_cell_moves_no_column() {
+        // [ [x, 3 wide] | y ] over [ p | q ]
+        let inner = table(&[&wide(3, "x")]);
+        let top = format!("<w:tc>{inner}</w:tc>{}", cell("y"));
+        let bottom = cell("p") + &cell("q");
+        assert_eq!(tables(&table(&[&top, &bottom])), [[["x", "y"], ["p", "q"]]]);
+        // A merged cell keeps its width past the table inside it.
+        let outer = format!(
+            r#"<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>{inner}</w:tc>{}"#,
+            cell("y")
+        );
+        assert_eq!(tables(&table(&[&outer])), [[["x", "", "y"]]]);
+    }
+
+    #[test]
+    fn covered_cells_count_as_nodes() {
+        // Two tables of 59 covered cells each, and a limit of 100.
+        let one = table(&[&(wide(60, "a") + &cell("b"))]);
+        assert!(read(&one, 100).is_ok());
+        assert!(matches!(
+            read(&one.repeat(2), 100),
+            Err(Error::LimitExceeded("data nodes"))
+        ));
+    }
+
+    #[test]
+    fn a_cell_wider_than_the_table_adds_no_column() {
+        let top = wide(100, "t");
+        let bottom = cell("a") + &cell("b") + &cell("c");
+        assert_eq!(
+            tables(&table(&[&top, &bottom])),
+            [[["t", "", ""], ["a", "b", "c"]]]
+        );
+        // The next table is cut at its own width.
+        let two = table(&[&(cell("a") + &cell("b") + &cell("c"))]);
+        let one = table(&[&wide(3, "t")]);
+        assert_eq!(tables(&(two + &one))[1], [["t"]]);
+    }
+
+    #[test]
+    fn odd_widths() {
+        let columns = |first: String| tables(&table(&[&(first + &cell("z"))]))[0][0].len();
+        assert_eq!(columns(wide(0, "a")), 2);
+        assert_eq!(columns(wide(5000, "a")), 1001);
+        assert_eq!(
+            columns("<w:tc><w:tcPr><w:gridSpan/></w:tcPr></w:tc>".into()),
+            2
+        );
+        // The width before a tracked change is not the cell's.
+        let changed = r#"<w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcPrChange><w:tcPr><w:gridSpan w:val="4"/></w:tcPr></w:tcPrChange></w:tcPr></w:tc>"#;
+        assert_eq!(columns(changed.into()), 3);
+    }
+
+    #[test]
+    fn a_covered_cell_with_text_keeps_it() {
+        let limits = Limits::default();
+        let mut reader = TableReader::default();
+        reader.start();
+        reader.paragraph(vec![text("hidden")]);
+        reader.cover(2, &limits).unwrap();
+        reader.end_row();
+        // Inside a nested table nothing is covered.
+        reader.start();
+        reader.cover(1, &limits).unwrap();
+        reader.end();
+        let rows = vec![vec![vec![Inline::Text("hidden".into())]]];
+        assert!(reader.row.is_empty());
+        assert_eq!(reader.covered, 1);
+        assert_eq!(
+            reader.end(),
+            Some(Block::Table {
+                header: false,
+                rows
+            })
+        );
+    }
+
+    fn text(text: &str) -> Piece {
+        Piece::Text {
+            text: text.into(),
+            bold: false,
+            italic: false,
+            code: false,
+            link: None,
+        }
     }
 }
