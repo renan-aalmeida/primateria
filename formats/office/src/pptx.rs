@@ -523,8 +523,15 @@ fn walk(
             Token::Start {
                 name: "a:tc",
                 attrs,
-                ..
-            } => merged = attr(attrs, "hMerge").is_some_and(|on| on == "1" || on == "true"),
+                self_closing,
+            } => {
+                merged = attr(attrs, "hMerge").is_some_and(|on| on == "1" || on == "true");
+                if self_closing && merged {
+                    table.cover(1, 0, package.limits)?;
+                } else if self_closing {
+                    table.end_cell();
+                }
+            }
             Token::End("a:tc") if merged => table.cover(1, 0, package.limits)?,
             Token::End("a:tc") => table.end_cell(),
             Token::End("a:tr") => table.end_row(),
@@ -677,24 +684,42 @@ mod tests {
     #[test]
     fn merged_cells_keep_the_columns() {
         let plain = |text| cell("", text);
-        let rows = [
-            plain("Item") + &plain("Jan") + &plain("Fev") + &plain("Total"),
-            plain("A")
-                + &cell(r#" gridSpan="2""#, "sem venda")
-                + &cell(r#" hMerge="1""#, "")
-                + &plain("0"),
-            cell(r#" rowSpan="2""#, "B") + &plain("1") + &plain("2") + &plain("3"),
-            cell(r#" vMerge="1""#, "") + &plain("4") + &plain("5") + &plain("9"),
-        ];
-        assert_eq!(
-            table(&rows.each_ref().map(String::as_str)),
-            expected(&[
-                &["Item", "Jan", "Fev", "Total"],
-                &["A", "sem venda", "", "0"],
-                &["B", "1", "2", "3"],
-                &["", "4", "5", "9"],
-            ])
-        );
+        for (across, below) in [
+            (cell(r#" hMerge="1""#, ""), cell(r#" vMerge="1""#, "")),
+            (
+                r#"<a:tc hMerge="1"/>"#.into(),
+                r#"<a:tc vMerge="1"/>"#.into(),
+            ),
+        ] {
+            let rows = [
+                plain("Item") + &plain("Jan") + &plain("Fev") + &plain("Total"),
+                plain("A") + &cell(r#" gridSpan="2""#, "sem venda") + &across + &plain("0"),
+                cell(r#" rowSpan="2""#, "B") + &plain("1") + &plain("2") + &plain("3"),
+                below + &plain("4") + &plain("5") + &plain("9"),
+            ];
+            assert_eq!(
+                table(&rows.each_ref().map(String::as_str)),
+                expected(&[
+                    &["Item", "Jan", "Fev", "Total"],
+                    &["A", "sem venda", "", "0"],
+                    &["B", "1", "2", "3"],
+                    &["", "4", "5", "9"],
+                ])
+            );
+            // The border between two columns is a little off in the first row.
+            let wide = |text| cell(r#" gridSpan="2""#, text) + &across;
+            let rows = [plain("Item") + &wide("Value"), wide("Bolt") + &plain("4")];
+            assert_eq!(
+                table(&rows.each_ref().map(String::as_str)),
+                expected(&[&["Item", "Value"], &["Bolt", "4"]])
+            );
+        }
+    }
+
+    #[test]
+    fn a_self_closing_cell_is_a_cell() {
+        let row = cell("", "a") + "<a:tc/>" + &cell("", "b");
+        assert_eq!(table(&[&row]), expected(&[&["a", "", "b"]]));
     }
 
     #[test]
