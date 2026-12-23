@@ -5,7 +5,8 @@ use std::borrow::Cow;
 
 use primateria_core::text::{decode_text, decode_text_head, decode_windows_1252, InvalidText};
 use primateria_core::{
-    Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Object, Probe, Result,
+    Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Probe,
+    Result,
 };
 
 use crate::tree::{self, Element, Node, BLOCKS};
@@ -18,7 +19,9 @@ const HEAD: usize = 1024;
 /// Kept: paragraphs, `h1`–`h6`, `blockquote`, `ul`/`ol`/`li` (with `start`),
 /// `pre` (a `language-*` class on its `code` is the info string), `hr`,
 /// `em`/`i`, `strong`/`b`, `code`/`kbd`/`samp`, links, images, `br` and
-/// tables: a first row in `thead`, or of `th` cells only, is the header. Other elements (`div`, `span`, `section`, ...) pass their content through.
+/// tables: a first row in `thead`, or of `th` cells only, is the header. A cell
+/// with `colspan` or `rowspan` leaves an empty cell at each other position it
+/// covers. Other elements (`div`, `span`, `section`, ...) pass their content through.
 /// Dropped with their content: `head`, `script`, `style`, `template`,
 /// `noscript`, `iframe`, `svg`, `math`, `canvas`, `audio`, `video`, `object`,
 /// form controls. Whitespace collapses as a browser shows it; a line break in
@@ -29,7 +32,7 @@ const HEAD: usize = 1024;
 ///
 /// Errors: `check_input_len`; `Corrupt("html: invalid UTF-16")`; `LimitExceeded("data depth")` for elements
 /// nested past the data depth limit, `("data nodes")` for more elements and
-/// text runs than the data node limit.
+/// text runs than the data node limit, or more covered table cells.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct HtmlDecoder;
 
@@ -44,8 +47,9 @@ impl Decoder for HtmlDecoder {
             Err(InvalidText::Utf16) => return Err(Error::Corrupt("html: invalid UTF-16")),
         };
         let root = tree::parse(&text, limits)?;
+        let mut covered = Covered { cells: 0, limits };
         Ok(Object::Document(Document {
-            blocks: blocks(&root.children),
+            blocks: blocks(&root.children, &mut covered)?,
         }))
     }
 }
@@ -115,15 +119,29 @@ fn is_block(element: &Element) -> bool {
     BLOCKS.contains(&element.name.as_str())
 }
 
+/// The cells that merged ones cover, in all the tables of a page. A few bytes
+/// of `colspan` and `rowspan` make many of them, so they count as nodes.
+struct Covered<'l> {
+    cells: u64,
+    limits: &'l Limits,
+}
+
+impl Covered<'_> {
+    fn add(&mut self) -> Result<()> {
+        self.cells += 1;
+        self.limits.check_data_nodes(self.cells)
+    }
+}
+
 /// The blocks of a block container's content.
-fn blocks(children: &[Node]) -> Vec<Block> {
+fn blocks(children: &[Node], covered: &mut Covered<'_>) -> Result<Vec<Block>> {
     let mut out = Vec::new();
     let mut run = Vec::new();
     for node in children {
-        block_node(node, &mut out, &mut run);
+        block_node(node, &mut out, &mut run, covered)?;
     }
     flush(&mut out, &mut run);
-    out
+    Ok(out)
 }
 
 /// Ends the paragraph that loose inline content was building.
@@ -134,26 +152,31 @@ fn flush(out: &mut Vec<Block>, run: &mut Vec<Inline>) {
     }
 }
 
-fn block_node(node: &Node, out: &mut Vec<Block>, run: &mut Vec<Inline>) {
+fn block_node(
+    node: &Node,
+    out: &mut Vec<Block>,
+    run: &mut Vec<Inline>,
+    covered: &mut Covered<'_>,
+) -> Result<()> {
     let Node::Element(element) = node else {
         inline_node(node, run);
-        return;
+        return Ok(());
     };
     let name = element.name.as_str();
     if SKIP.contains(&name) {
-        return;
+        return Ok(());
     }
     if !is_block(element) {
         if element.has_block {
             // An inline element around blocks (`<span><p>…</p></span>`) is a
             // container.
             for child in &element.children {
-                block_node(child, out, run);
+                block_node(child, out, run, covered)?;
             }
         } else {
             inline_node(node, run);
         }
-        return;
+        return Ok(());
     }
     flush(out, run);
     match name {
@@ -168,21 +191,22 @@ fn block_node(node: &Node, out: &mut Vec<Block>, run: &mut Vec<Inline>) {
             content: tidy(inlines(&element.children)),
         }),
         "hr" => out.push(Block::ThematicBreak),
-        "blockquote" => out.push(Block::Quote(blocks(&element.children))),
-        "ul" | "ol" | "menu" | "dir" => out.push(list(element)),
+        "blockquote" => out.push(Block::Quote(blocks(&element.children, covered)?)),
+        "ul" | "ol" | "menu" | "dir" => out.push(list(element, covered)?),
         "pre" => out.push(code(element)),
-        "table" => table(element, out),
+        "table" => table(element, out, covered)?,
         "tr" => {
             let content = tidy(row(element));
             if !content.is_empty() {
                 out.push(Block::Paragraph(content));
             }
         }
-        _ => out.extend(blocks(&element.children)),
+        _ => out.extend(blocks(&element.children, covered)?),
     }
+    Ok(())
 }
 
-fn list(element: &Element) -> Block {
+fn list(element: &Element, covered: &mut Covered<'_>) -> Result<Block> {
     let start = (element.name == "ol").then(|| {
         element
             .attr("start")
@@ -198,29 +222,29 @@ fn list(element: &Element) -> Block {
                     .children
                     .iter()
                     .any(|c| matches!(c, Node::Element(e) if e.name == "p"));
-                items.push(blocks(&item.children));
+                items.push(blocks(&item.children, covered)?);
             }
             // A list right inside a list belongs to the item before it.
             Node::Element(nested) if matches!(nested.name.as_str(), "ul" | "ol") => {
-                let nested = list(nested);
+                let nested = list(nested, covered)?;
                 match items.last_mut() {
                     Some(item) => item.push(nested),
                     None => items.push(vec![nested]),
                 }
             }
             other => {
-                let stray = blocks(std::slice::from_ref(other));
+                let stray = blocks(std::slice::from_ref(other), covered)?;
                 if !stray.is_empty() {
                     items.push(stray);
                 }
             }
         }
     }
-    Block::List {
+    Ok(Block::List {
         start,
         tight,
         items,
-    }
+    })
 }
 
 fn code(element: &Element) -> Block {
@@ -268,32 +292,70 @@ fn text_content(children: &[Node], out: &mut String) {
 
 /// A table's rows from its `tr`, also inside `thead`, `tbody` and `tfoot`,
 /// after its `caption` as a paragraph. Nothing for a table without cells.
-fn table(element: &Element, out: &mut Vec<Block>) {
+/// Every position a merged cell covers gets an empty cell, so the cells after
+/// it stay in their columns.
+fn table(element: &Element, out: &mut Vec<Block>, covered: &mut Covered<'_>) -> Result<()> {
     let mut rows: Vec<Vec<Vec<Inline>>> = Vec::new();
     let mut header = false;
-    let mut add = |tr: &Element, in_head: bool| {
+    // Columns up to the last one where a cell of its own starts.
+    let mut width = 0;
+    // For each column, how many more rows a cell above covers.
+    let mut held: Vec<usize> = Vec::new();
+    let mut add = |tr: &Element, in_head: bool, held: &mut Vec<usize>| -> Result<()> {
         let mut all_th = true;
         let mut cells = Vec::new();
         for child in &tr.children {
             if let Node::Element(cell) = child {
                 if matches!(cell.name.as_str(), "td" | "th") {
                     all_th &= cell.name == "th";
-                    cells.push(tidy(inlines(&cell.children)));
+                    while held.get(cells.len()).is_some_and(|&left| left > 0) {
+                        held[cells.len()] -= 1;
+                        covered.add()?;
+                        cells.push(Vec::new());
+                    }
+                    width = width.max(cells.len() + 1);
+                    let below = match span(cell, "rowspan", 65_534) {
+                        0 => 65_534,
+                        rows => rows,
+                    } - 1;
+                    let mut content = Some(tidy(inlines(&cell.children)));
+                    for _ in 0..span(cell, "colspan", 1000).max(1) {
+                        let column = cells.len();
+                        if column == held.len() {
+                            held.push(0);
+                        }
+                        held[column] = held[column].saturating_sub(1).max(below);
+                        if content.is_none() {
+                            covered.add()?;
+                        }
+                        cells.push(content.take().unwrap_or_default());
+                    }
                 }
             }
         }
+        // Columns past the last cell that one above still covers.
+        while cells.len() < held.len() {
+            held[cells.len()] = held[cells.len()].saturating_sub(1);
+            covered.add()?;
+            cells.push(Vec::new());
+        }
+        // So that later rows do not walk columns nothing covers.
+        while held.last() == Some(&0) {
+            held.pop();
+        }
         if cells.is_empty() {
-            return;
+            return Ok(());
         }
         if rows.is_empty() {
             header = in_head || all_th;
         }
         rows.push(cells);
+        Ok(())
     };
     for child in &element.children {
         let Node::Element(part) = child else { continue };
         match part.name.as_str() {
-            "tr" => add(part, false),
+            "tr" => add(part, false, &mut held)?,
             "caption" => {
                 let caption = tidy(inlines(&part.children));
                 if !caption.is_empty() {
@@ -301,20 +363,39 @@ fn table(element: &Element, out: &mut Vec<Block>) {
                 }
             }
             "thead" | "tbody" | "tfoot" => {
+                // A `rowspan` ends with its section.
+                held.clear();
                 for row in &part.children {
                     if let Node::Element(tr) = row {
                         if tr.name == "tr" {
-                            add(tr, part.name == "thead");
+                            add(tr, part.name == "thead", &mut held)?;
                         }
                     }
                 }
+                held.clear();
             }
             _ => {}
         }
     }
     if !rows.is_empty() {
+        // A title with `colspan="100"` must not make a table 100 columns wide.
+        for row in &mut rows {
+            row.truncate(width);
+        }
         out.push(Block::Table { header, rows });
     }
+    Ok(())
+}
+
+/// The whole number an attribute starts with, at most `most`; 1 without one.
+fn span(cell: &Element, name: &str, most: usize) -> usize {
+    let value = cell.attr(name).unwrap_or("").trim_start();
+    let value = value.strip_prefix('+').unwrap_or(value);
+    let mut digits = value.bytes().take_while(u8::is_ascii_digit).peekable();
+    if digits.peek().is_none() {
+        return 1;
+    }
+    digits.fold(0, |n, digit| (n * 10 + usize::from(digit - b'0')).min(most))
 }
 
 /// A table row's cells, ` | ` between them.
@@ -568,7 +649,16 @@ mod tests {
             header,
             rows: rows
                 .iter()
-                .map(|row| row.iter().map(|cell| vec![text(cell)]).collect())
+                .map(|row| {
+                    let cell = |s: &&str| {
+                        if s.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![text(s)]
+                        }
+                    };
+                    row.iter().map(cell).collect()
+                })
                 .collect(),
         }
     }
@@ -597,6 +687,81 @@ mod tests {
             ]
         );
         assert!(decode("<table><tr></tr></table>").is_empty());
+    }
+
+    const MERGED: &str = "<table><thead><tr><th>Item<th>Jan<th>Fev<th>Total</thead><tbody>\
+        <tr><td>A<td colspan=2>sem venda<td>0<tr><td rowspan=2>B<td>1<td>2<td>3\
+        <tr><td>4<td>5<td>9</tbody></table>";
+
+    #[test]
+    fn merged_cells_keep_the_columns() {
+        assert_eq!(
+            decode(MERGED),
+            [table(
+                true,
+                &[
+                    &["Item", "Jan", "Fev", "Total"],
+                    &["A", "sem venda", "", "0"],
+                    &["B", "1", "2", "3"],
+                    &["", "4", "5", "9"],
+                ]
+            )]
+        );
+    }
+
+    #[test]
+    fn merged_cells_end_where_a_browser_ends_them() {
+        for (page, rows) in [
+            // At the end of its section.
+            (
+                "<table><thead><tr><th rowspan=2>a<th>b</thead><tbody><tr><td>1<td>2</table>",
+                table(true, &[&["a", "b"], &["1", "2"]]),
+            ),
+            // 0 is every row left in the section.
+            (
+                "<table><tr><td rowspan=0>a<td>1<tr><td>2<tr><td>3</table>",
+                table(false, &[&["a", "1"], &["", "2"], &["", "3"]]),
+            ),
+            // No number, or none that counts.
+            (
+                "<table><tr><td colspan=0>a<td colspan=x>b<td>c</table>",
+                table(false, &[&["a", "b", "c"]]),
+            ),
+            // A row of covered cells only.
+            (
+                "<table><tr><td rowspan=2>a<td rowspan=2>b<tr></tr><tr><td>c<td>d</table>",
+                table(false, &[&["a", "b"], &["", ""], &["c", "d"]]),
+            ),
+            // Wider than the table.
+            (
+                "<table><tr><th colspan=100>t<tr><td>a<td>b<td>c</table>",
+                table(true, &[&["t", "", ""], &["a", "b", "c"]]),
+            ),
+            // Over a column still covered from above, which keeps counting down.
+            (
+                "<table><tr><td>a<td rowspan=3>b<tr><td colspan=2>c<tr><td>d</table>",
+                table(false, &[&["a", "b"], &["c", ""], &["d", ""]]),
+            ),
+            // Another table's cells, inside one of this.
+            (
+                "<table><tr><td><table><tr><td colspan=3>x</table><td>y</table>",
+                table(false, &[&["x", "y"]]),
+            ),
+        ] {
+            assert_eq!(decode(page), [rows], "{page}");
+        }
+    }
+
+    #[test]
+    fn covered_cells_count_as_nodes() {
+        let limits = Limits {
+            max_data_nodes: 100,
+            ..Limits::default()
+        };
+        // Two tables, neither past the limit alone.
+        let page = "<table><tr><td colspan=60>a<td>b</table>".repeat(2);
+        let result = HtmlDecoder.decode(page.as_bytes(), &DecodeContext::new(&limits));
+        assert!(matches!(result, Err(Error::LimitExceeded("data nodes"))));
     }
 
     #[test]
