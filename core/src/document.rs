@@ -45,10 +45,11 @@ pub enum Block {
         text: String,
     },
     /// A table, row by row. Rows may hold different numbers of cells: a
-    /// missing cell is empty. Decoders do not pad rows, which would let a
-    /// wide row times many short ones take quadratic memory. A cell holds
+    /// missing cell is empty. Decoders do not pad short rows, which would let
+    /// a wide row times many short ones take quadratic memory. A cell holds
     /// inline content only: its paragraphs and lines are joined by hard
-    /// breaks. Spans, alignment and nested tables are not kept.
+    /// breaks. Spans, alignment and nested tables are not kept; a cell that a
+    /// merged one covers is empty, except in RTF and DOC files.
     Table {
         /// The first row is a header row.
         header: bool,
