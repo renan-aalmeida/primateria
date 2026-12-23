@@ -27,7 +27,8 @@ pub struct Limits {
     /// in the low thousands at most: a far higher cap lets hostile input
     /// overflow the stack.
     pub max_data_depth: u32,
-    /// Values a data decoder creates, aliases included.
+    /// Values a data decoder creates, aliases included, and the table cells of a
+    /// document that merged ones cover.
     pub max_data_nodes: u64,
 }
 

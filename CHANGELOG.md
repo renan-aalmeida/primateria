@@ -18,7 +18,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
-- Tables with merged cells keep each value in its column: HTML, EPUB, DOCX, ODT, ODP and PPTX tables lost the covered cells, and the values after them moved to the left without a warning. MOBI, e-mail and Jupyter files, whose HTML is read the same way, are fixed too.
+- Tables with merged cells keep each value in its column: HTML, EPUB, DOCX, ODT, ODP and PPTX tables lost the covered cells, and the values after them moved to the left without a warning. MOBI, e-mail and Jupyter files, whose HTML is read the same way, are fixed too. Rows made only of covered cells are kept, and merges across columns in RTF and DOC files still move the columns after them.
 - `wasm-pack build wasm --target web --release` stopped at `wasm-opt`, whose version there rejects what current Rust emits. That step is off: compressed, its output was larger.
 
 ## [0.2.0] - 2026-12-22

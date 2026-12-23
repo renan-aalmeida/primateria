@@ -31,7 +31,9 @@ use crate::xml::{attr, Token, Tokens};
 /// deleted text and field codes (their displayed results stay).
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
-/// package; core's `check_data_depth` for list nesting.
+/// package; core's `check_data_depth` for list nesting;
+/// `LimitExceeded("data nodes")` for more covered table cells than the data node
+/// limit.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DocxDecoder;
 
