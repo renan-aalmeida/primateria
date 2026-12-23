@@ -16,6 +16,9 @@ const CACHE_SIZE: usize = 1 << CACHE_BITS;
 /// 256 literals + 24 length codes + `CACHE_SIZE` cache codes.
 const GREEN_ALPHABET: usize = 256 + 24 + CACHE_SIZE;
 const DISTANCE_ALPHABET: usize = 40;
+/// Shortest copy that starts at a pixel the colour cache holds. A cache hit costs at least
+/// a bit per pixel, too much for a flat area or gradient, but less than a short copy.
+const MIN_CACHED_COPY: usize = 8;
 const MAX_DIMENSION: u32 = 16_384;
 const MAX_LOSSY_DIMENSION: u32 = 16_383;
 /// Each block of `1 << PREDICTOR_BITS` pixels squared has its own predictor.
@@ -145,16 +148,14 @@ impl<'a> Tokenizer<'a> {
             return None;
         }
         let pixel = self.pixels[self.pos];
+
         let index = self.cache.index(pixel);
+        let cached = self.cache.lookup(index) == pixel;
 
-        // The decoder does not re-insert on a cache hit, so neither do we.
-        if self.cache.lookup(index) == pixel {
-            self.matcher.insert(self.pos, pixel);
-            self.pos += 1;
-            return Some(Token::Cache(index as u16));
-        }
-
-        if let Some((len, distance)) = self.matcher.find(self.pixels, self.pos) {
+        // Few candidates for a cached pixel: more make smooth photos slower, not smaller.
+        let (min_copy, max_depth) = if cached { (MIN_CACHED_COPY, 2) } else { (0, 8) };
+        let copy = self.matcher.find(self.pixels, self.pos, max_depth);
+        if let Some((len, distance)) = copy.filter(|&(len, _)| len >= min_copy) {
             if let Some(distance_code) = self.distance_codes.code_for(distance) {
                 for offset in 0..len {
                     let copy_pos = self.pos + offset;
@@ -170,9 +171,13 @@ impl<'a> Tokenizer<'a> {
             }
         }
 
-        self.cache.insert(pixel);
         self.matcher.insert(self.pos, pixel);
         self.pos += 1;
+        // The decoder does not re-insert on a cache hit, so neither do we.
+        if cached {
+            return Some(Token::Cache(index as u16));
+        }
+        self.cache.insert(pixel);
         Some(Token::Literal(pixel))
     }
 }
@@ -526,6 +531,26 @@ mod tests {
             assert_roundtrip(&obj, width, height, &data);
             assert_eq!(is_transformed(&encode(&obj)), transformed);
         }
+    }
+
+    #[test]
+    fn a_smooth_gradient_takes_less_than_a_bit_per_pixel() {
+        // A sky of equal rows and a flat disc: cache hits alone cost a bit per pixel.
+        let (width, height) = (300u32, 200u32);
+        let data: Vec<u8> = (0..width * height)
+            .flat_map(|i| {
+                let (x, y) = (i % width, i / width);
+                if x.abs_diff(200).pow(2) + y.abs_diff(90).pow(2) < 900 {
+                    [255, 243, 201, 255]
+                } else {
+                    [28 + y * 4 / 5, 47 + y / 3, 107 - y / 9, 255].map(|v| v as u8)
+                }
+            })
+            .collect();
+        let obj = object(width, height, PixelFormat::Rgba8, data.clone());
+        assert_roundtrip(&obj, width, height, &data);
+        let size = encode(&obj).len();
+        assert!(size < (width * height / 8) as usize, "{size} bytes");
     }
 
     #[test]

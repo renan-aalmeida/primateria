@@ -15,6 +15,7 @@ All notable changes to this project are documented in this file. The format is b
 
 - `primateria-format-pdf` is `(MIT OR Apache-2.0) AND OFL-1.1`, for those glyphs, and so is the npm package. They add 0.7 MB to the CLI and the WebAssembly module, which is 1.85 MB compressed, 1.18 MB before.
 - `primateria-wasm`: `convert` takes its options by name, `convert(bytes, 'jpeg', { quality: 80, background: '000000', from: 'png' })`, and no longer by position.
+- Lossless WebP files of flat areas and smooth gradients are much smaller: the encoder now takes a copy of 8 or more pixels before a colour-cache hit, which costs at least a bit for each pixel. A 1500x1000 drawing of a sunset goes from 425,440 to 21,418 bytes (its PNG, as Chrome writes it, has 161,884), a drawn 1440x900 page from 253,770 to 53,190, and 125 PNG files, most of them from installed programs, from 11.6 to 8.5 MB together, with one of them 4 bytes larger. Photos shrink by 0.1–0.4%. Old and new alternated on one PC, the sunset encodes in about 0.7x the time, a Kodak photo in 1.0–1.2x, a smooth 3072x2048 photo in 1.2x and noisy images in up to 1.6x.
 
 ### Fixed
 

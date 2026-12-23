@@ -1,4 +1,4 @@
-//! Hash-chain LZ77 match finder (depth 8, 1M-position ring).
+//! Hash-chain LZ77 match finder (1M-position ring).
 
 /// Longest copy the green alphabet can express (`prefix_code_for(4096)`).
 pub(crate) const MAX_MATCH_LENGTH: usize = 4096;
@@ -8,7 +8,6 @@ pub(crate) const MAX_DISTANCE: usize = 1_048_456;
 const HASH_SIZE: usize = 1 << 16;
 const RING_SIZE: usize = 1 << 20;
 const RING_MASK: usize = RING_SIZE - 1;
-const MAX_CHAIN_DEPTH: usize = 8;
 const NONE: u32 = u32::MAX;
 
 /// Greedy LZ77 candidate finder: a 3-byte hash chain over a 1M-position ring.
@@ -44,9 +43,14 @@ impl Matcher {
     /// Best greedy match at `pos` as `(length, distance)`, or `None`.
     ///
     /// Only copies worth their tokens are reported: length ≥ 4, or length 3 at a
-    /// distance of at most 64. Chain depth is capped at 8 and distances at
-    /// `MAX_DISTANCE`.
-    pub(crate) fn find(&self, pixels: &[u32], pos: usize) -> Option<(usize, usize)> {
+    /// distance of at most 64. At most `max_depth` candidates are compared, newest
+    /// first, and distances are capped at `MAX_DISTANCE`.
+    pub(crate) fn find(
+        &self,
+        pixels: &[u32],
+        pos: usize,
+        max_depth: usize,
+    ) -> Option<(usize, usize)> {
         let pixel = *pixels.get(pos)?;
         let remaining = pixels.len() - pos;
         let max_len = remaining.min(MAX_MATCH_LENGTH);
@@ -56,7 +60,7 @@ impl Matcher {
         let mut best_dist = 0usize;
         let mut depth = 0usize;
 
-        while candidate != NONE && depth < MAX_CHAIN_DEPTH {
+        while candidate != NONE && depth < max_depth {
             let cand = candidate as usize;
             if cand >= pos {
                 break;
@@ -103,7 +107,7 @@ mod tests {
         for (pos, &pixel) in pixels.iter().enumerate().take(4) {
             matcher.insert(pos, pixel);
         }
-        assert_eq!(matcher.find(&pixels, 4), Some((8, 4)));
+        assert_eq!(matcher.find(&pixels, 4, 8), Some((8, 4)));
     }
 
     #[test]
@@ -113,7 +117,7 @@ mod tests {
         for (pos, &pixel) in pixels.iter().enumerate().take(10) {
             matcher.insert(pos, pixel);
         }
-        assert_eq!(matcher.find(&pixels, 10), Some((4096, 1)));
+        assert_eq!(matcher.find(&pixels, 10, 8), Some((4096, 1)));
     }
 
     #[test]
@@ -123,7 +127,7 @@ mod tests {
         for (pos, &pixel) in pixels.iter().enumerate().take(7) {
             matcher.insert(pos, pixel);
         }
-        assert_eq!(matcher.find(&pixels, 7), None);
+        assert_eq!(matcher.find(&pixels, 7, 8), None);
     }
 
     #[test]
@@ -134,7 +138,7 @@ mod tests {
         for (pos, &pixel) in pixels.iter().enumerate().take(8) {
             matcher.insert(pos, pixel);
         }
-        assert_eq!(matcher.find(&pixels, 8), Some((3, 4)));
+        assert_eq!(matcher.find(&pixels, 8, 8), Some((3, 4)));
     }
 
     #[test]
@@ -148,6 +152,6 @@ mod tests {
         for (pos, &pixel) in pixels.iter().enumerate().take(100) {
             matcher.insert(pos, pixel);
         }
-        assert_eq!(matcher.find(&pixels, 100), None);
+        assert_eq!(matcher.find(&pixels, 100, 8), None);
     }
 }
