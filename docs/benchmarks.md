@@ -58,7 +58,7 @@ Speed means little if the file is bigger. Bytes written for the same image or so
 | PNG: Primateria | 568 634 | 4 648 192 |
 | PNG: `image` | 598 913 | 5 559 101 |
 | PNG: Pillow | 560 949 | 4 668 926 |
-| WebP lossless: Primateria | 459 102 | 3 360 070 |
+| WebP lossless: Primateria (after 0.2.0) | 458 744 | 3 347 740 |
 | WebP lossless: `image` | 494 004 | 4 365 966 |
 | WebP lossless: Pillow (libwebp) | 426 338 | 3 302 744 |
 | WebP lossy, quality 80: Primateria | 30 504 | 163 288 |
@@ -67,7 +67,7 @@ Speed means little if the file is bigger. Bytes written for the same image or so
 | FLAC: `flacenc` | 4 385 556 | |
 | FLAC: libsndfile | 4 347 376 | |
 
-Primateria's PNG is within 1.5% of Pillow's and smaller than `image`'s: it writes the smallest colour type that holds the pixels exactly and gives each row the filter libpng's heuristic picks, at zlib level 6 or, for smooth photos, the faster setting. Its lossless WebP files are 7–23% smaller than `image`'s and 2–8% bigger than libwebp's. Its FLAC encoder uses fixed predictors only, no LPC, so files are 7–8% bigger.
+Primateria's PNG is within 1.5% of Pillow's and smaller than `image`'s: it writes the smallest colour type that holds the pixels exactly and gives each row the filter libpng's heuristic picks, at zlib level 6 or, for smooth photos, the faster setting. Its lossless WebP files are 7–23% smaller than `image`'s and 1–8% bigger than libwebp's; those two sizes are from the code after 0.2.0, which the speeds on this page do not cover: on one PC it took 2–18% longer than 0.2.0 on kodim23 and 22–24% on large. Its FLAC encoder uses fixed predictors only, no LPC, so files are 7–8% bigger.
 
 ### Peak memory
 
