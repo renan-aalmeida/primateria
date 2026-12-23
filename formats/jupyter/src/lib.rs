@@ -13,7 +13,7 @@ use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Object, Probe, Result,
     Value,
 };
-use primateria_format_html::HtmlDecoder;
+use primateria_format_html::decode_page;
 use primateria_format_json::JsonDecoder;
 use primateria_format_markdown::MarkdownDecoder;
 
@@ -67,6 +67,7 @@ impl Decoder for IpynbDecoder {
         };
         let language = language(&root);
         let mut blocks = Vec::new();
+        let mut covered = 0;
         for cell in cells {
             let source = get(cell, "source").and_then(text).ok_or(BAD)?;
             match get(cell, "cell_type").and_then(text).as_deref() {
@@ -80,7 +81,7 @@ impl Decoder for IpynbDecoder {
                     }
                     if let Some(Value::Array(outputs)) = get(cell, "outputs") {
                         for output in outputs {
-                            add_output(output, ctx, &mut blocks)?;
+                            add_output(output, ctx, &mut covered, &mut blocks)?;
                         }
                     }
                 }
@@ -166,7 +167,13 @@ fn picture(kinds: &Value<'_>) -> Option<(String, String)> {
     })
 }
 
-fn add_output(output: &Value<'_>, ctx: &DecodeContext<'_>, blocks: &mut Vec<Block>) -> Result<()> {
+/// `covered` counts the cells covered by merged ones, over the whole notebook.
+fn add_output(
+    output: &Value<'_>,
+    ctx: &DecodeContext<'_>,
+    covered: &mut u64,
+    blocks: &mut Vec<Block>,
+) -> Result<()> {
     let kind = get(output, "output_type").and_then(text).ok_or(BAD)?;
     match &*kind {
         "stream" => {
@@ -198,7 +205,7 @@ fn add_output(output: &Value<'_>, ctx: &DecodeContext<'_>, blocks: &mut Vec<Bloc
             } else if let Some(markdown) = has("text/markdown") {
                 blocks.extend(nested(&MarkdownDecoder, &markdown, ctx)?);
             } else if let Some(html) = has("text/html") {
-                blocks.extend(nested(&HtmlDecoder, &html, ctx)?);
+                blocks.extend(decode_page(html.as_bytes(), ctx, covered)?.blocks);
             } else if let Some(plain) = has("text/plain") {
                 blocks.push(code("", &without_colours(&plain)));
             } else {

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use primateria_core::picture::{each_image, to_url};
 use primateria_core::{DecodeContext, Decoder, Document, Error, Inline, Object, Result};
-use primateria_format_html::HtmlDecoder;
+use primateria_format_html::decode_page;
 
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
@@ -40,38 +40,34 @@ impl Decoder for EpubDecoder {
             None => Vec::new(),
         };
         let mut blocks = Vec::new();
-        // A small book can show one large picture many times.
-        let mut shown = 0;
+        // A small book can show one large picture many times, or one large table.
+        let (mut shown, mut covered) = (0, 0);
         for href in spine(&part(&package)?)? {
             let path = resolve(base, &href);
             if encrypted.contains(&path) {
                 return Err(Error::UnsupportedFeature("epub: encrypted content (DRM)"));
             }
             let page = part(&path)?;
-            match HtmlDecoder.decode(&page, ctx)? {
-                Object::Document(mut document) => {
-                    let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
-                    each_image(&mut document.blocks, &mut |image| {
-                        let Inline::Image { url, .. } = image else {
-                            return Ok(());
-                        };
-                        // Another address names no part: `https:` is no folder.
-                        let part = resolve(folder, url);
-                        if encrypted.contains(&part) {
-                            return Ok(());
-                        }
-                        let picture = archive.read(&part, limits)?;
-                        if let Some(data) = picture.and_then(|bytes| to_url(&bytes)) {
-                            shown += data.len();
-                            limits.check_input_len(shown)?;
-                            *url = data;
-                        }
-                        Ok(())
-                    })?;
-                    blocks.extend(document.blocks);
+            let mut document = decode_page(&page, ctx, &mut covered)?;
+            let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+            each_image(&mut document.blocks, &mut |image| {
+                let Inline::Image { url, .. } = image else {
+                    return Ok(());
+                };
+                // Another address names no part: `https:` is no folder.
+                let part = resolve(folder, url);
+                if encrypted.contains(&part) {
+                    return Ok(());
                 }
-                _ => return Err(Error::Corrupt("epub: spine item is not a document")),
-            }
+                let picture = archive.read(&part, limits)?;
+                if let Some(data) = picture.and_then(|bytes| to_url(&bytes)) {
+                    shown += data.len();
+                    limits.check_input_len(shown)?;
+                    *url = data;
+                }
+                Ok(())
+            })?;
+            blocks.extend(document.blocks);
         }
         Ok(Object::Document(Document { blocks }))
     }
@@ -261,6 +257,33 @@ mod package_tests {
                 Block::Paragraph(vec![text("Two"), Inline::HardBreak, text("lines")]),
             ]
         );
+    }
+
+    #[test]
+    fn covered_cells_count_over_all_the_pages() {
+        // One chapter of 59 covered cells, read as often as the spine names it.
+        let read = |times: usize| {
+            let opf = format!(
+                "<package><manifest><item id=\"c\" href=\"c.html\" media-type=\"text/html\"/></manifest>\
+                 <spine>{}</spine></package>",
+                "<itemref idref=\"c\"/>".repeat(times)
+            );
+            let parts = [
+                ("META-INF/container.xml", CONTAINER),
+                ("OEBPS/content.opf", &opf),
+                ("OEBPS/c.html", "<table><tr><td colspan=60>a<td>b</table>"),
+            ];
+            let parts = parts.map(|(name, data)| (name, data.as_bytes().to_vec()));
+            let limits = Limits {
+                max_data_nodes: 100,
+                ..Limits::default()
+            };
+            EpubDecoder
+                .decode(&zip::write(&parts).unwrap(), &DecodeContext::new(&limits))
+                .map(|_| ())
+        };
+        assert!(read(1).is_ok());
+        assert!(matches!(read(2), Err(Error::LimitExceeded("data nodes"))));
     }
 
     #[test]

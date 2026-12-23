@@ -71,6 +71,26 @@ fn every_kind_of_cell_and_output() {
 }
 
 #[test]
+fn covered_cells_count_over_all_the_outputs() {
+    let limits = Limits {
+        max_data_nodes: 100,
+        ..Limits::default()
+    };
+    // The output of each cell has 59 covered cells.
+    let cell = "{\"cell_type\": \"code\", \"source\": [], \"outputs\": [{\"output_type\": \
+        \"display_data\", \"data\": {\"text/html\": \"<table><tr><td colspan=60>a<td>b</table>\"}}]}";
+    let read = |cells: usize| {
+        let cells = vec![cell; cells].join(",");
+        let notebook = format!("{{\"nbformat\": 4, \"cells\": [{cells}]}}");
+        IpynbDecoder
+            .decode(notebook.as_bytes(), &DecodeContext::new(&limits))
+            .map(|_| ())
+    };
+    assert!(read(1).is_ok());
+    assert!(matches!(read(2), Err(Error::LimitExceeded("data nodes"))));
+}
+
+#[test]
 fn refusals() {
     for (input, unsupported) in [
         ("{\"nbformat\": 3, \"worksheets\": [], \"cells\": []}", true),

@@ -118,6 +118,26 @@ fn probe_knows_mail_by_its_headers() {
 }
 
 #[test]
+fn covered_cells_count_over_all_the_parts() {
+    let limits = Limits {
+        max_data_nodes: 100,
+        ..Limits::default()
+    };
+    // Each part has 59 covered cells.
+    let part = "--x\nContent-Type: text/html\n\n<table><tr><td colspan=60>a<td>b</table>\n";
+    let read = |parts: usize| {
+        let mail = "From: a\nContent-Type: multipart/mixed; boundary=x\n\n".to_owned()
+            + &part.repeat(parts)
+            + "--x--";
+        EmlDecoder
+            .decode(mail.as_bytes(), &DecodeContext::new(&limits))
+            .map(|_| ())
+    };
+    assert!(read(1).is_ok());
+    assert!(matches!(read(2), Err(Error::LimitExceeded("data nodes"))));
+}
+
+#[test]
 fn refusals_and_messages_that_were_cut() {
     let mail = |rest: &str| decode(format!("From: a\n{rest}").as_bytes());
     let encrypted = "Content-Type: multipart/encrypted; boundary=x\n\n--x\n\na\n--x--";

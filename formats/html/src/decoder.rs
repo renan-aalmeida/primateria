@@ -41,20 +41,30 @@ pub struct HtmlDecoder;
 
 impl Decoder for HtmlDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
-        let limits = ctx.limits();
-        limits.check_input_len(input.len())?;
-        let text = match decode_text(input) {
-            Ok(text) => text,
-            // What a browser does with a page that is not UTF-8.
-            Err(InvalidText::Utf8) => Cow::Owned(decode_windows_1252(input)),
-            Err(InvalidText::Utf16) => return Err(Error::Corrupt("html: invalid UTF-16")),
-        };
-        let root = tree::parse(&text, limits)?;
-        let mut covered = Covered { cells: 0, limits };
-        Ok(Object::Document(Document {
-            blocks: blocks(&root.children, &mut covered)?,
-        }))
+        decode_page(input, ctx, &mut 0).map(Object::Document)
     }
+}
+
+/// Decodes one page of a file that holds several, as `HtmlDecoder` does. `covered` is
+/// the running count of cells covered by merged ones, over the pages of the file: all
+/// of them together must keep to the data node limit.
+pub fn decode_page(input: &[u8], ctx: &DecodeContext<'_>, covered: &mut u64) -> Result<Document> {
+    let limits = ctx.limits();
+    limits.check_input_len(input.len())?;
+    let text = match decode_text(input) {
+        Ok(text) => text,
+        // What a browser does with a page that is not UTF-8.
+        Err(InvalidText::Utf8) => Cow::Owned(decode_windows_1252(input)),
+        Err(InvalidText::Utf16) => return Err(Error::Corrupt("html: invalid UTF-16")),
+    };
+    let root = tree::parse(&text, limits)?;
+    let mut covered = Covered {
+        cells: covered,
+        limits,
+    };
+    Ok(Document {
+        blocks: blocks(&root.children, &mut covered)?,
+    })
 }
 
 /// `Certain` when the text starts, after an XML declaration, comments and
@@ -122,17 +132,17 @@ fn is_block(element: &Element) -> bool {
     BLOCKS.contains(&element.name.as_str())
 }
 
-/// The cells that merged ones cover, in all the tables of a page. A few bytes
+/// The cells that merged ones cover, in all the tables of a file. A few bytes
 /// of `colspan` and `rowspan` make many of them, so they count as nodes.
 struct Covered<'l> {
-    cells: u64,
+    cells: &'l mut u64,
     limits: &'l Limits,
 }
 
 impl Covered<'_> {
     fn add(&mut self) -> Result<()> {
-        self.cells += 1;
-        self.limits.check_data_nodes(self.cells)
+        *self.cells += 1;
+        self.limits.check_data_nodes(*self.cells)
     }
 }
 
@@ -800,10 +810,19 @@ mod tests {
             max_data_nodes: 100,
             ..Limits::default()
         };
-        // Two tables, neither past the limit alone.
-        let page = "<table><tr><td colspan=60>a<td>b</table>".repeat(2);
-        let result = HtmlDecoder.decode(page.as_bytes(), &DecodeContext::new(&limits));
-        assert!(matches!(result, Err(Error::LimitExceeded("data nodes"))));
+        for page in [
+            // Two tables, neither past the limit alone.
+            "<table><tr><td colspan=60>a<td>b</table>".repeat(2),
+            // From above, before a cell and after the last one.
+            "<table><tr><td colspan=30 rowspan=0>a".to_owned() + &"<tr><td>b".repeat(3),
+            "<table><tr><td colspan=30 rowspan=0>a".to_owned() + &"<tr></tr>".repeat(3),
+        ] {
+            let result = HtmlDecoder.decode(page.as_bytes(), &DecodeContext::new(&limits));
+            assert!(
+                matches!(result, Err(Error::LimitExceeded("data nodes"))),
+                "{page}"
+            );
+        }
     }
 
     #[test]
