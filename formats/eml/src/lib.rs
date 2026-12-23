@@ -17,7 +17,7 @@ use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Probe,
     Result,
 };
-use primateria_format_html::HtmlDecoder;
+use primateria_format_html::decode_page;
 use primateria_format_text::TextDecoder;
 
 use mime::{charset_text, header_text, Part};
@@ -95,10 +95,12 @@ impl Decoder for EmlDecoder {
         }
         let mut shown = HashSet::new();
         let mut texts = Vec::new();
+        let mut covered = 0;
         for (html, text) in &body.texts {
             let text = with_pictures(text, &body.pictures, &mut shown, ctx.limits())?;
-            let decoder: &dyn Decoder = if *html { &HtmlDecoder } else { &TextDecoder };
-            if let Object::Document(document) = decoder.decode(text.as_bytes(), ctx)? {
+            if *html {
+                texts.extend(decode_page(text.as_bytes(), ctx, &mut covered)?.blocks);
+            } else if let Object::Document(document) = TextDecoder.decode(text.as_bytes(), ctx)? {
                 texts.extend(document.blocks);
             }
         }

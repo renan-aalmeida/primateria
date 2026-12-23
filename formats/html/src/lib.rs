@@ -13,7 +13,7 @@
 mod decoder;
 mod tree;
 
-pub use decoder::{HtmlDecoder, HtmlProbe};
+pub use decoder::{decode_page, HtmlDecoder, HtmlProbe};
 
 use std::fmt::Write;
 
