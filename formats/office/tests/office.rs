@@ -270,6 +270,33 @@ fn a_pandoc_document_keeps_quotes_code_and_rules() {
 /// `xlsx-libreoffice.xlsx` is LibreOffice Calc 24.2's import of
 /// `xlsx-libreoffice.csv` (US number format), saved as Excel 2007 XML.
 #[test]
+fn merged_cells_keep_the_columns() {
+    let blocks = document(include_bytes!("fixtures/docx-merged-libreoffice.docx")).blocks;
+    let table = blocks
+        .iter()
+        .find(|block| matches!(block, Block::Table { .. }));
+    let row = |cells: [&str; 4]| -> Vec<Vec<Inline>> {
+        cells
+            .into_iter()
+            .map(|cell| match cell {
+                "" => Vec::new(),
+                text => vec![Inline::Text(text.into())],
+            })
+            .collect()
+    };
+    let expected = Block::Table {
+        header: true,
+        rows: vec![
+            row(["Item", "Jan", "Fev", "Total"]),
+            row(["A", "sem venda", "", "0"]),
+            row(["B", "1", "2", "3"]),
+            row(["", "4", "5", "9"]),
+        ],
+    };
+    assert_eq!(table, Some(&expected));
+}
+
+#[test]
 fn a_libreoffice_workbook_keeps_types_dates_and_times() {
     let Value::Array(rows) = data(include_bytes!("fixtures/xlsx-libreoffice.xlsx")).unwrap() else {
         panic!()
