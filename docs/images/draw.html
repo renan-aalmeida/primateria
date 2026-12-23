@@ -1,0 +1,182 @@
+<!doctype html>
+<!--
+  Source of the pictures in this folder and of web/share.jpg, drawn with the chalk of the demo page (web/circle.js, web/style.css).
+  Run `python docs/images/draw.py` after a change here, and look at the result.
+-->
+<html lang="en">
+<meta charset="utf-8">
+<title>Pictures of the README</title>
+<link rel="stylesheet" href="../../web/style.css">
+<style>
+  body { display: block; min-height: 0; height: 100vh; overflow: hidden; }
+  body > * { position: absolute; }
+  .view { display: none; inset: 0; }
+  [data-view="share"] #cover, [data-view="banner"] #cover, [data-view="pipeline"] #pipeline, [data-view="architecture"] #architecture { display: block; }
+  /* A patch of cloth, sewn on. */
+  #seam { display: none; }
+  #patch { inset: 0; width: 100%; height: 100%; fill: var(--ink); opacity: .6; mask-image: var(--grain); }
+
+  #cover > * { position: absolute; }
+  #words { left: 72px; top: 50%; width: 500px; transform: translateY(-50%); }
+  #words svg { display: block; width: 470px; margin-left: -20px; fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; mask-image: var(--grain), linear-gradient(rgb(0 0 0 / .8), rgb(0 0 0 / .8)); }
+  #words h1 { margin: 34px 0 14px; font-size: 45px; line-height: 1.08; }
+  #words p { margin: 0; font-size: 25px; line-height: 1.36; }
+  #circle { width: 600px !important; right: 28px; top: 50%; transform: translateY(-50%) !important; }
+  [data-view="banner"] #circle { width: 640px !important; right: 24px; }
+  [data-view="banner"] #words h1 { margin-top: 26px; }
+  #outer { mask-image: var(--grain); }
+  #heart { inset: 0; border-radius: 0; }
+  #heart path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+  #marks { stroke: var(--ink); }
+  .all path { fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  .view > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .chalk { fill: var(--ink); stroke: var(--ink); }
+  .chalk .dyed { fill: var(--dye); stroke: var(--dye); }
+  text { fill: var(--ink); font-size: 21px; }
+  text.big { font-size: 27px; }
+  .small { font-size: 17.5px; fill: var(--soft); }
+  text.dyed { fill: var(--dye); }
+  .mid { text-anchor: middle; }
+  .sign { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+  .sign.dyed { stroke: var(--dye); }
+</style>
+<body class="weave" data-class="image">
+<svg id="patch"></svg>
+<div class="view" id="cover">
+  <div id="words">
+    <svg viewBox="0 0 142 32"></svg>
+    <h1>Turn a file into something else</h1>
+    <p>Converts 60 formats of images, audio, data and documents. Written in safe Rust, and it runs in your browser too.</p>
+  </div>
+  <div id="circle">
+    <svg class="chalk" id="outer" viewBox="-400 -400 800 800"><path id="ring"/></svg>
+    <svg class="chalk" viewBox="-400 -400 800 800"><path id="band"/></svg>
+    <canvas id="ghost" class="grain"></canvas>
+    <canvas id="figure" class="grain"></canvas>
+    <svg id="marks" viewBox="-400 -400 800 800"></svg>
+    <svg class="all" id="all" viewBox="-400 -400 800 800"></svg>
+    <svg class="grain" id="heart" viewBox="-400 -400 800 800"></svg>
+  </div>
+</div>
+<div class="view" id="pipeline"></div>
+<div class="view" id="architecture"></div>
+<svg style="display:none"><path id="seam"/></svg>
+
+<script type="module">
+  const asked = new URLSearchParams(location.search), { body } = document;
+  body.dataset.view = asked.get('view') ?? 'share';
+  document.documentElement.dataset.theme = asked.get('theme') ?? 'dark';
+  const { at, chalk, draw, round } = await import('../../web/circle.js');
+  const { FORMATS, iconOf } = await import('../../web/formats.js');
+
+  const line = ([x, y], [x1, y1]) => [(t) => [x + (x1 - x) * t, y + (y1 - y) * t], Math.hypot(x1 - x, y1 - y)];
+  const dashes = ([curve, length], wide, on = 9, off = 7) => {
+    const n = Math.round(length / (on + off));
+    return Array.from({ length: n }, (_, i) => chalk(curve, length, wide, { t0: i / n, t1: (i + on / (on + off)) / n })).join('');
+  };
+  const ring = (r, center, wide = 3.4) => chalk(...round(r, center, .1), wide);
+  const go = (a, b) => { // a line with a head
+    const turn = Math.atan2(b[1] - a[1], b[0] - a[0]), wing = (by) => [b[0] - 11 * Math.cos(turn + by), b[1] - 11 * Math.sin(turn + by)];
+    return chalk(...line(a, b), 3.2) + chalk(...line(wing(.55), b), 3) + chalk(...line(wing(-.55), b), 3);
+  };
+  const path = (d, kind = '') => `<path class="${kind}" ${kind && `data-class="${kind.split(' ')[1]}"`} d="${d}"/>`;
+  const icon = (d, [x, y], size = 24, kind = '') =>
+    `<path class="sign ${kind && 'dyed'}" data-class="${kind}" stroke-width="${1.9 * 24 / size}" transform="translate(${x - size / 2} ${y - size / 2}) scale(${size / 24})" d="${d}"/>`;
+  const text = (words, [x, y], kind = '', of = '') => `<text class="${kind}" data-class="${of}" x="${x}" y="${y}">${words}</text>`;
+  const small = (words) => `<tspan class="small" dx="6">${words}</tspan>`;
+  const show = (id, size, strokes, rest) => {
+    document.getElementById(id).innerHTML = `<svg class="chalk" viewBox="0 0 ${size}">${strokes}</svg><svg viewBox="0 0 ${size}">${rest}</svg>`;
+  };
+
+  // draw.py gives the size: a headless window starts smaller than the picture.
+  const W = +(asked.get('w') ?? innerWidth), H = +(asked.get('h') ?? innerHeight), e = 13;
+  document.getElementById('patch').innerHTML = path([[[e, e], [W - e, e]], [[W - e, e], [W - e, H - e]], [[W - e, H - e], [e, H - e]], [[e, H - e], [e, e]]]
+    .map(([a, b]) => dashes(line(a, b), 2.4, 12, 8)).join(''));
+
+  // The cover: the figure of the page with all the formats around it.
+  const logo = await (await fetch('../../web/index.html')).text();
+  document.querySelector('#words svg').innerHTML = logo.match(/<svg viewBox="0 0 142 32"[^>]*>(.*?)<\/svg>/)[1];
+  document.getElementById('heart').innerHTML = '<path stroke-width="2.3" transform="translate(-103 -106) scale(6.6)" d="M7 3V29M26.2 9.1A10 10 0 1 1 20.9 3.8M17 8.2L21.6 16.2H12.4Z"/>';
+  const every = Object.entries(FORMATS).flatMap(([kind, formats]) => Object.values(formats).map((d) => [kind, d]));
+  document.getElementById('all').innerHTML = every.map(([kind, d], i) => {
+    const [x, y] = at(i % 2 ? 301 : 343, (i + .5) / every.length);
+    return `<path data-class="${kind}" style="stroke:var(--dye)" transform="translate(${x - 15} ${y - 15}) scale(1.25)" d="${d}"/>`;
+  }).join('');
+  if (body.dataset.view === 'share' || body.dataset.view === 'banner') draw({ star: [8, 2, 1], seed: 8, formats: ['png', 'flac', 'json', 'pdf', 'webp', 'mp3', 'yaml', 'docx'], pace: 1 });
+
+  // How a file goes through.
+  {
+    const y = 180, ir = [452, y], stop = { file: 62, probe: 170, decoder: 278, transform: 626, encoder: 734, out: 838 };
+    const nodes = [['image', 'png'], ['audio', 'mp3'], ['data', 'json'], ['document', 'docx']].map(([kind, format], i) => [kind, iconOf(format), [ir[0] + at(110, (i + .5) / 4)[0], y + at(110, (i + .5) / 4)[1]]]);
+    const hatch = Array.from({ length: 72 }, (_, i) => [at(103, i / 72), at(117, (i + .8) / 72)]).map((pair) => pair.map(([a, b]) => [a + ir[0], b + ir[1]]))
+      .filter((pair) => !nodes.some(([, , [a, b]]) => pair.some(([c, d]) => Math.hypot(a - c, b - d) < 31)));
+    show('pipeline', '900 420', path(
+      go([90, y], [140, y]) + go([198, y], [248, y]) + go([306, y], [330, y]) + go([574, y], [598, y]) + go([654, y], [706, y]) + go([762, y], [812, y])
+      + ['probe', 'decoder', 'transform', 'encoder'].map((name) => ring(26, [stop[name], y])).join('')
+      + nodes.map((_, i) => [98, 122].map((r) => chalk(...round(r, ir, (i + .65) / 4), 4, { t1: .175 })).join('')).join('') + hatch.map(([a, b]) => chalk(...line(a, b), 2.4)).join('')
+      + dashes(line([stop.probe, y + 34], [stop.probe, 320]), 2.8) + dashes(line([stop.probe, 350], [stop.probe, 366]), 2.8)
+      + [335, 381].map((to) => chalk(...round(11, [stop.probe, to], .12), 3.2, { t1: .74 })).join(''))
+      + nodes.map(([kind, , point]) => path(ring(25, point), `dyed ${kind}`)).join(''),
+      icon('M6 3h8l4 4v14H6zM14 3v4h4', [stop.file, y], 40) + icon('M6 3h8l4 4v14H6zM14 3v4h4', [stop.out, y], 40)
+      + icon('M10.5 4a6.5 6.5 0 1 0 .01 0M15.3 15.3L20 20', [stop.probe, y], 27)
+      + icon('M4 7V4h3M4 17v3h3M9 12h11M16 8l4 4-4 4', [stop.decoder, y], 27)
+      + icon('M19 8a8 8 0 1 0 1 6M20 4v4.5h-4.5', [stop.transform, y], 27)
+      + icon('M20 7V4h-3M20 17v3h-3M4 12h11M11 8l4 4-4 4', [stop.encoder, y], 27)
+      + nodes.map(([kind, d, point]) => icon(d, point, 26, kind)).join('')
+      + text('Canonical IR', [ir[0], y - 12], 'mid big') + text('images, audio,', [ir[0], y + 17], 'mid') + text('data, documents', [ir[0], y + 42], 'mid')
+      + [['Input', 'bytes', stop.file], ['Output', 'bytes', stop.out]].map(([a, b, x]) => text(a, [x, y - 62], 'mid') + text(b, [x, y - 38], 'mid')).join('')
+      + text('Probe', [stop.probe, y - 82], 'mid') + text('the surest', [stop.probe, y - 60], 'mid small') + text('match wins', [stop.probe, y - 40], 'mid small')
+      + text('Decoder', [stop.decoder, y - 40], 'mid')
+      + text('Transform', [stop.transform, y - 82], 'mid') + text('EXIF', [stop.transform, y - 60], 'mid small') + text('orientation', [stop.transform, y - 40], 'mid small')
+      + text('Encoder', [stop.encoder, y - 40], 'mid')
+      + text(`No match ${small('Error::UnsupportedFormat')}`, [stop.probe + 26, 342])
+      + text(`A target of another class ${small('Error::ClassMismatch')}`, [stop.probe + 26, 388]));
+  }
+
+  // What depends on what: everything points at the centre.
+  {
+    const c = [262, 332], from = ([x, y]) => [x + c[0], y + c[1]], put = (r, turn) => from(at(r, turn));
+    const groups = [
+      ['image', 'Image crates', ['png, jpeg, webp, bmp, gif, tiff, ico, icns,', 'pnm, qoi, tga, pcx, psd, svg, heic'], iconOf('png')],
+      ['audio', 'Audio crates', ['wav, aiff, au, flac, mp3, mp4, aac, vorbis, opus'], iconOf('mp3')],
+      ['data', 'Data crates', ['json, yaml, toml, ini, csv, xml, plist, msgpack,', 'cbor, bson, subtitle, vobject'], iconOf('json')],
+      ['document', 'Document crates', ['markdown, asciidoc, html, text, pdf, jupyter, eml'], iconOf('pdf')],
+      ['document', 'Office crate', ['xlsx, ods, xls, docx, odt, rtf, doc, pptx, odp, epub'], iconOf('docx')],
+    ];
+    const callers = [
+      ['Your app or service', '', 'M3.5 5h17v14h-17zM3.5 9h17M6.5 7h.01M9.5 7h.01'],
+      ['primateria-cli', 'all file I/O', 'M3.5 5h17v14h-17zM7 9l3 3-3 3M12 15h5'],
+      ['primateria-wasm', 'JS bindings', iconOf('webp')],
+    ];
+    const seat = [-.13, 0, .13], node = groups.map((_, i) => put(133, i / 5 + .1));
+    let row = 66, words = '';
+    for (const [name, more, d] of callers) {
+      words += icon(d, [556, row - 7], 25) + text(name + small(more), [582, row]);
+      row += 32;
+    }
+    row += 16;
+    words += text(`primateria${small('the facade, registry()')}`, [582, row]);
+    const facade = row - 7;
+    row += 44;
+    for (const [kind, name, crates, d] of groups) {
+      words += icon(d, [556, row - 7], 25, kind) + text(name, [582, row], 'dyed', kind) + crates.map((some, i) => text(some, [582, row + 22 + i * 20], 'small')).join('');
+      row += 37 + crates.length * 20;
+    }
+    row += 8;
+    words += text('primateria-core', [582, row]) + text('IR, traits, registry, limits, orientation', [582, row + 22], 'small');
+    show('architecture', '980 620', path(
+      ring(204, c, 5) + ring(178, c, 3)
+      + seat.map((turn) => ring(24, put(246, turn)) + chalk(...line(put(221, turn), put(207, turn)), 3.2)).join('')
+      + groups.map((_, i) => go(put(105, i / 5 + .1), put(74, i / 5 + .1))).join('')
+      + ring(68, c, 4.5) + ring(59, c, 2.4)
+      + ring(11, [556, facade], 3) + ring(7, [556, facade], 2) + ring(11, [556, row - 7], 3))
+      + groups.map(([kind], i) => path(ring(28, node[i]), `dyed ${kind}`)).join(''),
+      callers.map(([, , d], i) => icon(d, put(246, seat[i]), 25)).join('')
+      + groups.map(([kind, , , d], i) => icon(d, node[i], 29, kind)).join('')
+      + text('core', [c[0], c[1] + 8], 'mid big') + words);
+  }
+  await document.fonts.ready;
+  body.dataset.ready = '';
+</script>
+</html>
