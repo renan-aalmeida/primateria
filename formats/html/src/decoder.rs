@@ -21,7 +21,9 @@ const HEAD: usize = 1024;
 /// `em`/`i`, `strong`/`b`, `code`/`kbd`/`samp`, links, images, `br` and
 /// tables: a first row in `thead`, or of `th` cells only, is the header. A cell
 /// with `colspan` or `rowspan` leaves an empty cell at each other position it
-/// covers. Other elements (`div`, `span`, `section`, ...) pass their content through.
+/// covers, and columns at the right end where no cell of its own starts are
+/// cut: a title with `colspan="100"` over three columns gives three. Other
+/// elements (`div`, `span`, `section`, ...) pass their content through.
 /// Dropped with their content: `head`, `script`, `style`, `template`,
 /// `noscript`, `iframe`, `svg`, `math`, `canvas`, `audio`, `video`, `object`,
 /// form controls. Whitespace collapses as a browser shows it; a line break in
