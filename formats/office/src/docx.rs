@@ -413,6 +413,8 @@ impl TableReader {
 
     /// The table once its outermost element ends; `None` without a row.
     pub(crate) fn end(&mut self) -> Option<Block> {
+        // A damaged file may end a table inside a row.
+        self.end_row();
         self.depth = self.depth.saturating_sub(1);
         if self.depth > 0 {
             return None;
@@ -420,7 +422,7 @@ impl TableReader {
         let header = std::mem::take(&mut self.header);
         let mut rows = std::mem::take(&mut self.rows);
         // Rows of covered cells alone have nothing in them.
-        let empty = rows.is_empty() || self.columns.is_empty();
+        let empty = self.columns.is_empty();
         self.columns.join(&mut rows);
         (!empty).then_some(Block::Table { header, rows })
     }
@@ -1164,19 +1166,17 @@ mod tests {
             tables(&table(&[&top, &bottom])),
             [[["t", "", ""], ["a", "b", "c"]]]
         );
-        // The next table is cut at its own width.
+        // The columns of a table are not those of the one before it.
         let two = table(&[&(cell("a") + &cell("b") + &cell("c"))]);
         let one = table(&[&wide(3, "t")]);
         assert_eq!(tables(&(two + &one))[1], [["t"]]);
     }
 
     #[test]
-    fn a_row_without_an_end_is_no_table() {
-        // Its cell goes to the next table, in a column of its own.
-        let cut = format!("<w:tbl><w:tr>{}</w:tbl>", cell("a"));
-        assert_eq!(read(&cut, u64::MAX).unwrap(), []);
-        let next = table(&[&(cell("b") + &cell("c"))]);
-        assert_eq!(tables(&(cut + &next)), [[["a", "b", "c"]]]);
+    fn a_row_without_an_end_stays_in_its_table() {
+        let cut = format!("<w:tbl><w:tr>{}{}</w:tbl>", cell("12"), cell("5"));
+        let next = table(&[&cell("c")]);
+        assert_eq!(tables(&(cut + &next)), [[vec!["12", "5"]], [vec!["c"]]]);
     }
 
     #[test]

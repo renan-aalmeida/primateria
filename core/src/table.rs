@@ -64,12 +64,11 @@ impl Columns {
     /// Joins, in `rows`, the columns that no row keeps apart, and starts over
     /// for the next table.
     pub fn join(&mut self, rows: &mut [Vec<Vec<Inline>>]) {
-        // `next` and `last` stay: a damaged file may end a table inside a row.
-        self.begins.clear();
         // The first of the columns being joined.
         let mut first = 0;
         // Whether each column stays apart from the one before it.
-        let apart: Vec<bool> = std::mem::take(&mut self.after)
+        let apart: Vec<bool> = std::mem::take(self)
+            .after
             .into_iter()
             .enumerate()
             .map(|(column, after)| {
