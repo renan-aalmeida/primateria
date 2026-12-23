@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use primateria_core::table::Columns;
 use primateria_core::{
     Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
 };
@@ -332,7 +333,7 @@ pub(crate) struct Builder {
     max_depth: u32,
 }
 
-/// The outermost table being read, for DOCX and ODT.
+/// The outermost table being read, for DOCX, ODT, ODP, PPTX, RTF and DOC.
 #[derive(Default)]
 pub(crate) struct TableReader {
     /// Table nesting; only depth 1 makes rows and cells.
@@ -341,9 +342,9 @@ pub(crate) struct TableReader {
     rows: Vec<Vec<Vec<Inline>>>,
     row: Vec<Vec<Inline>>,
     cell: Vec<Piece>,
-    /// Where the rightmost cell of its own ends; columns past it, which only
-    /// merged cells reach, are cut.
-    own: usize,
+    /// Which columns hold cells of their own, to join those that no row keeps
+    /// apart.
+    columns: Columns,
     /// Cells covered by merged ones, over every table of the file: a small
     /// file can ask for many, so they count as nodes.
     covered: u64,
@@ -372,21 +373,28 @@ impl TableReader {
     pub(crate) fn end_cell(&mut self) {
         if self.depth == 1 {
             self.row.push(inlines(std::mem::take(&mut self.cell)));
-            self.own = self.own.max(self.row.len());
+            self.columns.cell();
         }
     }
 
-    /// Adds `cells` cells that a merged one covers. Text in the first, which no
-    /// program shows, stays in its column.
-    pub(crate) fn cover(&mut self, mut cells: usize, limits: &Limits) -> Result<()> {
+    /// Adds the cells that merged ones cover: `across` by the cell before them
+    /// in the row, then `below` by those of a row above. Text in the first, which
+    /// no program shows, stays in its column.
+    pub(crate) fn cover(&mut self, across: usize, below: usize, limits: &Limits) -> Result<()> {
         if self.depth != 1 {
             return Ok(());
         }
-        if cells > 0 && !self.cell.is_empty() {
+        let cells = across + below;
+        let text = cells > 0 && !self.cell.is_empty();
+        if text {
             self.end_cell();
-            cells -= 1;
         }
-        for _ in 0..cells {
+        for cell in usize::from(text)..cells {
+            if cell < across {
+                self.columns.covered();
+            } else {
+                self.columns.below();
+            }
             self.row.push(Vec::new());
             self.covered += 1;
             limits.check_data_nodes(self.covered)?;
@@ -397,6 +405,7 @@ impl TableReader {
     pub(crate) fn end_row(&mut self) {
         if self.depth == 1 && !self.row.is_empty() {
             self.rows.push(std::mem::take(&mut self.row));
+            self.columns.end_row();
         }
     }
 
@@ -408,10 +417,10 @@ impl TableReader {
         }
         let header = std::mem::take(&mut self.header);
         let mut rows = std::mem::take(&mut self.rows);
-        let own = std::mem::take(&mut self.own);
-        rows.iter_mut().for_each(|row| row.truncate(own));
-        // Rows of covered cells alone have nothing left in them.
-        (own > 0 && !rows.is_empty()).then_some(Block::Table { header, rows })
+        // Rows of covered cells alone have nothing in them.
+        let empty = rows.is_empty() || self.columns.is_empty();
+        self.columns.join(&mut rows);
+        (!empty).then_some(Block::Table { header, rows })
     }
 }
 
@@ -715,7 +724,7 @@ fn walk(
             }
             Token::End("w:tc") if table.depth == 1 => {
                 table.end_cell();
-                table.cover(span.saturating_sub(1), package.limits)?;
+                table.cover(span.saturating_sub(1), 0, package.limits)?;
                 span = 1;
             }
             Token::End("w:tr") => table.end_row(),
@@ -1108,7 +1117,30 @@ mod tests {
             r#"<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>{inner}</w:tc>{}"#,
             cell("y")
         );
-        assert_eq!(tables(&table(&[&outer])), [[["x", "", "y"]]]);
+        let read = &tables(&table(&[&outer, &cell("z").repeat(9)]))[0];
+        assert_eq!(read[0], ["x", "", "y"]);
+    }
+
+    #[test]
+    fn columns_that_no_row_keeps_apart_are_one() {
+        // The border between two columns is a little off in the first row.
+        assert_eq!(
+            tables(&table(&[
+                &(cell("Item") + &wide(2, "Value")),
+                &(wide(2, "Bolt") + &cell("4")),
+                &(wide(2, "Nut") + &cell("9")),
+            ])),
+            [[["Item", "Value"], ["Bolt", "4"], ["Nut", "9"]]]
+        );
+        // `C` is not under `D`, which the second row still has.
+        let below = "<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>";
+        assert_eq!(
+            tables(&table(&[
+                &(wide(2, "x") + &cell("D")),
+                &(cell("w") + &cell("C") + below),
+            ])),
+            [[["x", "", "D"], ["w", "C", ""]]]
+        );
     }
 
     #[test]
@@ -1137,8 +1169,19 @@ mod tests {
     }
 
     #[test]
+    fn a_row_without_an_end_is_no_table() {
+        // Its cell goes to the next table, in a column of its own.
+        let cut = format!("<w:tbl><w:tr>{}</w:tbl>", cell("a"));
+        assert_eq!(read(&cut, u64::MAX).unwrap(), []);
+        let next = table(&[&(cell("b") + &cell("c"))]);
+        assert_eq!(tables(&(cut + &next)), [[["a", "b", "c"]]]);
+    }
+
+    #[test]
     fn odd_widths() {
-        let columns = |first: String| tables(&table(&[&(first + &cell("z"))]))[0][0].len();
+        // The second row keeps more columns apart than any first one may have.
+        let apart = cell("z").repeat(6000);
+        let columns = |first: String| tables(&table(&[&(first + &cell("z")), &apart]))[0][0].len();
         assert_eq!(columns(wide(0, "a")), 2);
         assert_eq!(columns(wide(5000, "a")), 1001);
         assert_eq!(
@@ -1156,11 +1199,11 @@ mod tests {
         let mut reader = TableReader::default();
         reader.start();
         reader.paragraph(vec![text("hidden")]);
-        reader.cover(2, &limits).unwrap();
+        reader.cover(2, 0, &limits).unwrap();
         reader.end_row();
         // Inside a nested table nothing is covered.
         reader.start();
-        reader.cover(1, &limits).unwrap();
+        reader.cover(1, 0, &limits).unwrap();
         reader.end();
         let rows = vec![vec![vec![Inline::Text("hidden".into())]]];
         assert!(reader.row.is_empty());

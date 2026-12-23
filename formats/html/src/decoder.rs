@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 
+use primateria_core::table::Columns;
 use primateria_core::text::{decode_text, decode_text_head, decode_windows_1252, InvalidText};
 use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Probe,
@@ -21,9 +22,9 @@ const HEAD: usize = 1024;
 /// `em`/`i`, `strong`/`b`, `code`/`kbd`/`samp`, links, images, `br` and
 /// tables: a first row in `thead`, or of `th` cells only, is the header. A cell
 /// with `colspan` or `rowspan` leaves an empty cell at each other position it
-/// covers, and columns at the right end where no cell of its own starts are
-/// cut: a title with `colspan="100"` over three columns gives three. Other
-/// elements (`div`, `span`, `section`, ...) pass their content through.
+/// covers, and columns that no row keeps apart, with a cell that starts in
+/// each, are one: a title with `colspan="100"` over three columns gives three.
+/// Other elements (`div`, `span`, `section`, ...) pass their content through.
 /// Dropped with their content: `head`, `script`, `style`, `template`,
 /// `noscript`, `iframe`, `svg`, `math`, `canvas`, `audio`, `video`, `object`,
 /// form controls. Whitespace collapses as a browser shows it; a line break in
@@ -295,12 +296,11 @@ fn text_content(children: &[Node], out: &mut String) {
 /// A table's rows from its `tr`, also inside `thead`, `tbody` and `tfoot`,
 /// after its `caption` as a paragraph. Nothing for a table without cells.
 /// Every position a merged cell covers gets an empty cell, so the cells after
-/// it stay in their columns.
+/// it stay in their columns; then those that no row keeps apart are joined.
 fn table(element: &Element, out: &mut Vec<Block>, covered: &mut Covered<'_>) -> Result<()> {
     let mut rows: Vec<Vec<Vec<Inline>>> = Vec::new();
     let mut header = false;
-    // Columns up to the last one where a cell of its own starts.
-    let mut width = 0;
+    let mut columns = Columns::default();
     // For each column, how many more rows a cell above covers.
     let mut held: Vec<usize> = Vec::new();
     let mut add = |tr: &Element, in_head: bool, held: &mut Vec<usize>| -> Result<()> {
@@ -313,9 +313,9 @@ fn table(element: &Element, out: &mut Vec<Block>, covered: &mut Covered<'_>) -> 
                     while held.get(cells.len()).is_some_and(|&left| left > 0) {
                         held[cells.len()] -= 1;
                         covered.add()?;
+                        columns.below();
                         cells.push(Vec::new());
                     }
-                    width = width.max(cells.len() + 1);
                     let below = match span(cell, "rowspan", 65_534) {
                         0 => 65_534,
                         rows => rows,
@@ -329,6 +329,9 @@ fn table(element: &Element, out: &mut Vec<Block>, covered: &mut Covered<'_>) -> 
                         held[column] = held[column].saturating_sub(1).max(below);
                         if content.is_none() {
                             covered.add()?;
+                            columns.covered();
+                        } else {
+                            columns.cell();
                         }
                         cells.push(content.take().unwrap_or_default());
                     }
@@ -337,10 +340,18 @@ fn table(element: &Element, out: &mut Vec<Block>, covered: &mut Covered<'_>) -> 
         }
         // Columns past the last cell that one above still covers.
         while cells.len() < held.len() {
-            held[cells.len()] = held[cells.len()].saturating_sub(1);
+            let left = &mut held[cells.len()];
+            if *left > 0 {
+                *left -= 1;
+                columns.below();
+            } else {
+                // A gap before one of them: the row has nothing here.
+                columns.covered();
+            }
             covered.add()?;
             cells.push(Vec::new());
         }
+        columns.end_row();
         // So that later rows do not walk columns nothing covers.
         while held.last() == Some(&0) {
             held.pop();
@@ -381,9 +392,7 @@ fn table(element: &Element, out: &mut Vec<Block>, covered: &mut Covered<'_>) -> 
     }
     if !rows.is_empty() {
         // A title with `colspan="100"` must not make a table 100 columns wide.
-        for row in &mut rows {
-            row.truncate(width);
-        }
+        columns.join(&mut rows);
         out.push(Block::Table { header, rows });
     }
     Ok(())
@@ -719,6 +728,14 @@ mod tests {
                 "<table><thead><tr><th rowspan=2>a<th>b</thead><tbody><tr><td>1<td>2</table>",
                 table(true, &[&["a", "b"], &["1", "2"]]),
             ),
+            (
+                "<table><tr><td rowspan=2>a<td>b<tbody><tr><td>1<td>2</table>",
+                table(false, &[&["a", "b"], &["1", "2"]]),
+            ),
+            (
+                "<table><tbody><tr><td rowspan=2>a<td>b</tbody><tr><td>1<td>2</table>",
+                table(false, &[&["a", "b"], &["1", "2"]]),
+            ),
             // 0 is every row left in the section.
             (
                 "<table><tr><td rowspan=0>a<td>1<tr><td>2<tr><td>3</table>",
@@ -748,6 +765,29 @@ mod tests {
             (
                 "<table><tr><td><table><tr><td colspan=3>x</table><td>y</table>",
                 table(false, &[&["x", "y"]]),
+            ),
+        ] {
+            assert_eq!(decode(page), [rows], "{page}");
+        }
+    }
+
+    #[test]
+    fn columns_that_no_row_keeps_apart_are_one() {
+        for (page, rows) in [
+            // The merged cell is the only one of its column.
+            (
+                "<table><tr><td rowspan=3>Colors</tr><tr><td>red</tr><tr><td>blue</table>",
+                table(false, &[&["Colors"], &["", "red"], &["", "blue"]]),
+            ),
+            // `C` is not under `D`, which the second row still has.
+            (
+                "<table><tr><td colspan=2>x<td rowspan=2>D<tr><td>w<td>C</table>",
+                table(false, &[&["x", "", "D"], &["w", "C", ""]]),
+            ),
+            // The second row has nothing under `y`.
+            (
+                "<table><tr><td colspan=2>x<td>y<td rowspan=2>D<tr><td>w<td>C</table>",
+                table(false, &[&["x", "y", "D"], &["w", "C", ""]]),
             ),
         ] {
             assert_eq!(decode(page), [rows], "{page}");

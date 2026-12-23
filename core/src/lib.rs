@@ -22,6 +22,7 @@ pub mod ogg;
 mod options;
 pub mod picture;
 mod registry;
+pub mod table;
 pub mod text;
 mod traits;
 mod transform;
