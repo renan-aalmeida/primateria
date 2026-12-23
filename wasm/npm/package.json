@@ -1,6 +1,6 @@
 {
   "name": "primateria",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Converts 59 formats of images, audio, data and documents, in the browser. Pure Rust, compiled to WebAssembly.",
   "keywords": ["converter", "wasm", "image", "audio", "document", "webp", "docx", "markdown"],
   "homepage": "https://renan-aalmeida.github.io/primateria/",

@@ -86,70 +86,70 @@ dependencies = [
 
 [[package]]
 name = "primateria-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "primateria-format-aac"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-aiff"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-asciidoc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-au"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-bmp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-bson"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-cbor"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-csv"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-eml"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
  "primateria-format-html",
@@ -158,35 +158,35 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-flac"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-gif"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-heic"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-html"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-icns"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
  "primateria-format-png",
@@ -194,35 +194,35 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-ico"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-ini"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-jpeg"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-json"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-jupyter"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
  "primateria-format-html",
@@ -232,35 +232,35 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-markdown"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-mp3"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-mp4"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-msgpack"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-office"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "miniz_oxide",
  "primateria-core",
@@ -269,21 +269,21 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-opus"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-pcx"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-pdf"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "miniz_oxide",
  "primateria-core",
@@ -292,14 +292,14 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-plist"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-png"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "miniz_oxide",
  "primateria-core",
@@ -307,56 +307,56 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-pnm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-psd"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-qoi"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-subtitle"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-svg"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-text"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-tga"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-tiff"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "miniz_oxide",
  "primateria-core",
@@ -364,49 +364,49 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-toml"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-vobject"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-vorbis"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-wav"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-webp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-xml"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
 
 [[package]]
 name = "primateria-format-yaml"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "primateria-core",
 ]
