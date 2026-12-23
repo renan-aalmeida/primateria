@@ -5,23 +5,63 @@ use wasm_bindgen::prelude::*;
 
 use crate::convert::{convert_bytes, error_code, format_names, probe_bytes, target_names};
 
-/// Converts `input` to the format named by `to`. `quality` (a whole number
-/// 1-100) and `background` (hex `"RRGGBB"`) may be `undefined` for the encoder
-/// defaults. `from` names the source format and skips probing; `undefined`
-/// probes the input.
+#[wasm_bindgen(typescript_custom_section)]
+const CONVERT_OPTIONS: &str = r#"
+/** What `convert` takes besides the file and the target. All of it is optional. */
+export interface ConvertOptions {
+  /** A whole number, 1-100, for the lossy formats. */
+  quality?: number;
+  /** What transparent pixels are laid on when the target has none, as hex `"RRGGBB"`. */
+  background?: string;
+  /** The source format. Give it for text formats, which cannot be told apart for certain from the bytes. */
+  from?: string;
+}
+"#;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(typescript_type = "ConvertOptions")]
+    pub type ConvertOptions;
+    #[wasm_bindgen(method, getter)]
+    fn quality(this: &ConvertOptions) -> Option<f64>;
+    #[wasm_bindgen(method, getter)]
+    fn background(this: &ConvertOptions) -> JsValue;
+    #[wasm_bindgen(method, getter)]
+    fn from(this: &ConvertOptions) -> JsValue;
+}
+
+/// A getter typed `Option<String>` reads out of bounds when JS holds a number there.
+fn string_option(name: &str, value: JsValue) -> Result<Option<String>, JsError> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    value.as_string().map(Some).ok_or_else(|| {
+        JsError::new(&format!(
+            "primateria:invalid_option: invalid option: {name} must be a string"
+        ))
+    })
+}
+
+/// Converts `input` to the format named by `to`. Without `from` in the options,
+/// the source format is detected from the bytes.
 ///
-/// Unknown target names throw `Error: primateria:unknown_format: unknown target format "..."`,
-/// and unknown source names `... unknown source format "..."`;
-/// invalid options throw `Error: primateria:invalid_option: <display>`; data errors
-/// throw `Error: primateria:<code>: <display>`.
+/// Unknown format names throw `Error: primateria:unknown_format: <which>`, invalid
+/// options `Error: primateria:invalid_option: <why>`, and a file that cannot be
+/// converted `Error: primateria:<code>: <why>`.
 #[wasm_bindgen]
 pub fn convert(
     input: &[u8],
     to: &str,
-    quality: Option<f64>,
-    background: Option<String>,
-    from: Option<String>,
+    options: Option<ConvertOptions>,
 ) -> Result<Vec<u8>, JsError> {
+    let (quality, background, from) = match options {
+        Some(options) => (
+            options.quality(),
+            string_option("background", options.background())?,
+            string_option("from", options.from())?,
+        ),
+        None => (None, None, None),
+    };
     if primateria::FormatId::from_name(to).is_none() {
         return Err(JsError::new(&format!(
             "primateria:unknown_format: unknown target format {to:?}"

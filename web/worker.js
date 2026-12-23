@@ -17,7 +17,7 @@ onmessage = async ({ data: { job, file, from, to } }) => {
       return;
     }
     const start = performance.now();
-    const output = convert(bytes, to, undefined, undefined, from);
+    const output = convert(bytes, to, { from });
     postMessage({ job, to, output, ms: performance.now() - start }, [output.buffer]);
   } catch (error) {
     postMessage({ job, error: String(error?.message ?? error) });

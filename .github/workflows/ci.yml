@@ -54,6 +54,33 @@ jobs:
       - name: Publish dry run
         run: cargo publish --workspace --dry-run
 
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: check
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+      # The toolchain and wasm-pack of pages.yml.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: cargo install wasm-pack --version 0.15.0 --locked
+      - name: Pack
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+        working-directory: wasm/npm
+      - name: Install the package in an empty project and convert with it
+        run: |
+          mkdir "$RUNNER_TEMP/project" && cp wasm/npm/test.mjs "$RUNNER_TEMP/project" && cd "$RUNNER_TEMP/project"
+          npm init -y > /dev/null
+          npm install ../primateria-*.tgz
+          node test.mjs
+
   fuzz:
     runs-on: ubuntu-latest
     timeout-minutes: 25
