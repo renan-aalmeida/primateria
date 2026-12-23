@@ -267,8 +267,8 @@ fn a_pandoc_document_keeps_quotes_code_and_rules() {
     );
 }
 
-/// `xlsx-libreoffice.xlsx` is LibreOffice Calc 24.2's import of
-/// `xlsx-libreoffice.csv` (US number format), saved as Excel 2007 XML.
+/// `docx-merged-libreoffice.docx` is an HTML table with `colspan` and
+/// `rowspan`, saved as DOCX by LibreOffice Writer 24.2.
 #[test]
 fn merged_cells_keep_the_columns() {
     let blocks = document(include_bytes!("fixtures/docx-merged-libreoffice.docx")).blocks;
@@ -296,6 +296,8 @@ fn merged_cells_keep_the_columns() {
     assert_eq!(table, Some(&expected));
 }
 
+/// `xlsx-libreoffice.xlsx` is LibreOffice Calc 24.2's import of
+/// `xlsx-libreoffice.csv` (US number format), saved as Excel 2007 XML.
 #[test]
 fn a_libreoffice_workbook_keeps_types_dates_and_times() {
     let Value::Array(rows) = data(include_bytes!("fixtures/xlsx-libreoffice.xlsx")).unwrap() else {
