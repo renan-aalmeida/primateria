@@ -1,0 +1,26 @@
+{
+  "name": "primateria",
+  "version": "0.2.0",
+  "description": "Converts 59 formats of images, audio, data and documents, in the browser. Pure Rust, compiled to WebAssembly.",
+  "keywords": ["converter", "wasm", "image", "audio", "document", "webp", "docx", "markdown"],
+  "homepage": "https://renan-aalmeida.github.io/primateria/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/renan-aalmeida/primateria.git",
+    "directory": "wasm/npm"
+  },
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./pkg/primateria.d.ts",
+      "default": "./pkg/primateria.js"
+    },
+    "./primateria.wasm": "./pkg/primateria_bg.wasm"
+  },
+  "sideEffects": false,
+  "files": ["pkg"],
+  "scripts": {
+    "prepack": "node build.mjs"
+  }
+}

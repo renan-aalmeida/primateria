@@ -8,6 +8,11 @@ All notable changes to this project are documented in this file. The format is b
 
 - A demo page, `web/`, that converts files in the browser with `primateria-wasm`: <https://renan-aalmeida.github.io/primateria/>.
 - `primateria-wasm`: `targets(from)` names the formats that a format converts to, and `probe` takes the file extension as an optional second argument, which decides between text formats.
+- The npm package `primateria`, in `wasm/npm/`: the WebAssembly build with types and a README, checked in Node by CI.
+
+### Changed
+
+- `primateria-wasm`: `convert` takes its options by name, `convert(bytes, 'jpeg', { quality: 80, background: '000000', from: 'png' })`, and no longer by position.
 
 ### Fixed
 

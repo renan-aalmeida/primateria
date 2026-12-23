@@ -156,13 +156,12 @@ import init, { convert, probe, formats, targets } from './pkg/primateria_wasm.js
 
 await init();
 
-// convert(input, to, quality, background, from)
 const png  = convert(bytes, 'png');
-const jpg  = convert(bytes, 'jpeg', 80, '000000');                 // quality 1–100, background RRGGBB
-const yaml = convert(bytes, 'yaml', undefined, undefined, 'json'); // force the source format
-const name = probe(bytes);                                         // 'png', 'webp', … or undefined
-const text = probe(bytes, 'md');                                   // the file extension decides between text formats
-const to   = targets('docx');                                      // ['markdown', 'html', …], what it converts to
+const jpg  = convert(bytes, 'jpeg', { quality: 80, background: '000000' }); // quality 1–100, background RRGGBB
+const yaml = convert(bytes, 'yaml', { from: 'json' });                      // name the source format
+const name = probe(bytes);                                                  // 'png', 'webp', … or undefined
+const text = probe(bytes, 'md');                                            // the file extension decides between text formats
+const to   = targets('docx');                                               // ['markdown', 'html', …], what it converts to
 ```
 
 There is no file name in wasm: `convert` detects the source from the bytes alone, so for a text format pass `from`, such as what `probe` gives with the extension. [`web/`](https://github.com/renan-aalmeida/primateria/tree/master/web) is the demo page, a working example. Errors are thrown as `Error` with a `primateria:<code>:` prefix, such as `primateria:unknown_format`, `primateria:invalid_option`, `primateria:class_mismatch` and `primateria:would_lose_data`.
