@@ -3,279 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Primateria: convert files in your browser</title>
+<title>Primateria: turn a file into something else</title>
 <meta name="description" content="Convert images, audio, data and documents without uploading them. The converter is a Rust library that runs inside the page.">
-<meta property="og:title" content="Primateria: convert files in your browser">
+<meta property="og:title" content="Primateria: turn a file into something else">
 <meta property="og:description" content="Convert images, audio, data and documents without uploading them. The converter is a Rust library that runs inside the page.">
 <meta property="og:url" content="https://renan-aalmeida.github.io/primateria/">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 4 29 27H3Z' fill='%23f0633f' stroke='%23211a3b' stroke-width='3' stroke-linejoin='round'/></svg>">
-<style>
-  /* Prima materia: every file dissolves into one of four classes, drawn as the four elements.
-     The class of the file colours the page. */
-  :root {
-    --ink: #211a3b;
-    --quicksilver: #d3d9de;
-    --lead-white: #f3f6f7;
-    --image: #f0633f;
-    --audio: #f3c52b;
-    --data: #5dbb9a;
-    --document: #7fb2ee;
-    --flood: var(--quicksilver);
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script>
+  // Before the first paint, so a dark page does not start with a white flash.
+  {
+    let theme;
+    try { theme = localStorage.theme; } catch { /* storage is blocked */ }
+    document.documentElement.dataset.theme = theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   }
-  [data-class="image"] { --flood: var(--image); }
-  [data-class="audio"] { --flood: var(--audio); }
-  [data-class="data"] { --flood: var(--data); }
-  [data-class="document"] { --flood: var(--document); }
-
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    overflow-x: hidden;
-    background: var(--quicksilver);
-    color: var(--ink);
-    font: 1.1875rem/1.5 "Palatino Linotype", Palatino, "URW Palladio L", P052, "Book Antiqua", serif;
-  }
-  a { color: inherit; text-underline-offset: .18em; }
-  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-
-  header, main, footer { position: relative; width: 100%; max-width: 76rem; margin: 0 auto; padding: 1.5rem clamp(1.25rem, 5vw, 4rem); }
-  header, footer { z-index: 1; }
-  header { display: flex; justify-content: space-between; }
-  header strong { font-size: 1.375rem; font-weight: 400; }
-
-  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); gap: clamp(2rem, 6vw, 6rem); align-items: center; }
-  .words { position: relative; z-index: 1; }
-  h1 { margin: 0 0 1.25rem; max-width: 11em; font-size: clamp(2.5rem, 5.4vw, 4.5rem); line-height: 1.04; font-weight: 400; letter-spacing: -.02em; text-wrap: balance; }
-  p { margin: 0 0 1rem; max-width: 34em; }
-
-  /* The colour of the class floods the page out of the vessel. */
-  .vessel {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 100%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: var(--lead-white);
-    box-shadow: 0 0 0 0 var(--flood);
-    text-align: center;
-    cursor: pointer;
-  }
-  [data-class] .vessel { box-shadow: 0 0 0 200vmax var(--flood); transition: box-shadow .7s ease-out; }
-  .vessel::after { content: ""; position: absolute; inset: 1rem; border: 1.5px solid var(--ink); border-radius: 50%; pointer-events: none; }
-  .over .vessel::after, .vessel:hover::after { inset: .4rem; border-width: 4px; }
-  .vessel:focus-within { outline: 3px solid var(--ink); outline-offset: 6px; }
-  .vessel input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; border-radius: 50%; cursor: pointer; }
-  .call { font-size: 1.75rem; line-height: 1.2; }
-  .call u { font-size: 1.1875rem; text-underline-offset: .18em; }
-  svg { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
-  .element { position: absolute; display: grid; justify-items: center; gap: .15rem; line-height: 1.2; }
-  .element svg { width: 2.75rem; }
-  .north { top: 13%; }
-  .east { right: 9%; }
-  .south { bottom: 13%; }
-  .west { left: 10%; }
-
-  .loaded { width: 68%; display: grid; justify-items: center; gap: .5rem; }
-  .loaded svg { width: 7.5rem; stroke-width: 1.2; fill: var(--flood); }
-  .loaded b { font-weight: 400; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-
-  .targets { display: flex; flex-wrap: wrap; gap: .25rem .4rem; margin: 0 -.45rem 1.5rem; }
-  .targets button {
-    min-height: 2.75rem;
-    padding: 0 .45rem;
-    border: 0;
-    border-radius: .3rem;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: 1.625rem;
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: .2em;
-    cursor: pointer;
-  }
-  .targets button:hover { text-decoration-thickness: 3px; }
-  .targets button[aria-pressed="true"] { background: var(--ink); color: var(--lead-white); text-decoration: none; }
-
-  .download { display: inline-block; padding: .7rem 1.4rem; border-radius: .3rem; background: var(--ink); color: var(--lead-white); font-size: 1.375rem; text-decoration: none; overflow-wrap: anywhere; }
-  .download:hover { text-decoration: underline; }
-  #status { min-height: 1.5em; }
-  footer p { margin: 0; max-width: none; }
-  code { font-size: .9em; }
-  [hidden] { display: none !important; }
-
-  @media (max-width: 52rem) {
-    main { grid-template-columns: minmax(0, 1fr); align-content: start; padding-top: .5rem; }
-    .vessel { max-width: 24rem; margin: 0 auto; }
-    /* Once there is a file, its targets matter more than the place to drop another. */
-    [data-class] .vessel { max-width: 17rem; }
-    .loaded svg { width: 3.5rem; }
-    .loaded b { font-size: 1.1875rem; }
-    .element svg { width: 2.25rem; }
-    .call { font-size: 1.4375rem; }
-  }
-  @media (prefers-reduced-motion: reduce) { [data-class] .vessel { transition: none; } }
-</style>
+</script>
+<script type="module" src="app.js"></script>
 </head>
-<body>
+<body class="weave" data-state="idle" data-class="image">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="image" viewBox="0 0 40 36"><path d="M20 2 38 34H2Z"/></symbol>
-  <symbol id="audio" viewBox="0 0 40 36"><path d="M20 2 38 34H2ZM6 22H34"/></symbol>
-  <symbol id="document" viewBox="0 0 40 36"><path d="M20 34 2 2H38Z"/></symbol>
-  <symbol id="data" viewBox="0 0 40 36"><path d="M20 34 2 2H38ZM6 14H34"/></symbol>
+  <radialGradient id="dye" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="400"><stop offset="0" style="stop-color:var(--dye)"/><stop offset="0" style="stop-color:var(--ink)"/></radialGradient>
 </svg>
 
-<header>
-  <strong>Primateria</strong>
-  <a href="https://github.com/renan-aalmeida/primateria">Source on GitHub</a>
+<header class="weave">
+  <span class="hem" aria-hidden="true"><svg viewBox="0 0 3000 8"><path id="seam"/></svg></span>
+  <a class="logo" href="./"><svg viewBox="0 0 142 32" role="img" aria-label="Primateria"><path stroke-width="2.4" d="M7 3V29M26.2 9.1A10 10 0 1 1 20.9 3.8M17 8.2L21.6 16.2H12.4Z"/><path stroke-width="2" transform="translate(37 21)" d="M0 -10V5.5M0 -5a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M13.4 -10V0M13.4 -5.4C13.4 -8.6 15.600000000000001 -10.2 18.4 -9.7M21 -10V0M21 -15.6l1.6 2.7h-3.2zM24.7 -10V0M24.7 -6a3.9 3.9 0 0 1 7.8 0V0M32.5 -6a3.9 3.9 0 0 1 7.8 0V0M54.1 -10V0M54.1 -5a5 5 0 1 0 -10 0a5 5 0 1 0 10 0M60.8 -14.5V-3a3 3 0 0 0 3.6 2.9M57.8 -10h6.6M66.3 -5h9.8a5 5 0 1 0 -1.7 3.8M78.9 -10V0M78.9 -5.4C78.9 -8.6 81.10000000000001 -10.2 83.9 -9.7M86.5 -10V0M84.9 -15.6h3.2l-1.6 2.7zM100.2 -10V0M100.2 -5a5 5 0 1 0 -10 0a5 5 0 1 0 10 0"/></svg></a>
+  <a class="link" href="https://docs.rs/primateria" aria-label="Docs"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C9 4.5 6 4.5 3.5 5v13c2.5-.5 5.5-.5 8.5 1.5 3-2 6-2 8.5-1.5V5C18 4.5 15 4.5 12 6.5zM12 6.5v13"/></svg><span>Docs</span></a>
+  <a class="link" href="https://crates.io/crates/primateria" aria-label="crates.io, the Rust crate"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9M8 5.25l8 4.5"/></svg><span>crates.io</span></a>
+  <a class="link" href="https://github.com/renan-aalmeida/primateria" aria-label="GitHub"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8.5v7M7 3.5a2.5 2.5 0 1 0 .01 0M7 15.5a2.5 2.5 0 1 0 .01 0M17 5.5a2.5 2.5 0 1 0 .01 0M17 10.5c0 4-7 2.5-9.5 5.3"/></svg><span>GitHub</span></a>
+  <button class="link" type="button" id="theme"></button>
 </header>
 
 <main>
-  <div class="words">
-    <h1>Convert a file without sending it anywhere</h1>
-    <p id="intro">The converter runs inside this page, so your file stays on your device. Once the page has loaded, it works offline too.</p>
-    <div id="choice" hidden>
-      <p id="question"></p>
-      <div class="targets" id="targets" role="group" aria-labelledby="question"></div>
+  <div id="words">
+    <h1 id="title" aria-live="polite">Turn a file into something else</h1>
+    <p id="line" aria-live="polite">Put it in the circle and pick what it becomes. It all happens on your device: nothing is sent anywhere.</p>
+    <div id="samples">
+      <p>No file at hand? Try one of these.</p>
+      <button class="stitched" type="button" data-sample="image">Photo</button>
+      <button class="stitched" type="button" data-sample="audio">Song</button>
+      <button class="stitched" type="button" data-sample="data">Config</button>
+      <button class="stitched" type="button" data-sample="document">Report</button>
     </div>
-    <p id="status" role="status"></p>
-    <a class="download" id="download" hidden></a>
+    <div id="why"></div>
+    <div id="again" hidden><button class="stitched" type="button">Use another file</button></div>
   </div>
-
-  <label class="vessel">
-    <input type="file" id="file" aria-label="Choose a file to convert">
-    <span class="call" id="call">Drop a file here<br><u>or choose one</u></span>
-    <span class="element north"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#image"/></svg>images</span>
-    <span class="element east"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#audio"/></svg>audio</span>
-    <span class="element south"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#document"/></svg>documents</span>
-    <span class="element west"><svg viewBox="0 0 40 36" aria-hidden="true"><use href="#data"/></svg>data</span>
-    <span class="loaded" id="loaded" hidden>
-      <svg viewBox="0 0 40 36" aria-hidden="true"><use id="sign"/></svg>
-      <b id="name"></b>
-      <u>choose another</u>
-    </span>
-  </label>
+  <div id="altar">
+    <div id="circle">
+      <svg class="chalk" id="outer" viewBox="-400 -400 800 800" aria-hidden="true"><path id="ring"/></svg>
+      <svg class="chalk" viewBox="-400 -400 800 800" aria-hidden="true"><path id="band"/></svg>
+      <canvas id="ghost" class="grain" aria-hidden="true"></canvas>
+      <canvas id="figure" class="grain" aria-hidden="true"></canvas>
+      <svg id="marks" viewBox="-400 -400 800 800" aria-hidden="true"></svg>
+      <div id="heart">
+        <label id="call"><input type="file" id="file" aria-label="Choose a file"><span>Drop</span><b id="word">a photo</b><u>or choose a file</u></label>
+        <div id="held" hidden><img id="thumb" alt="" hidden><span id="sort"></span><b id="name"></b><span id="before"></span><span id="after"></span><a id="download" hidden>Download</a></div>
+      </div>
+    </div>
+    <ul id="labels"></ul>
+  </div>
 </main>
-
-<footer>
-  <p>Primateria is an open-source Rust library with no unsafe code. Add it to your own project with <code>cargo add primateria</code>.</p>
-</footer>
-
-<script type="module">
-  const $ = (id) => document.getElementById(id);
-  // The class of a file is the one whose usual format it converts to.
-  const CLASSES = { png: 'image', wav: 'audio', json: 'data', markdown: 'document' };
-  const EXTENSIONS = { jpeg: 'jpg', markdown: 'md', text: 'txt' };
-  const A = { image: 'an image', audio: 'audio', data: 'data', document: 'a document' };
-  const extension = (format) => EXTENSIONS[format] ?? format;
-
-  let worker, file, from, url;
-  let job = 0; // Answers to an older job are dropped.
-
-  function start() {
-    worker?.terminate();
-    worker = new Worker('worker.js', { type: 'module' });
-    worker.onmessage = ({ data }) => data.job === job && answer(data);
-    worker.onerror = () => explain('load');
-  }
-
-  function open(chosen) {
-    if (!chosen) return;
-    file = chosen;
-    say('Reading the file…');
-    show();
-    worker.postMessage({ job: ++job, file });
-  }
-
-  // The page for a file of class `kind`, or the empty one.
-  function show(kind) {
-    if (kind) document.body.dataset.class = kind;
-    else delete document.body.dataset.class;
-    for (const part of document.querySelectorAll('.element, #call, #intro')) part.hidden = !!kind;
-    $('loaded').hidden = $('choice').hidden = !kind;
-  }
-
-  // Drops the last result and says what is going on.
-  function say(status, pressed) {
-    URL.revokeObjectURL(url);
-    $('download').hidden = true;
-    $('status').textContent = status;
-    for (const button of $('targets').children) button.ariaPressed = String(button === pressed);
-  }
-
-  function answer(data) {
-    if (data.error) return explain(data.error);
-    if (data.output) return finish(data);
-    from = data.from;
-    const formats = data.targets.filter((to) => to !== from);
-    const kind = CLASSES[data.targets.find((to) => to in CLASSES)];
-    if (!kind) {
-      return say(/\.hei[cf]$/i.test(file.name)
-        ? 'HEIC photos are off in this page, because their codec is patented. The library reads them with the heic feature.'
-        : 'Primateria does not know this kind of file.');
-    }
-    show(kind);
-    $('sign').setAttribute('href', `#${kind}`);
-    $('name').textContent = file.name;
-    $('question').textContent = `Your .${extension(from)} file is ${A[kind]}. Turn it into`;
-    $('targets').replaceChildren(...formats.map((to) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = `.${extension(to)}`;
-      button.ariaPressed = 'false';
-      button.onclick = () => {
-        say(`Converting to .${extension(to)}…`, button);
-        worker.postMessage({ job: ++job, file, from, to });
-      };
-      return button;
-    }));
-    $('status').textContent = '';
-  }
-
-  function finish({ to, output, ms }) {
-    const name = `${file.name.replace(/\.[^.]*$/, '')}.${extension(to)}`;
-    url = URL.createObjectURL(new Blob([output]));
-    $('download').href = url;
-    $('download').download = name;
-    $('download').textContent = `Download ${name}`;
-    $('download').hidden = false;
-    $('status').textContent = `${size(file.size)} became ${size(output.length)} in ${time(ms)}.`;
-  }
-
-  function explain(error) {
-    if (error === 'load') return say('The converter did not load. Reload the page to try again.');
-    const [, message] = /^primateria:\w+: (.*)/s.exec(error) ?? [];
-    if (message) return say(`Not converted: ${message}.`);
-    // Anything else is a failure of the module itself, which cannot be used after one.
-    start();
-    say('Not converted: the browser could not finish this file. It may be too large.');
-  }
-
-  function size(bytes) {
-    if (bytes < 1e3) return `${bytes} bytes`;
-    return bytes < 1e6 ? `${(bytes / 1e3).toFixed(1)} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
-  }
-
-  function time(ms) {
-    return ms < 1e3 ? `${Math.ceil(ms)} ms` : `${(ms / 1e3).toFixed(1)} s`;
-  }
-
-  $('file').onclick = () => { $('file').value = ''; }; // The same file can be chosen twice.
-  $('file').onchange = () => open($('file').files[0]);
-  // Anywhere on the page: a file dropped beside the circle would replace the page.
-  ondragover = (event) => { event.preventDefault(); document.body.classList.add('over'); };
-  ondragleave = (event) => { if (!event.relatedTarget) document.body.classList.remove('over'); };
-  ondrop = (event) => {
-    event.preventDefault();
-    document.body.classList.remove('over');
-    open(event.dataTransfer.files[0]);
-  };
-
-  start();
-</script>
 </body>
 </html>

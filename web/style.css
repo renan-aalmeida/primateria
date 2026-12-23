@@ -1,0 +1,166 @@
+/* A circle drawn in chalk on cloth. Each class of file has its dye: madder, weld, green and indigo. */
+:root {
+  color-scheme: light;
+  --cloth: #eceeed; --ink: #2f4468; --soft: #56637a; --thread: #6d7a8c; --weave: .24;
+  --image: #a34a57; --audio: #86680f; --data: #35705a; --document: #38639a;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --cloth: #1f2b40; --ink: #eceeea; --soft: #aab5c5; --thread: #0b1220; --weave: .42;
+  --image: #e29aa0; --audio: #d9bd72; --data: #93c7ac; --document: #9dbde6;
+}
+[data-class="image"] { --dye: var(--image); }
+[data-class="audio"] { --dye: var(--audio); }
+[data-class="data"] { --dye: var(--data); }
+[data-class="document"] { --dye: var(--document); }
+@property --at { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@property --w { syntax: "<angle>"; inherits: false; initial-value: 360deg; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100vh; overflow-x: hidden; display: flex; flex-direction: column;
+  background: var(--cloth); color: var(--ink); transition: background .4s, color .4s;
+  font: 1.0625rem/1.45 Candara, Optima, "Gill Sans", "Noto Sans", sans-serif;
+}
+/* The weave: uneven threads both ways, tinted by the theme. */
+.weave::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--weave); background: var(--thread);
+  mask-size: 420px 420px, 420px 420px, 3px 3px;
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.009 .42' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='420' height='420' filter='url(%23a)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42 .009' numOctaves='2' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.5 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='420' height='420' filter='url(%23a)'/%3E%3C/svg%3E"),
+    conic-gradient(rgb(0 0 0 / .16) 25%, transparent 0 50%, rgb(0 0 0 / .16) 0 75%, transparent 0);
+}
+body.weave::before { position: fixed; }
+a { color: inherit; }
+button, label { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--dye); outline-offset: 3px; border-radius: .3rem; }
+.icon { display: block; width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The header is a strip of darker cloth sewn on top, the same in both themes. */
+header {
+  --cloth: #2f4468; --ink: #eceeea; --thread: #0b1220; --weave: .4; --dye: var(--ink);
+  position: relative; z-index: 2; display: flex; align-items: center; gap: .35rem; padding: .95rem clamp(1.1rem, 3.5vw, 3rem) 1.25rem;
+  background: var(--cloth); color: var(--ink); box-shadow: 0 1px 0 #1a2740, 0 6px 16px -8px rgb(10 18 34 / .55);
+}
+.logo { position: relative; margin-right: auto; border-radius: .3rem; }
+.logo svg { display: block; height: 2.9rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.link { position: relative; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 .85rem; border: 0; border-radius: .6rem; background: none; text-decoration: none; }
+.link:hover { background: rgb(236 238 234 / .14); }
+#theme { padding: 0 .7rem; margin-right: -.7rem; }
+.hem { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hem svg { position: absolute; left: .5rem; bottom: .4rem; width: 3000px; height: 8px; fill: var(--ink); opacity: .7; mask-image: var(--grain); }
+
+main {
+  position: relative; flex: 1; display: grid; grid-template-columns: minmax(17rem, 1fr) auto; align-items: center; overflow: clip;
+  gap: 1rem clamp(1rem, 3vw, 3rem); padding: 1rem clamp(1.1rem, 3.5vw, 3rem);
+}
+h1 {
+  margin: 0 0 .5rem; padding-bottom: .2em; font-size: clamp(2.4rem, 4.1vw, 3.7rem); line-height: 1.06; font-weight: 400; letter-spacing: -.015em;
+  text-wrap: balance; overflow-wrap: anywhere; mask-image: var(--grain), linear-gradient(rgb(0 0 0 / .72), rgb(0 0 0 / .72));
+}
+b { font-weight: 400; }
+#line { margin: 0 0 1.1rem; max-width: 27em; min-height: 2.8em; font-size: 1.1875rem; line-height: 1.4; overflow-wrap: anywhere; }
+#samples { display: flex; flex-wrap: wrap; gap: .5rem; }
+#samples p { flex-basis: 100%; margin: 0; color: var(--soft); }
+.stitched {
+  display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1rem 0 .8rem;
+  border: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent); border-radius: .7rem; background: none;
+}
+.stitched:hover { border-style: solid; border-color: var(--dye); background: color-mix(in srgb, var(--dye) 12%, transparent); }
+
+/* What can hold the file, and what cannot and why. */
+#why:empty { display: none; }
+#why { max-width: 31rem; margin-bottom: 1.2rem; font-size: .9375rem; line-height: 1.4; }
+#why p { display: flex; align-items: center; gap: .7rem; margin: 0 0 .5rem; font-size: 1.0625rem; }
+#why p b { font-size: 1.25rem; }
+.sign { flex: none; width: 1.7rem; height: 1.7rem; fill: var(--ink); }
+#why ul { list-style: none; margin: .1rem 0 0 .8rem; padding: .1rem 0 0 1.6rem; border-left: 2px dashed color-mix(in srgb, var(--ink) 35%, transparent); }
+#why li { display: grid; grid-template-columns: 11.2rem 1fr; gap: .8rem; padding: .22rem 0; overflow-wrap: anywhere; transition: opacity .2s; }
+#why li b { display: inline-flex; align-items: center; gap: .25rem; margin-right: .3rem; }
+#why li .icon { width: 1.1rem; height: 1.1rem; }
+#why li > :last-child { color: var(--soft); }
+#why:has(.on) li:not(.on) { opacity: .35; }
+#why .on > :last-child { color: var(--ink); }
+
+/* The circle. Before there is a file, only the middle is there, and closer. */
+#circle { position: relative; width: min(calc(100vh - 7.2rem), 60vw); aspect-ratio: 1; container-type: size; transition: transform .7s cubic-bezier(.3, 1, .4, 1); }
+[data-state="idle"] #circle { transform: scale(1.26); }
+[data-state="idle"] #outer { opacity: 0; }
+#circle > :is(svg, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* Chalk: the grain lets the weave through, and a faint wide line around each stroke is its dust. */
+.chalk { fill: url(#dye); stroke: url(#dye); stroke-width: 5; stroke-opacity: .13; stroke-linejoin: round; mask-image: var(--grain); }
+/* The outer ring is whole; what moves is its opening. */
+#outer {
+  --f: min(3deg, var(--w)); mask-composite: intersect; transition: --at .5s cubic-bezier(.3, 1.1, .4, 1), --w .6s ease-in-out;
+  mask-image: var(--grain), conic-gradient(from calc(var(--at) - var(--w) / 2), transparent calc(var(--w) - var(--f)), #000 var(--w) calc(360deg - var(--f)), transparent 360deg);
+}
+.grain { mask-image: var(--grain); }
+#marks { fill: none; stroke: url(#dye); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#figure, #marks { transition: opacity .25s; }
+.wont :is(#figure, #marks) { opacity: .5; }
+/* What was there is rubbed out while the next figure is drawn, and each icon is written when the line gets to it. */
+#ghost { opacity: 0; }
+.draw #ghost { animation: rub .3s; }
+.draw #marks path { animation: write calc(var(--pace) * .3) calc(var(--pace) * var(--k)) backwards; }
+@keyframes rub { from { opacity: .8; } }
+@keyframes write { 0% { opacity: 0; stroke-dasharray: 0 1; } 1% { opacity: 1; } 100% { stroke-dasharray: 1 1; } }
+@keyframes rise { from { opacity: 0; } }
+
+#heart { position: absolute; inset: 32%; border-radius: 50%; display: grid; place-content: center; text-align: center; font-size: max(.875rem, 2.3cqw); line-height: 1.25; }
+.over #heart, #heart:has(label:hover) { background: color-mix(in srgb, var(--dye) 14%, transparent); }
+#heart .icon { width: 2.1rem; height: 2.1rem; margin-bottom: .2rem; }
+#call { position: absolute; inset: 0; border-radius: 50%; display: grid; place-content: center; }
+#call input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+#call:has(:focus-visible) { outline: 3px solid var(--dye); }
+#call u { text-underline-offset: .2em; }
+#word { font-size: 5cqw; line-height: 1.15; color: var(--dye); }
+.draw #word { animation: rise .5s; }
+#held { display: grid; justify-items: center; gap: .15rem; max-width: 32cqw; }
+#thumb { width: 14cqw; height: 9cqw; margin-bottom: .2rem; object-fit: cover; border-radius: 2px; }
+#name { font-size: 1.22em; line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#sort, #before { color: var(--soft); }
+#after { color: var(--dye); }
+#download { margin-top: .3rem; padding: .4rem 1rem; border-radius: 2rem; background: var(--dye); color: var(--cloth); text-decoration: none; }
+#download:hover { text-decoration: underline; }
+
+#labels { list-style: none; margin: 0; padding: 0; }
+#labels li { position: absolute; left: calc(50% + var(--x) * 1%); top: calc(50% + var(--y) * 1%); transform: translate(-50%, -50%); white-space: nowrap; animation: rise .5s calc(.25s + var(--i) * 25ms) backwards; }
+#labels button { display: grid; justify-items: center; gap: .1rem; min-width: 3.4rem; min-height: 2rem; padding: .3rem .45rem; border: 0; border-radius: .7rem; background: none; font-size: .9375rem; line-height: 1.2; }
+#labels button:hover { background: color-mix(in srgb, var(--dye) 16%, transparent); }
+#labels button[aria-pressed="true"] { background: var(--dye); color: var(--cloth); }
+#labels .bad button { color: var(--soft); cursor: help; }
+#labels .bad b { text-decoration: line-through; text-decoration-thickness: 1px; }
+#labels .bad .icon { opacity: .6; }
+
+/* On a narrow screen the formats go below the circle, and the reasons below them. */
+@media (max-width: 56rem) {
+  header { gap: 0; padding-block: .6rem 1.1rem; }
+  .logo svg { height: 2.1rem; }
+  .link { padding: 0 .7rem; }
+  .link span { display: none; }
+  main { grid-template-columns: minmax(0, 1fr); align-content: start; padding-bottom: 1.5rem; }
+  #words { display: contents; }
+  #words > * { order: 1; }
+  #words > :is(h1, #line) { order: 0; margin: 0; }
+  h1 { font-size: 2.2rem; }
+  #line { min-height: 0; font-size: 1.0625rem; }
+  #samples { display: grid; grid-template-columns: 1fr 1fr; }
+  #samples p { grid-column: 1 / -1; }
+  #why { margin-top: .6rem; }
+  #why li { grid-template-columns: 9.6rem 1fr; }
+  #circle { width: 100%; max-width: 30rem; margin: 0 auto; }
+  [data-state="idle"] #circle { margin-top: -1.2rem; }
+  #heart { font-size: .9375rem; }
+  #name { font-size: 1em; }
+  #word { font-size: 1.5rem; }
+  #held { max-width: 34cqw; font-size: .875rem; line-height: 1.2; }
+  /* The centre is small here: once there is a result, it takes the place of the picture. */
+  [data-state="done"] :is(#sort, #thumb, #before) { display: none; }
+  #download { padding: .4rem .8rem; }
+  #labels { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; margin-top: .6rem; }
+  #labels li { position: static; transform: none; }
+  #labels button { min-width: 3.7rem; min-height: 3.2rem; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
