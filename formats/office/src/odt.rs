@@ -20,8 +20,9 @@ use crate::xml::{attr, Token, Tokens};
 /// Text` style or a monospace font) from styles, links, line breaks and
 /// tabs; tables as for DOCX, the first row a header when it is in
 /// `table:table-header-rows` (its paragraph style's bold is the header's
-/// look, as a heading's is). A picture is a `data:` URL with its
-/// description. Left out: footnotes, comments, text boxes, tables of
+/// look, as a heading's is). The cells a merged one covers
+/// (`table:covered-table-cell`) are empty ones. A picture is a `data:` URL with
+/// its description. Left out: footnotes, comments, text boxes, tables of
 /// contents, tracked deletions.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
@@ -405,6 +406,8 @@ fn walk(
     let mut last_list: Option<String> = None;
     let mut table = TableReader::default();
     let mut header_rows = false;
+    // The repeats of the covered cell being read.
+    let mut covered = 1;
     while let Some(token) = tokens.next_token()? {
         if !in_body {
             in_body = matches!(
@@ -499,6 +502,23 @@ fn walk(
                 ..
             }
             | Token::End("table:table-cell") => table.end_cell(),
+            Token::Start {
+                name: "table:covered-table-cell",
+                attrs,
+                self_closing,
+            } => {
+                // At least one, or its text would run into the next cell.
+                let cells = attr(attrs, "table:number-columns-repeated")
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(1usize)
+                    .clamp(1, 1000);
+                if self_closing {
+                    table.cover(cells, limits)?;
+                } else if table.depth == 1 {
+                    covered = cells;
+                }
+            }
+            Token::End("table:covered-table-cell") => table.cover(covered, limits)?,
             Token::End("table:table-row") => table.end_row(),
             Token::Start {
                 name: "text:list",
@@ -778,6 +798,93 @@ mod tests {
     use primateria_core::{Inline, Limits};
 
     use super::*;
+
+    /// The blocks of a text document whose body is `body`.
+    fn read(body: &str) -> Vec<Block> {
+        let xml = format!("<office:body><office:text>{body}</office:text></office:body>");
+        let empty = crate::zip::write::<&str>(&[]).unwrap();
+        let limits = Limits::default();
+        let mut package = Package::open(&empty, &limits).unwrap();
+        walk(
+            xml.as_bytes(),
+            &Styles::default(),
+            "office:text",
+            &limits,
+            &mut package,
+        )
+        .unwrap()
+    }
+
+    /// The text of the cells of a table with these rows.
+    fn rows(rows: &[&str]) -> Vec<Vec<String>> {
+        let rows: String = rows
+            .iter()
+            .map(|row| format!("<table:table-row>{row}</table:table-row>"))
+            .collect();
+        let text = |cell: &Vec<Inline>| match cell.as_slice() {
+            [] => String::new(),
+            [Inline::Text(text)] => text.clone(),
+            other => panic!("{other:?}"),
+        };
+        match read(&format!("<table:table>{rows}</table:table>")).as_slice() {
+            [Block::Table { rows, .. }] => rows
+                .iter()
+                .map(|row| row.iter().map(text).collect())
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn cell(text: &str) -> String {
+        format!("<table:table-cell><text:p>{text}</text:p></table:table-cell>")
+    }
+
+    /// A covered cell, repeated `times`, holding `content`.
+    fn covered(times: u32, content: &str) -> String {
+        format!(
+            r#"<table:covered-table-cell table:number-columns-repeated="{times}">{content}</table:covered-table-cell>"#
+        )
+    }
+
+    #[test]
+    fn covered_cells_repeat_and_keep_their_text() {
+        let repeated = r#"<table:covered-table-cell table:number-columns-repeated="2"/>"#;
+        let hidden = "<table:covered-table-cell><text:p>hidden</text:p></table:covered-table-cell>";
+        assert_eq!(
+            rows(&[
+                &(cell("a") + repeated + &cell("b")),
+                &(cell("c") + hidden + &cell("d") + &cell("e")),
+            ]),
+            [["a", "", "", "b"], ["c", "hidden", "d", "e"]]
+        );
+    }
+
+    #[test]
+    fn odd_repeats() {
+        let columns = |first: String| rows(&[&(first + &cell("z"))])[0].len();
+        assert_eq!(columns(covered(5000, "")), 1001);
+        // Text stays in a column of its own even where the count says none.
+        assert_eq!(columns(covered(0, "<text:p>t</text:p>")), 2);
+    }
+
+    #[test]
+    fn a_covered_cell_of_a_nested_table_is_not_the_outer_one() {
+        let inner = format!(
+            "<table:table><table:table-row>{}{}</table:table-row></table:table>",
+            cell("in"),
+            covered(5, "<text:p/>")
+        );
+        assert_eq!(
+            rows(&[&(cell("x") + &covered(2, &inner) + &cell("y"))]),
+            [["x", "in", "", "y"]]
+        );
+    }
+
+    #[test]
+    fn a_table_of_covered_cells_only_is_no_table() {
+        let only = "<table:table><table:table-row><table:covered-table-cell/></table:table-row></table:table>";
+        assert_eq!(read(only), []);
+    }
 
     #[test]
     fn an_item_style_override_numbers_that_item() {

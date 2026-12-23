@@ -17,7 +17,8 @@ use crate::zip::Archive;
 /// the slide, its layout and its master say; other text is paragraphs, and code
 /// where all of it is in a monospace font. Bold, italic and code text,
 /// hyperlinks to external targets and line breaks are kept. The first row of a
-/// table is a header when the table's look says so. Text comes in the order of
+/// table is a header when the table's look says so, and the cells a merged one
+/// covers are empty ones. Text comes in the order of
 /// the slide's shapes, which is what a screen reader says. A picture is a
 /// paragraph of its own, a `data:` URL with its description. Left out: speaker
 /// notes, slide numbers, dates and footers, charts, SmartArt, and the pictures of
@@ -524,8 +525,8 @@ fn walk(
                 attrs,
                 ..
             } => merged = attr(attrs, "hMerge").is_some_and(|on| on == "1" || on == "true"),
-            // A cell that the one before it covers is no cell.
-            Token::End("a:tc") if !merged => table.end_cell(),
+            Token::End("a:tc") if merged => table.cover(1, package.limits)?,
+            Token::End("a:tc") => table.end_cell(),
             Token::End("a:tr") => table.end_row(),
             Token::Start {
                 name: "a:p",
@@ -632,4 +633,73 @@ fn walk(
         }
     }
     Ok((title, out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The table of a slide whose table holds `rows`.
+    fn table(rows: &[&str]) -> Block {
+        let rows: String = rows.iter().map(|r| format!("<a:tr>{r}</a:tr>")).collect();
+        let xml = format!(r#"<a:tbl><a:tblPr firstRow="1"/>{rows}</a:tbl>"#);
+        let empty = crate::zip::write::<&str>(&[]).unwrap();
+        let limits = Limits::default();
+        let mut package = Package::open(&empty, &limits).unwrap();
+        let (_, out) = walk(
+            xml.as_bytes(),
+            &Relationships::default(),
+            &Sheet::default(),
+            &mut package,
+        )
+        .unwrap();
+        out.finish(&limits).unwrap().remove(0)
+    }
+
+    fn cell(attrs: &str, text: &str) -> String {
+        format!("<a:tc{attrs}><a:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></a:txBody></a:tc>")
+    }
+
+    fn expected(rows: &[&[&str]]) -> Block {
+        let inline = |text: &&str| match *text {
+            "" => Vec::new(),
+            text => vec![Inline::Text(text.into())],
+        };
+        Block::Table {
+            header: true,
+            rows: rows
+                .iter()
+                .map(|row| row.iter().map(inline).collect())
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn merged_cells_keep_the_columns() {
+        let plain = |text| cell("", text);
+        let rows = [
+            plain("Item") + &plain("Jan") + &plain("Fev") + &plain("Total"),
+            plain("A")
+                + &cell(r#" gridSpan="2""#, "sem venda")
+                + &cell(r#" hMerge="1""#, "")
+                + &plain("0"),
+            cell(r#" rowSpan="2""#, "B") + &plain("1") + &plain("2") + &plain("3"),
+            cell(r#" vMerge="1""#, "") + &plain("4") + &plain("5") + &plain("9"),
+        ];
+        assert_eq!(
+            table(&rows.each_ref().map(String::as_str)),
+            expected(&[
+                &["Item", "Jan", "Fev", "Total"],
+                &["A", "sem venda", "", "0"],
+                &["B", "1", "2", "3"],
+                &["", "4", "5", "9"],
+            ])
+        );
+    }
+
+    #[test]
+    fn a_covered_cell_with_text_keeps_it_in_its_column() {
+        let row = cell("", "a") + &cell(r#" hMerge="1""#, "hidden") + &cell("", "b");
+        assert_eq!(table(&[&row]), expected(&[&["a", "hidden", "b"]]));
+    }
 }

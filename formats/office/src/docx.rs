@@ -410,7 +410,8 @@ impl TableReader {
         let mut rows = std::mem::take(&mut self.rows);
         let own = std::mem::take(&mut self.own);
         rows.iter_mut().for_each(|row| row.truncate(own));
-        (!rows.is_empty()).then_some(Block::Table { header, rows })
+        // Rows of covered cells alone have nothing left in them.
+        (own > 0 && !rows.is_empty()).then_some(Block::Table { header, rows })
     }
 }
 
