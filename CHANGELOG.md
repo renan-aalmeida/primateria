@@ -8,8 +8,9 @@ All notable changes to this project are documented in this file. The format is b
 
 - A demo page, `web/`, that converts files in the browser with `primateria-wasm`: <https://renan-aalmeida.github.io/primateria/>.
 - `primateria-wasm`: `targets(from)` names the formats that a format converts to, and `probe` takes the file extension as an optional second argument, which decides between text formats.
-- The npm package `primateria`, in `wasm/npm/`: the WebAssembly build with types and a README, checked in Node by CI.
+- The npm package `primateria`, in `wasm/npm/`: the WebAssembly build with types and a README, checked in Node by CI. Its 0.2.0, published on 2026-12-22, already has the changes to `primateria-wasm` of this section.
 - Documents with characters outside Windows-1252 convert to PDF: the Latin letters of other languages, Greek, Cyrillic, kana, arrows, box drawing, mathematics, symbols and emoji, in black and white. One such character was `WouldLoseData` for the whole document before. The file holds a font of the glyphs it shows, made from 8,091 glyphs of the Liberation and Noto fonts that `primateria-format-pdf` now carries. Of 247 projects with a README in a local cargo registry, 4 are still refused, 40 before; Poppler's `pdftotext` finds all 695 of those characters in the 50 READMEs that convert now. The 331 PDFs that could be written before have the same bytes. Chinese, Japanese, Korean, Arabic, Hebrew and Indic text is still `WouldLoseData`.
+- `primateria_core::table`: works out the columns of a table with merged cells, for the HTML and office readers, and `primateria_format_html::decode_page` reads one page of a file that holds several.
 
 ### Changed
 
@@ -18,7 +19,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
-- Tables with merged cells keep each value in its column: HTML, EPUB, DOCX, ODT, ODP and PPTX tables lost the covered cells, and the values after them moved to the left without a warning. MOBI, e-mail and Jupyter files, whose HTML is read the same way, are fixed too. Rows made only of covered cells are kept, and merges across columns in RTF and DOC files still move the columns after them.
+- Tables with merged cells keep each value in its column: HTML, EPUB, DOCX, ODT, ODP and PPTX tables lost the covered cells, and the values after them moved to the left without a warning. MOBI, e-mail and Jupyter files, whose HTML is read the same way, are fixed too. Rows made only of covered cells are kept, and merges across columns in RTF and DOC files still move the columns after them. Columns that no row keeps apart are read as one. Covered cells count in `Limits::max_data_nodes`, so a file whose merges cover more than 16.7 million cells is now `LimitExceeded`.
 - `wasm-pack build wasm --target web --release` stopped at `wasm-opt`, whose version there rejects what current Rust emits. That step is off: compressed, its output was larger.
 
 ## [0.2.0] - 2026-12-22
