@@ -25,7 +25,8 @@ use crate::zip::Archive;
 /// backgrounds and layouts.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
-/// package.
+/// package; `LimitExceeded("data nodes")` for more covered table cells in a slide
+/// than the data node limit.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PptxDecoder;
 

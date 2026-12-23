@@ -122,7 +122,7 @@ The registry:
 | `max_pixels` | 64 Mi pixels | `LimitExceeded("pixels")` |
 | `max_audio_samples` | 2^28 samples across all channels, about 46 minutes of 48 kHz stereo | `LimitExceeded("audio samples")` |
 | `max_data_depth` | 128 levels of nested arrays and maps | `LimitExceeded("data depth")` |
-| `max_data_nodes` | 2^24 values, YAML alias copies included | `LimitExceeded("data nodes")` |
+| `max_data_nodes` | 2^24 values, YAML alias copies included, or table cells that merged ones cover | `LimitExceeded("data nodes")` |
 
 Image memory stays bounded by the pixel limits. Keep `max_data_depth` in the low thousands at most: dropping a `Value` recurses, so a far higher cap lets hostile input overflow the stack.
 

@@ -49,7 +49,7 @@ pub enum Block {
     /// a wide row times many short ones take quadratic memory. A cell holds
     /// inline content only: its paragraphs and lines are joined by hard
     /// breaks. Spans, alignment and nested tables are not kept; a cell that a
-    /// merged one covers is empty, except in RTF and DOC files.
+    /// merged one covers is empty, except across columns in RTF and DOC files.
     Table {
         /// The first row is a header row.
         header: bool,
