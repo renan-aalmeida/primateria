@@ -22,6 +22,7 @@ mod encoding;
 mod file;
 mod filter;
 mod font;
+mod glyphs;
 mod helvetica;
 mod image;
 mod layout;

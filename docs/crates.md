@@ -52,7 +52,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-html` | `formats/html/` | ✅ now | forgiving HTML decode; HTML5 page encode, safe-mode URLs |
 | `primateria-format-text` | `formats/text/` | ✅ now | plain text decode and encode |
 | `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT, RTF and EPUB (documents), decode and encode; XLS (data), DOC, PPTX, ODP and MOBI (documents), decode; uses `primateria-format-html` for the pages of e-books |
-| `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document; documents as PDF pages; uses `primateria-format-png` for pictures with transparency |
+| `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text of a PDF as a document; documents as PDF pages, with glyphs of Liberation and Noto fonts (OFL 1.1) for what is outside Windows-1252; uses `primateria-format-png` for pictures with transparency |
 | `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`), `probe`, `info`, `formats`, `help`, `--version` |
 | `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default but `heic`, whose codec is patented) |
 | `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (options: quality, background and source format), `probe` (optional extension), `formats`, `targets`; `web/` is the demo page made with it, and `wasm/npm/` the npm package |

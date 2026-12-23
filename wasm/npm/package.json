@@ -9,7 +9,7 @@
     "url": "git+https://github.com/renan-aalmeida/primateria.git",
     "directory": "wasm/npm"
   },
-  "license": "MIT OR Apache-2.0",
+  "license": "(MIT OR Apache-2.0) AND OFL-1.1",
   "type": "module",
   "exports": {
     ".": {

@@ -1,9 +1,12 @@
 //! Rows to pages, and pages to a file.
 
+use std::collections::BTreeSet;
+
 use primateria_core::{picture, Block, EncodeOptions, Encoder, Inline, Object, Result};
 
+use crate::glyphs::{self, GLYPHS};
 use crate::image::Picture;
-use crate::typeset::{Fill, Row, Run, Style, Typesetter, PIXEL};
+use crate::typeset::{Fill, Row, Run, Style, Typesetter, OWN, PIXEL};
 
 /// A4 in points, and its margins.
 const PAGE: (f64, f64) = (595.28, 841.89);
@@ -29,6 +32,12 @@ fn font(style: Style) -> usize {
 /// code, the fonts that every PDF reader brings itself. The same document gives
 /// the same bytes.
 ///
+/// Those fonts end at Windows-1252. The file holds a font of the other characters it
+/// shows, whose glyphs this crate has: the Latin letters of other languages, Greek,
+/// Cyrillic, arrows, mathematics, symbols, and emoji in black and white. An emoji made of
+/// several shows each of them, and a flag its two letters. Bold and italic are drawn from
+/// the same glyphs.
+///
 /// Headings are larger and bold, quotes have a bar beside them, code is on
 /// gray, tables have a grid. A heading, and a table's header row, stay on the
 /// page of what follows. A table too wide for the page gets smaller text, down to
@@ -45,8 +54,8 @@ fn font(style: Style) -> usize {
 /// Left out are the titles of links and images, the alternative text of the
 /// pictures shown, and the language of code.
 ///
-/// Errors: `WouldLoseData("pdf: character outside Windows-1252")`, which has the
-/// letters of Western European languages.
+/// Errors: `WouldLoseData("pdf: character without a glyph")` for the other scripts, such
+/// as Chinese, Japanese, Arabic, Hebrew and Hindi.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PdfEncoder;
 
@@ -68,6 +77,9 @@ impl Encoder for PdfEncoder {
             next += picture.objects();
             pictures += &format!("/I{i} {} 0 R ", next - 1);
         }
+        let own = Own::of(&set.rows);
+        let own_fonts = own.fonts(next);
+        next += own.objects();
         let first_page = next;
         let pages = paginate(&set.rows);
         let kids: String = (0..pages.len())
@@ -80,7 +92,7 @@ impl Encoder for PdfEncoder {
         file.object(
             format!(
                 "<< /Type /Pages /Count {} /Kids [{kids}] /MediaBox [0 0 {} {}] \
-                 /Resources << /Font << {fonts}>> /XObject << {pictures}>> >> >>",
+                 /Resources << /Font << {fonts}{own_fonts}>> /XObject << {pictures}>> >> >>",
                 pages.len(),
                 PAGE.0,
                 PAGE.1
@@ -102,6 +114,7 @@ impl Encoder for PdfEncoder {
         for picture in &set.pictures {
             picture.write(&mut file);
         }
+        own.write(&mut file);
         for (i, page) in pages.iter().enumerate() {
             let links = annotations(page, first_link, &set.pictures);
             file.object(
@@ -111,11 +124,162 @@ impl Encoder for PdfEncoder {
                 )
                 .as_bytes(),
             );
-            let content = content(page, &set.pictures);
+            let content = content(page, &set.pictures, &own);
             let content = miniz_oxide::deflate::compress_to_vec_zlib(&content, 6);
             file.stream("/Filter /FlateDecode", &content);
         }
         Ok(file.finish())
+    }
+}
+
+/// The glyphs a document shows that are not in `FONTS`, and the fonts made of them: for
+/// each style the same glyphs, under a name that tells the style.
+struct Own {
+    /// Places in `GLYPHS`. The first is glyph 1.
+    places: Vec<u16>,
+    /// As `font` numbers them.
+    styles: BTreeSet<usize>,
+}
+
+impl Own {
+    fn of(rows: &[Row]) -> Own {
+        let runs = rows.iter().flat_map(|row| &row.runs);
+        let runs = runs.filter(|run| run.text.first() >= Some(&OWN));
+        let (mut places, mut styles) = (BTreeSet::new(), BTreeSet::new());
+        for run in runs {
+            places.extend(run.text.iter().map(|code| code - OWN));
+            styles.insert(font(run.style));
+        }
+        Own {
+            places: places.into_iter().collect(),
+            styles,
+        }
+    }
+
+    /// Those in the file: three for all styles, and three for each.
+    fn objects(&self) -> usize {
+        match self.styles.len() {
+            0 => 0,
+            styles => 3 + 3 * styles,
+        }
+    }
+
+    /// The names of the fonts for a page, when the first object here is `first`.
+    fn fonts(&self, first: usize) -> String {
+        let names = self.styles.iter().zip(1..);
+        names
+            .map(|(style, i)| format!("/F{} {} 0 R ", FONTS.len() + style, first + 2 + 3 * i))
+            .collect()
+    }
+
+    fn write(&self, file: &mut File) {
+        if self.places.is_empty() {
+            return;
+        }
+        let font = glyphs::font_file(&self.places);
+        let packed = miniz_oxide::deflate::compress_to_vec_zlib(&font, 6);
+        let length = format!("/Filter /FlateDecode /Length1 {}", font.len());
+        let font = file.stream(&length, &packed);
+
+        let shown = || self.places.iter().map(|&place| &GLYPHS[usize::from(place)]);
+        let mut map = "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+             /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
+             /CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n\
+             1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
+            .to_owned();
+        let numbered: Vec<_> = shown().zip(1..).collect();
+        // The format has at most 100 in a list.
+        for part in numbered.chunks(100) {
+            map += &format!("{} beginbfchar\n", part.len());
+            for (glyph, i) in part {
+                map += &format!("<{i:04X}> <");
+                for unit in glyph.char.encode_utf16(&mut [0; 2]) {
+                    map += &format!("{unit:04X}");
+                }
+                map += ">\n";
+            }
+            map += "endbfchar\n";
+        }
+        map += "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
+        let packed = miniz_oxide::deflate::compress_to_vec_zlib(map.as_bytes(), 6);
+        let map = file.stream("/Filter /FlateDecode", &packed);
+        let widths: String = shown().map(|glyph| format!("{} ", glyph.width)).collect();
+        file.object(format!("[1 [{widths}]]").as_bytes());
+        let widths = file.last();
+
+        let [left, foot, right, top] = glyphs::BOX;
+        for &style in &self.styles {
+            let slant = style & 2 != 0;
+            // Any six letters, which say that the font is not whole, and the style.
+            let name = FONTS[style]
+                .split_once('-')
+                .map_or("Regular", |(_, name)| name);
+            let name = match style & 4 != 0 {
+                true => format!("PRIMAT+PrimateriaMono-{name}"),
+                false => format!("PRIMAT+Primateria-{name}"),
+            };
+            // What the characters are is in the font; fixed width; slanted.
+            let flags = 4 | (style >> 2 & 1) | usize::from(slant) << 6;
+            file.object(
+                format!(
+                    "<< /Type /FontDescriptor /FontName /{name} /Flags {flags} \
+                     /FontBBox [{left} {foot} {right} {top}] /ItalicAngle {} /Ascent 905 \
+                     /Descent -212 /CapHeight 729 /StemV {} /FontFile2 {font} 0 R >>",
+                    if slant { -12 } else { 0 },
+                    if style & 1 != 0 { 120 } else { 80 },
+                )
+                .as_bytes(),
+            );
+            file.object(
+                format!(
+                    "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} \
+                     /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> \
+                     /FontDescriptor {} 0 R /W {widths} 0 R /CIDToGIDMap /Identity >>",
+                    file.last()
+                )
+                .as_bytes(),
+            );
+            file.object(
+                format!(
+                    "<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H \
+                     /DescendantFonts [{} 0 R] /ToUnicode {map} 0 R >>",
+                    file.last()
+                )
+                .as_bytes(),
+            );
+        }
+    }
+
+    /// Shows a run of these glyphs with its foot at `x` and `y`. Bold letters have a line
+    /// around them, which would blot out emoji; italic ones lean.
+    fn show(&self, out: &mut Vec<u8>, run: &Run, x: f64, y: f64) {
+        let glyph = |code: &u16| &GLYPHS[usize::from(code - OWN)];
+        let letters = run.text.iter().any(|code| glyph(code).char.is_alphabetic());
+        let bold = run.style.bold && letters;
+        if bold {
+            let color = if run.style.link.is_some() {
+                "0 0.2 0.7"
+            } else {
+                "0 0 0"
+            };
+            out.extend(format!("q 2 Tr 1 j {} w {color} RG ", number(run.size * 0.04)).bytes());
+        }
+        let lean = if run.style.italic { "0.21" } else { "0" };
+        out.extend(
+            format!(
+                "BT /F{} {} Tf 1 0 {lean} 1 {} {} Tm <",
+                FONTS.len() + font(run.style),
+                number(run.size),
+                number(x),
+                number(y)
+            )
+            .bytes(),
+        );
+        for code in &run.text {
+            let glyph = self.places.partition_point(|place| place + OWN < *code) + 1;
+            out.extend(format!("{glyph:04X}").bytes());
+        }
+        out.extend(if bold { "> Tj ET Q" } else { "> Tj ET" }.bytes());
     }
 }
 
@@ -256,7 +420,7 @@ fn annotations(page: &[Placed], first_link: usize, pictures: &[Picture]) -> Stri
 }
 
 /// What a page draws: first the rectangles, then text and pictures in reading order.
-fn content(page: &[Placed], pictures: &[Picture]) -> Vec<u8> {
+fn content(page: &[Placed], pictures: &[Picture], own: &Own) -> Vec<u8> {
     let mut fills: Vec<Fill> = Vec::new();
     // Those of the row before.
     let mut before = 0..0;
@@ -317,18 +481,24 @@ fn content(page: &[Placed], pictures: &[Picture]) -> Vec<u8> {
         }
         let link = run.style.link.is_some();
         out.extend(if link { "0 0.2 0.7 rg " } else { "" }.bytes());
-        out.extend(
-            format!(
-                "BT /F{} {} Tf {} {} Td ",
-                font(run.style),
-                number(run.size),
-                number(x),
-                number(y)
-            )
-            .bytes(),
-        );
-        string(&mut out, &run.text);
-        out.extend(b" Tj ET");
+        let bytes = run.text.iter().map(|&code| u8::try_from(code).ok());
+        match bytes.collect::<Option<Vec<u8>>>() {
+            Some(text) => {
+                out.extend(
+                    format!(
+                        "BT /F{} {} Tf {} {} Td ",
+                        font(run.style),
+                        number(run.size),
+                        number(x),
+                        number(y)
+                    )
+                    .bytes(),
+                );
+                string(&mut out, &text);
+                out.extend(b" Tj ET");
+            }
+            None => own.show(&mut out, run, x, y),
+        }
         out.extend(if link { " 0 g\n" } else { "\n" }.bytes());
     }
     out
