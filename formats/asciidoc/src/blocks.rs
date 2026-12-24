@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use primateria_core::{Block, Error, Inline, Limits, Result, Table};
+use primateria_core::{Align, Block, Error, Inline, Limits, Result, Span, Table};
 
 /// How much text attributes and copied cells may add to a document: a few
 /// that repeat each other could fill the memory.
@@ -901,15 +901,13 @@ impl Parser<'_> {
         let blank = |at: usize| lines.get(at).is_none_or(|line| line.is_empty());
         let header = style.option("header")
             || (!style.option("noheader") && !blank(0) && lines.len() > 1 && blank(1));
+        let cols = style.named("cols").map(|cols| cols.split([',', ';']));
+        let cols = cols.map(|cols| cols.map(column).collect::<Vec<_>>());
         // The columns `cols` lists, or else the cells of the first line.
-        let columns = match style.named("cols") {
+        let columns = match &cols {
             Some(cols) => cols
-                .split([',', ';'])
-                .map(|col| match col.trim().split_once('*') {
-                    Some((times, _)) => times.parse().unwrap_or(1),
-                    None => 1usize,
-                })
-                .fold(0, usize::saturating_add),
+                .iter()
+                .fold(0usize, |columns, (times, _)| columns.saturating_add(*times)),
             None => {
                 let first = content.len() - content.trim_start().len();
                 let end = content[first..]
@@ -923,8 +921,16 @@ impl Parser<'_> {
         };
         self.limits.check_data_nodes(columns as u64)?;
         let columns = columns.max(1);
+        let mut align = Vec::new();
+        for (times, side) in cols.unwrap_or_default() {
+            align.extend(std::iter::repeat_n(side, times));
+        }
+        while align.last() == Some(&None) {
+            align.pop();
+        }
         let mut rows = Vec::new();
         let mut row: Vec<Vec<Inline>> = Vec::new();
+        let mut spans = Vec::new();
         // For each column, how many more rows a cell above goes on for.
         let mut held = vec![0usize; columns];
         for cell in cells {
@@ -947,7 +953,16 @@ impl Parser<'_> {
                 }
                 self.fill(&mut rows, &mut row, &mut held)?;
                 let mut content = content.clone();
-                for _ in 0..cell.wide.min(columns - row.len()) {
+                let wide = cell.wide.min(columns - row.len());
+                if wide > 1 || cell.tall > 1 {
+                    spans.push(Span {
+                        row: rows.len(),
+                        column: row.len(),
+                        rows: cell.tall,
+                        columns: wide,
+                    });
+                }
+                for _ in 0..wide {
                     self.count()?;
                     held[row.len()] = cell.tall - 1;
                     row.push(std::mem::take(&mut content));
@@ -958,9 +973,21 @@ impl Parser<'_> {
             }
         }
         if !row.is_empty() {
+            // All that goes on from above is in the last row too.
+            let last = held.iter().rposition(|&rows| rows > 0);
+            while last.is_some_and(|last| row.len() <= last) {
+                self.count()?;
+                row.push(Vec::new());
+            }
             rows.push(row);
         }
-        Ok(Block::Table(Table::new(header, rows)))
+        for span in &mut spans {
+            span.rows = span.rows.min(rows.len() - span.row);
+        }
+        spans.retain(|span| span.rows > 1 || span.columns > 1);
+        let mut table = Table::new(header, rows);
+        (table.align, table.spans) = (align, spans);
+        Ok(Block::Table(table))
     }
 
     /// Puts an empty cell where one from a row above goes on.
@@ -1049,6 +1076,22 @@ fn cells(content: &str, sign: char) -> Vec<Cell<'_>> {
         cell.text = &content[from..];
     }
     cells
+}
+
+/// How many columns an entry of `cols` is for, and their alignment: `2*^.<1a`.
+fn column(entry: &str) -> (usize, Option<Align>) {
+    let entry = entry.trim();
+    let (times, look) = match entry.split_once('*') {
+        Some((times, look)) => (times.parse().unwrap_or(1), look),
+        None => (1, entry),
+    };
+    let align = match look.chars().next() {
+        Some('<') => Some(Align::Left),
+        Some('^') => Some(Align::Center),
+        Some('>') => Some(Align::Right),
+        _ => None,
+    };
+    (times, align)
 }
 
 /// Copies, columns and rows from `3*`, `2+`, `.3+` or `2.3+`, alignment and

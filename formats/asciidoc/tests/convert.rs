@@ -1,5 +1,6 @@
 use primateria_core::{
-    Block, DecodeContext, Decoder, Document, Encoder, Error, Inline, Limits, Object, Table,
+    Align, Block, DecodeContext, Decoder, Document, Encoder, Error, Inline, Limits, Object, Span,
+    Table,
 };
 use primateria_format_asciidoc::{AdocDecoder, AdocEncoder};
 
@@ -150,19 +151,18 @@ fn every_feature_reads_and_is_written_back() {
         ]
     );
     let tables = after("Tables");
-    assert_eq!(
-        tables[1],
-        Block::Table(Table::new(
-            true,
-            cells(&[
-                &["Name", "Price"],
-                &["Tea", "1 | 2"],
-                &["Both", ""],
-                &["Tall", "x"],
-                &["", "y"],
-            ])
-        ))
+    let mut table = Table::new(
+        true,
+        cells(&[
+            &["Name", "Price"],
+            &["Tea", "1 | 2"],
+            &["Both", ""],
+            &["Tall", "x"],
+            &["", "y"],
+        ]),
     );
+    table.spans = vec![span(2, 0, 1, 2), span(3, 0, 2, 1)];
+    assert_eq!(tables[1], Block::Table(table));
     // `ifdef` holds and `ifndef` does not.
     assert_eq!(tables[3..5], [paragraph("Shown."), Block::ThematicBreak]);
     assert_eq!(
@@ -173,6 +173,71 @@ fn every_feature_reads_and_is_written_back() {
         ])
     );
     assert_eq!(decode(&encode(blocks.clone())).unwrap(), document);
+}
+
+fn span(row: usize, column: usize, rows: usize, columns: usize) -> Span {
+    Span {
+        row,
+        column,
+        rows,
+        columns,
+    }
+}
+
+#[test]
+fn tables_keep_alignment_and_merged_cells() {
+    let mut table = Table::new(
+        true,
+        cells(&[
+            &["a", "", "b", "c"],
+            &["d", "e", "f", "g"],
+            &["", "h", "", "i"],
+            &["", "", "", ""],
+            &["j", "", "", "k"],
+        ]),
+    );
+    table.align = vec![Some(Align::Left), None, Some(Align::Center)];
+    table.align.push(Some(Align::Right));
+    table.spans = vec![
+        span(0, 0, 1, 2),
+        span(1, 0, 3, 1),
+        span(2, 1, 1, 2),
+        span(4, 0, 1, 3),
+    ];
+    let written = encode(vec![Block::Table(table.clone())]);
+    assert_eq!(
+        written,
+        "[%header,cols=\"<,1,^,>\"]\n|===\n2+|a\n|b\n|c\n\n.3+|d\n|e\n|f\n|g\n\n\
+        2+|h\n|i\n\n|\n|\n|\n\n3+|j\n|k\n|===\n"
+    );
+    assert_eq!(decode(&written).unwrap().blocks, [Block::Table(table)]);
+
+    // One row that is all of a cell is no header, and one that has none is left out;
+    // a cell of the header ends there.
+    let mut table = Table::new(false, cells(&[&["a", ""], &["", ""], &["b"], &["c", "d"]]));
+    table.spans = vec![span(0, 0, 2, 2)];
+    let written = encode(vec![Block::Table(table.clone())]);
+    let mut read = Table::new(false, cells(&[&["a", ""], &["b", ""], &["c", "d"]]));
+    read.spans = vec![span(0, 0, 1, 2)];
+    assert_eq!(decode(&written).unwrap().blocks, [Block::Table(read)]);
+    table.header = true;
+    let written = encode(vec![Block::Table(table.clone())]);
+    table.spans = vec![span(0, 0, 1, 2)];
+    table.rows[2].push(Vec::new());
+    assert_eq!(decode(&written).unwrap().blocks, [Block::Table(table)]);
+
+    // Entries for more than a column, with more than an alignment; and cells that go
+    // on past the end of the table, or its last row.
+    let read = decode("[cols=\"2*>.^2m,3a; ^ \"]\n|===\n|a |b |c .9+|d\n|e 2.4+|f\n|===");
+    let mut table = Table::new(false, cells(&[&["a", "b", "c", "d"], &["e", "f", "", ""]]));
+    table.align = vec![Some(Align::Right), Some(Align::Right), None];
+    table.align.push(Some(Align::Center));
+    table.spans = vec![span(0, 3, 2, 1), span(1, 1, 1, 2)];
+    assert_eq!(read.unwrap().blocks, [Block::Table(table)]);
+    let read = decode("[cols=3*]\n|===\n|a |b .2+|c\n|d\n|===");
+    let mut table = Table::new(false, cells(&[&["a", "b", "c"], &["d", "", ""]]));
+    table.spans = vec![span(0, 2, 2, 1)];
+    assert_eq!(read.unwrap().blocks, [Block::Table(table)]);
 }
 
 #[test]

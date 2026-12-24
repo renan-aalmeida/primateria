@@ -3,8 +3,9 @@
 
 use std::collections::HashSet;
 
+use primateria_core::table::end_at_header;
 use primateria_core::{
-    entities, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table,
+    entities, Align, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Slot, Table,
 };
 
 use crate::blocks::{directive, LABELS};
@@ -18,7 +19,8 @@ use crate::inlines::{address, plain, SCHEMES};
 /// as `...`, `->` and `(C)`; an apostrophe is left for it to curl. What the
 /// language has no way to write becomes the nearest thing: a list with blank
 /// lines between its items one without, bold in bold just bold, rows shorter
-/// than the widest are filled with empty cells, a line break in a heading is
+/// than the widest are filled with empty cells, a merged cell of the header ends
+/// there, a row with no cell of its own is left out, a line break in a heading is
 /// a space, and an image inside of a link's text a link of its own.
 ///
 /// Errors: `ClassMismatch` for a non-document object;
@@ -136,7 +138,7 @@ fn block_text(block: &Block, place: Place) -> Result<String> {
         Block::Quote(content) => fenced("_".repeat(4 + place.fences), &blocks(content, inner)?),
         Block::Code { info, text } => code(info, text),
         Block::List { start, items, .. } => list(*start, items, place)?,
-        Block::Table(Table { header, rows, .. }) => table(*header, rows)?,
+        Block::Table(content) => table(content)?,
         _ => return Err(Error::UnsupportedFeature("adoc: unknown block")),
     })
 }
@@ -245,25 +247,69 @@ fn fenced(mut fence: String, inner: &str) -> String {
     format!("{fence}\n{inner}\n{fence}")
 }
 
-fn table(header: bool, rows: &[Vec<Vec<Inline>>]) -> Result<String> {
-    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+fn table(table: &Table) -> Result<String> {
+    let columns = table.columns();
     if columns == 0 {
         return Ok(String::new());
     }
-    let option = if header { "%header," } else { "" };
-    let mut out = format!("[{option}cols=\"{columns}*\"]\n|===");
+    let mut grid = table.grid();
+    if table.header {
+        end_at_header(&mut grid);
+    }
+    let covered = |slots: &Vec<Slot>| {
+        slots.len() == columns && slots.iter().all(|slot| *slot == Slot::Covered)
+    };
+    // How many rows are written before each: Asciidoctor has no place for one with
+    // no cell of its own.
+    let mut before = vec![0];
+    for slots in &grid {
+        before.push(before[before.len() - 1] + usize::from(!covered(slots)));
+    }
+    let option = if table.header { "%header," } else { "" };
+    let cols = if table.align.iter().any(Option::is_some) {
+        let sign = |column| match table.align.get(column).copied().flatten() {
+            Some(Align::Left) => "<",
+            Some(Align::Center) => "^",
+            Some(Align::Right) => ">",
+            _ => "1",
+        };
+        (0..columns).map(sign).collect::<Vec<_>>().join(",")
+    } else {
+        format!("{columns}*")
+    };
+    let mut out = format!("[{option}cols=\"{cols}\"]\n|===");
     let how = How {
         cell: true,
         ..How::default()
     };
-    for (at, row) in rows.iter().enumerate() {
-        // After a first line on its own, a blank one would make it a header.
-        if at > 0 && columns > 1 {
+    // After a first line on its own, a blank one would make it a header.
+    let first = grid[0]
+        .iter()
+        .filter(|slot| **slot != Slot::Covered)
+        .count();
+    let apart = first + (columns - grid[0].len()) > 1;
+    for (at, (row, slots)) in table.rows.iter().zip(&grid).enumerate() {
+        if before[at] == before[at + 1] {
+            continue;
+        }
+        if at > 0 && apart {
             out.push('\n');
         }
-        for cell in 0..columns {
-            out.push_str("\n|");
-            let cell = text(row.get(cell).map_or(&[][..], |cell| cell), how)?;
+        for column in 0..columns {
+            let (rows, columns) = match slots.get(column) {
+                Some(Slot::Covered) => continue,
+                Some(Slot::Cell { rows, columns }) => (before[at + rows] - before[at], *columns),
+                None => (1, 1),
+            };
+            out.push('\n');
+            match (rows, columns) {
+                (1, 1) => {}
+                (1, _) => out.push_str(&format!("{columns}+")),
+                (_, 1) => out.push_str(&format!(".{rows}+")),
+                _ => out.push_str(&format!("{columns}.{rows}+")),
+            }
+            out.push('|');
+            let cell = text(row.get(column).map_or(&[][..], |cell| cell), how)?;
             // `|===` would end the table.
             match cell.strip_prefix("===") {
                 Some(rest) => out.push_str(&format!("&#61;=={rest}")),
