@@ -164,6 +164,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-font"
+version = "0.2.1"
+dependencies = [
+ "miniz_oxide",
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-gif"
 version = "0.2.1"
 dependencies = [
@@ -434,6 +442,7 @@ dependencies = [
  "primateria-format-csv",
  "primateria-format-eml",
  "primateria-format-flac",
+ "primateria-format-font",
  "primateria-format-gif",
  "primateria-format-heic",
  "primateria-format-html",

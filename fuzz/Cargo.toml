@@ -54,6 +54,7 @@ primateria-format-office = { path = "../formats/office" }
 primateria-format-pdf = { path = "../formats/pdf" }
 primateria-format-jupyter = { path = "../formats/jupyter" }
 primateria-format-eml = { path = "../formats/eml" }
+primateria-format-font = { path = "../formats/font" }
 primateria-format-vorbis = { path = "../formats/vorbis" }
 primateria-format-au = { path = "../formats/au" }
 primateria-format-mp3 = { path = "../formats/mp3" }
@@ -488,6 +489,27 @@ bench = false
 [[bin]]
 name = "eml"
 path = "fuzz_targets/eml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ttf"
+path = "fuzz_targets/ttf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "woff"
+path = "fuzz_targets/woff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "woff2"
+path = "fuzz_targets/woff2.rs"
 test = false
 doc = false
 bench = false
