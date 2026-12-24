@@ -2,7 +2,7 @@
 
 What each format decodes and encodes, and the rules every conversion follows. The [README](../README.md) has the overview; [crates.md](crates.md) has each crate's internals.
 
-Formats come in four classes: image, audio, data and document. A file converts to any format of its own class that has an encoder, an image to PDF as well, data to any document, and the tables of a document to data.
+Formats come in five classes: image, audio, data, document and font. A file converts to any format of its own class that has an encoder, an image to PDF as well, data to any document, and the tables of a document to data.
 
 ## How classes work
 
@@ -148,6 +148,20 @@ Every document format decodes to a tree of blocks (paragraphs, headings, lists, 
 - **What is in no table** is `WouldLoseData`: text, pictures, a heading that names no table, and a table of one row. `prima convert --tables`, `EncodeOptions::with_tables_only(true)` and `tables: true` in the browser module leave it out. The heading before the only table does not count.
 - **Limits of the targets:** CSV and TSV hold one table (`--sheet <name|number>` picks one). An XLSX sheet cannot have a name of more than 31 characters, or one with `[ ] : * ? / \`, so a table under such a heading is `WouldLoseData`. A table in Word has 63 columns at most.
 
+## Fonts
+
+The three formats hold the same tables and differ in how those are compressed, so a font converts to any of them without loss: outlines, hinting, kerning, OpenType features, colours and variations go as they are. The outlines never change type: a font with CFF outlines stays one whatever the extension says.
+
+| Format | Decode | Encode |
+|---|---|---|
+| TTF / OTF (`.ttf`, `.otf`) | TrueType and CFF outlines, one name for both. Checksums are not checked, as browsers and systems do not | the tables in order of name, with new checksums |
+| WOFF (`.woff`) | version 1.0 | each table with zlib at its highest level, or as it is where that is smaller |
+| WOFF2 (`.woff2`) | the whole specification but collections: the transforms of `glyf`, `loca` and `hmtx`, and Brotli with its dictionary | `glyf` and `loca` transformed, unless a glyph is stored in a way the transform would change, and Brotli written for size, not speed: about 2 s for a font of 400 KB |
+
+**Left out:** the `DSIG` table, a signature that no longer holds once the file changes, and the metadata and private data that a WOFF or WOFF2 file may carry beside its font. A WOFF2 file keeps the outlines of `glyf`, not its exact bytes: they may be packed another way when read back.
+
+`UnsupportedFeature` for collections (`.ttc`, `.otc` and WOFF2 ones) and for the Type 1 fonts old Macs kept in a TrueType file.
+
 ## Not present yet
 
 - Animations stay animated among GIF, PNG and WebP, and the pages of a TIFF stay in TIFF and PDF. Any other output has the first picture only, and `prima` warns of it. GIF counts time in hundredths of a second, so delays are rounded to that.
@@ -158,5 +172,6 @@ Every document format decodes to a tree of blocks (paragraphs, headings, lists, 
 - No BMP output other than 32-bpp V4.
 - No conversion across classes but image to PDF, data to a document and the tables of a document to data: an image never becomes audio, data or another document, and the pages of a PDF never become images. One file makes one PDF; several are not joined.
 - No Vorbis, Opus or AAC encoding, no psychoacoustic model in the MP3 encoder, and no HE-AAC or WMA. No resampling, channel remixing or bit-depth conversion. Album covers are not kept, nor are the APEv2 tags of an MP3.
+- No font collections, no change between TrueType and CFF outlines, and no subsets of a font.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8, UTF-16 with a BOM and, for CSV, TSV, plain text, SRT and HTML, Windows-1252.
 - HTML's `<meta charset>` is not followed: a page is UTF-8, UTF-16 with a BOM, or else Windows-1252; no GitHub extensions but tables (no task lists, strikethrough or autolinked URLs); raw HTML in Markdown is escaped, never passed through; no Chinese, Japanese, Korean, Arabic, Hebrew or Indic text when writing a PDF, and no lists drawn as shapes, forms' structure or OCR when reading one; no writing of DOC, XLS, PPTX, ODP, MOBI, notebooks or e-mail; the Office formats carry no formulas or styles beyond the ones above; pictures in RTF, DOC, MOBI and PDF files are not read; tables lose nesting, and the width of columns.

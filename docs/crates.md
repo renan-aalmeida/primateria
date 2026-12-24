@@ -8,7 +8,7 @@ Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
-| `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the Ogg pages that Vorbis and Opus share, the ADTS headers that AAC packets of MP4 and Matroska files need, the text tags of audio files (Vorbis comments and ID3), the inverse MDCT that Vorbis and Opus share with AAC |
+| `primateria-core` | `core/` | ✅ now | image, audio, data, document and font IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the Ogg pages that Vorbis and Opus share, the ADTS headers that AAC packets of MP4 and Matroska files need, the text tags of audio files (Vorbis comments and ID3), the inverse MDCT that Vorbis and Opus share with AAC |
 | `primateria-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
 | `primateria-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L and VP8 + `ALPH` encode |
 | `primateria-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
@@ -54,6 +54,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-text` | `formats/text/` | ✅ now | plain text decode and encode |
 | `primateria-format-office` | `formats/office/` | ✅ now | XLSX and ODS (data), DOCX, ODT, RTF and EPUB (documents), decode and encode; XLS (data), DOC, PPTX, ODP and MOBI (documents), decode; uses `primateria-format-html` for the pages of e-books |
 | `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text and tables of a PDF as a document; documents as PDF pages, with glyphs of Liberation and Noto fonts (OFL 1.1) for what is outside Windows-1252; uses `primateria-format-png` for pictures with transparency |
+| `primateria-format-font` | `formats/font/` | ✅ now | TTF and OTF, WOFF and WOFF2 decode and encode, with a Brotli decoder and encoder of its own |
 | `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`, `--tables`), `probe`, `info`, `formats`, `help`, `--version` |
 | `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default but `heic`, whose codec is patented) |
 | `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (options: quality, background and source format), `probe` (optional extension), `formats`, `targets`; `web/` is the demo page made with it, and `wasm/npm/` the npm package |
@@ -72,6 +73,7 @@ Object::Image(Image { buffer, color, meta })
 Object::Audio(Audio { buffer, meta })
 Object::Data(Value)
 Object::Document(Document)
+Object::Font(Font)
 ```
 
 | Type | Contents |
@@ -86,10 +88,11 @@ Object::Document(Document)
 | `Value<'a>` | `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `String`, `DateTime` (RFC 3339 text), `Array`, `Map` (a `Vec` of pairs, in source order), `Bytes`; text and keys are `Cow<'a, str>`, borrowed from the input where the decoder can (CSV, XML), and `into_owned()` makes a `Value<'static>` |
 | `Document` | `blocks`: a `Vec<Block>`; paragraphs, headings, lists, quotes, code and tables holding `Inline`s. An `Inline::Image` has the `width` and `height` it is shown at, in 1/96 of an inch, where the source says them |
 | `Table` | `{ header, align, rows, spans }`, made by `Table::new(header, rows)`: every cell of the grid, those that a merged one covers empty; an `Option<Align>` for each column, which may be fewer than there are; and a `Span { row, column, rows, columns }` for each merged cell. `columns()` is the longest row's length, and `grid()` says of each cell whether it is a `Slot::Cell { rows, columns }` or `Slot::Covered`; it ignores a span that is wrong |
-| `Class` | `Image`, `Audio`, `Data`, `Document`; `FormatId::class()` and `Object::class()` |
+| `Font` | `{ flavor, tables }`: the first four bytes of the sfnt file, which say what the outlines are, and the tables as pairs of tag and bytes; `Font::new(flavor, tables)` puts them in order of tag and `table(tag)` finds one |
+| `Class` | `Image`, `Audio`, `Data`, `Document`, `Font`; `FormatId::class()` and `Object::class()` |
 | `FormatId` | one variant per format; `FormatId::ALL` lists them |
 
-`Object`, `Block`, `Inline`, `Table`, `Align`, `PixelFormat`, `ColorSpace`, `Metadata`, `Samples`, `AudioMeta`, `Value`, `Class`, `FormatId` and `Error` are `#[non_exhaustive]`: match them with a wildcard arm, and start a `Metadata` from `Metadata::default()`. `Object::image()`, `audio()`, `data()` and `document()` give `Error::ClassMismatch` for an object of another class.
+`Object`, `Block`, `Inline`, `Table`, `Align`, `PixelFormat`, `ColorSpace`, `Metadata`, `Samples`, `AudioMeta`, `Value`, `Font`, `Class`, `FormatId` and `Error` are `#[non_exhaustive]`: match them with a wildcard arm, start a `Metadata` from `Metadata::default()` and make a `Font` with `Font::new`. `Object::image()`, `audio()`, `data()`, `document()` and `font()` give `Error::ClassMismatch` for an object of another class.
 
 The traits:
 
@@ -124,7 +127,7 @@ The registry:
 
 | Field | Default | Exceeded |
 |---|---|---|
-| `max_input_bytes` | 512 MiB, about 45 minutes of CD-quality WAV | `LimitExceeded("input bytes")` |
+| `max_input_bytes` | 512 MiB, about 45 minutes of CD-quality WAV; the tables of a font, once decompressed, too | `LimitExceeded("input bytes")` |
 | `max_dimension` | 16 384 pixels per axis | `LimitExceeded("dimension")` |
 | `max_pixels` | 64 Mi pixels in a picture; the frames or pages of a file, 4 times that together | `LimitExceeded("pixels")` |
 | `max_audio_samples` | 2^28 samples across all channels, about 46 minutes of 48 kHz stereo | `LimitExceeded("audio samples")` |
@@ -257,9 +260,28 @@ Decode **and** encode.
 - `TgaEncoder` writes a deterministic uncompressed top-left file with a TGA 2.0 footer: `Gray8` as 8-bit gray, everything else as 24-bit BGR when opaque or 32-bit BGRA.
 - 16-bit colour-map indices are `UnsupportedFeature`.
 
+### `primateria-format-font` — `formats/font/`
+
+Decode **and** encode, the three formats.
+
+- `TtfProbe` is `Certain` for `00 01 00 00`, `true`, `OTTO` or `ttcf` where a font would have them, `WoffProbe` for `wOFF` and `Woff2Probe` for `wOF2`.
+- Every encoder drops `DSIG` and computes the checksums of the tables and `head.checkSumAdjustment` again.
+- `Woff2Encoder` transforms `glyf` and `loca`. When a glyph would not come back the same (points after the end of a contour, instructions cut short), both are stored untransformed.
+
+<details>
+<summary><strong>Brotli internals</strong> — RFC 7932</summary>
+
+- Decoder: all of the RFC, the static dictionary and its 121 transforms included; the dictionary is checked against the CRC-32 the RFC gives. `src/brotli/LICENSE` says where it comes from. No large-window extension: WOFF2 does not use it
+- Encoder: matches from a binary tree over a window of 4 MB, and two passes that look for the cheapest way to code each meta-block of 512 KB, the second with the prices the first one found
+- Literals, commands and distances are split into blocks by type and the types grouped until merging two costs more than it saves; literals also take one of 64 contexts by the two bytes before
+- It does not look words up in the static dictionary, whose words come from text and HTML
+- Costs are in integers, so the same font gives the same bytes on every machine
+
+</details>
+
 ### `primateria-cli` — `cli/`
 
-Binary `prima`, with `convert`, `probe`, `info`, `formats`, `help` and `--version`, on top of `primateria::registry()`. `info` decodes the input and prints `name: value` lines: format and class, then for an image `size` (as stored), `pixel format`, `orientation`, `dpi` (one decimal), `icc` (bytes and colour space) and `exif` (bytes), each `none` when absent; for audio `sample rate`, `channels`, `samples` and `duration`.
+Binary `prima`, with `convert`, `probe`, `info`, `formats`, `help` and `--version`, on top of `primateria::registry()`. `info` decodes the input and prints `name: value` lines: format and class, then for an image `size` (as stored), `pixel format`, `orientation`, `dpi` (one decimal), `icc` (bytes and colour space) and `exif` (bytes), each `none` when absent; for audio `sample rate`, `channels`, `samples` and `duration`; for a font `outlines` (TrueType or CFF), `glyphs` and `tables`.
 
 | Exit code | Meaning |
 |---|---|
@@ -275,15 +297,15 @@ The target format comes from `--to` or the output file extension. The source for
 
 - Unit tests in every crate
 - `core/tests/registry_pipeline.rs` — pipeline order, limit check before decode, source hint and class check, mock formats only
-- `formats/<name>/tests/` — differential oracles, hand-built bitstreams and hostile input for every format; every audio and data crate also tries each prefix of its fixtures and single-byte flips. The oracles: `image` for images (QOI against ffmpeg's output), ffmpeg 6.0 for audio, Python 3.13's `json`, `tomllib`, `csv` and `xml.etree` for data, and handwritten YAML 1.2 spec examples for YAML
+- `formats/<name>/tests/` — differential oracles, hand-built bitstreams and hostile input for every format; every audio and data crate also tries each prefix of its fixtures and single-byte flips. The oracles: `image` for images (QOI against ffmpeg's output), ffmpeg 6.0 for audio, Python 3.13's `json`, `tomllib`, `csv` and `xml.etree` for data, and handwritten YAML 1.2 spec examples for YAML, wawoff2 for WOFF2
 - `primateria/tests/` — the facade: `registry.rs`, `pixel_formats.rs` (every encoder takes every pixel format), `orientation.rs` (EXIF orientation end to end against `image`), `metadata.rs` (ICC, EXIF and DPI through PNG and JPEG), `bmp_embedded.rs` (JPEG and PNG inside BMP), `pictures.rs` (pictures inside documents) and `corpus.rs`
 - `cli/tests/cli.rs` — spawns the built binary
 - `wasm/tests/convert.rs` and `benches/tests/harness.rs`
 
-**Corpus.** `tests/corpus/ok/` holds 118 synthetic real-world files: 51 images, 25 audio files, 25 data files and 17 documents. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
+**Corpus.** `tests/corpus/ok/` holds 121 synthetic real-world files: 51 images, 25 audio files, 25 data files, 17 documents and 3 fonts. `tests/corpus/generate.sh` (needs ffmpeg with libwebp) regenerates them. Each one converts to every format of its own class, and the output decodes again: images keep their dimensions, audio its exact samples (8-bit ones widened to 16 in an M4A), and data its value on a round trip to its own format and between JSON and YAML, and a font its tables. A `WouldLoseData` refusal is allowed for audio and data. The 2 files in `tests/corpus/unsupported/` must stay `UnsupportedFeature`. It runs with every format compiled in:
 
 ```bash
-cargo test -p primateria --test corpus -- --nocapture   # corpus: 118/120 files convert (98%)
+cargo test -p primateria --test corpus -- --nocapture   # corpus: 121/123 files convert (98%)
 ```
 
 **Fixtures.** `tests/fixtures/` holds 447 files, named by format (`png-*`, `jpeg-*`, `webp-*`, `bmp-*`, `gif*`, `tiff-*`, `ico-*`, `pnm-*`, `qoi-*`, `tga-*`, `wav-*`, `aiff-*`, `flac-*`, `mp3-*`, `vorbis-*`, `json-*`, `yaml-*`, `toml-*`, `csv-*`, `xml-*`, plus `lossless.webp`, `palette.webp`, `baseline-444.jpg`, `baseline-420.jpg`, `gray.jpg` and `photo-like.png`/`photo-like-q90.jpg`). Each image format crate's `src/fixture_gen.rs` regenerates its own with `cargo test -p primateria-format-<name> --lib -- --ignored regenerate`; the ffmpeg-based ones need ffmpeg 6.0 on `PATH`. WebP fixtures come from `cargo run -p primateria-format-webp --example gen_fixtures`. For the audio and data crates, `formats/<name>/fixtures.sh` or `fixtures.py` says how theirs were made. `.gitattributes` keeps fixture and corpus bytes exactly as committed and `.sh` files on LF line endings, also on Windows checkouts.

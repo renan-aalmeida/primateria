@@ -2,14 +2,14 @@
 
 <h1><a href="https://renan-aalmeida.github.io/primateria/"><img alt="Primateria: turn a file into something else" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/banner.jpg" width="100%"></a></h1>
 
-**A pure-Rust file-conversion engine for images, audio, data and documents.**
+**A pure-Rust file-conversion engine for images, audio, data, documents and fonts.**
 
 Every format decodes into one canonical IR and encodes from it, with readers and writers written here:<br/>no wrapped codecs, no C libraries, no `unsafe`.
 
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-a34a57?style=flat-square&labelColor=1f2b40&logo=rust&logoColor=eceeea)](#development)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-86680f?style=flat-square&labelColor=1f2b40)](#license)
 [![unsafe: none](https://img.shields.io/badge/unsafe-none-35705a?style=flat-square&labelColor=1f2b40)](#guarantees)
-[![Formats: 60](https://img.shields.io/badge/formats-60-38639a?style=flat-square&labelColor=1f2b40)](#formats)
+[![Formats: 63](https://img.shields.io/badge/formats-63-38639a?style=flat-square&labelColor=1f2b40)](#formats)
 [![wasm32: ready](https://img.shields.io/badge/wasm32-ready-2f4468?style=flat-square&labelColor=1f2b40&logo=webassembly&logoColor=eceeea)](#webassembly)
 
 **[Try it in your browser](https://renan-aalmeida.github.io/primateria/)**
@@ -30,7 +30,7 @@ Primateria is the conversion backbone you embed in a desktop app, a service, a C
 - **One IR, no N×M matrix.** N decoders and M encoders meet in one IR instead of a converter for every pair.
 - **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7508 hostile inputs.
 - **No silent data loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change. Presentation it has no place for (document styling, WebVTT cue settings in SRT) is left out, as [docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md) lists.
-- **Small.** 3 runtime dependencies, where the popular crates for 31 of the formats pull in 190. The CLI with the 60 formats that are on by default is 4.2 MB.
+- **Small.** 3 runtime dependencies, where the popular crates for 31 of the formats pull in 190. The CLI with the 63 formats that are on by default is 5.3 MB.
 - **Deterministic.** The same input and options give the same bytes.
 
 ## Formats
@@ -43,6 +43,7 @@ A file converts to any format of its own class that has an encoder, and an image
 | <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/audio.svg" width="20" height="20"> **Audio** | WAV · AIFF · AU · FLAC · MP3 · M4A (Apple Lossless) | Ogg Vorbis · Ogg Opus · AAC (`.aac`, and in M4A and MP4) · the sound of WebM and MKV |
 | <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/data.svg" width="20" height="20"> **Data** | JSON · JSON Lines · JSON5 · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT · ASS/SSA · vCard · iCalendar | XLS |
 | <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/document.svg" width="20" height="20"> **Document** | Markdown · AsciiDoc · HTML · Plain text · DOCX · ODT · RTF · EPUB · PDF (its text and tables) | DOC · PPTX · ODP · MOBI · Jupyter notebooks · EML |
+| <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/font.svg" width="20" height="20"> **Font** | TTF/OTF · WOFF · WOFF2 | |
 
 <a id="heic"></a>
 **HEIC is off by default.** Its codec, HEVC, is patented, and the licences of this project give no rights to those patents ([what that means](https://github.com/renan-aalmeida/primateria/blob/master/formats/heic/README.md)). To turn it on: `cargo install primateria-cli --features heic`, or `cargo add primateria --features heic`.
@@ -129,12 +130,13 @@ prima convert vendas.xlsx vendas.csv --sheet Março             # one sheet of s
 prima convert vendas.xlsx vendas.docx                        # a table in Word
 prima convert report.docx tables.xlsx --tables               # its tables, without the text around them
 prima convert notes.md notes.html
+prima convert font.ttf font.woff2                             # for a web page: about 40% of the size
 prima convert scan.jpg scan.pdf                              # one A4 page, the JPEG as it is
 prima convert data.txt data.yaml --from json                 # name the source format
 prima convert photo.webp out.wav                             # error: cannot convert image to audio
 
 prima probe photo.webp                                       # webp
-prima info photo.jpg                                         # size, orientation, DPI, ICC, EXIF; or rate and duration
+prima info photo.jpg                                         # size, orientation, DPI, ICC, EXIF; rate and duration; or glyphs
 prima formats                                                # name and class, one per line
 ```
 
@@ -205,14 +207,14 @@ HEIC reads as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 |---|---:|---:|
 | Runtime dependencies | 3 | 190 |
 | Crates with `unsafe` code | 0 | 95 |
-| CLI binary, 60 formats | 4.2 MB | – |
-| WASM module, 60 formats | 3.5 MB | – |
+| CLI binary, 63 formats | 5.3 MB | – |
+| WASM module, 63 formats | 4.5 MB | – |
 
 ### When to use it
 
 | Use Primateria when | Use something else when |
 |---|---|
-| you embed conversion in an app, a service or a web page and want one small API for images, audio, data and documents | speed is the point for images: `image` and Pillow decode them 1.2–1.3× faster on average, JPEG about 3× |
+| you embed conversion in an app, a service or a web page and want one small API for images, audio, data, documents and fonts | speed is the point for images: `image` and Pillow decode them 1.2–1.3× faster on average, JPEG about 3× |
 | the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 5–12× slower to write than with `image`, for smaller files |
 | you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, 16-bit images, AVIF or JPEG XL |
 
@@ -240,7 +242,7 @@ These hold for the current code and are not to be traded away later.
 | **No panics on malformed data** | Truncated, hostile or unsupported input returns `Error`, never a crash. |
 | **Bounded allocation** | `Limits` are checked before allocating: dimensions and pixel counts with checked arithmetic, audio sample counts before the samples, data depth and value counts while parsing. Defaults: [`Limits`](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#primateria-core--core). |
 | **Embeddable** | No filesystem, threads or OS-specific code outside the CLI. The core and format crates build for `wasm32-unknown-unknown` without a shim. |
-| **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG, TIFF and the ZIP-based office formats. No C libraries. |
+| **Pure Rust at runtime** | Codecs are implemented here; `miniz_oxide` supplies DEFLATE for PNG, TIFF, WOFF and the ZIP-based office formats. No C libraries. |
 
 ## Development
 
@@ -254,11 +256,11 @@ cargo fmt    --check
 ```
 
 - **More than 1600 tests:** unit tests in every crate, differential oracles against `image`, ffmpeg 6.0 and Python, and hostile-input tests for every format.
-- **Corpus:** 118 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
+- **Corpus:** 121 synthetic real-world files must convert to every format of their class, and 2 more must stay `UnsupportedFeature`. How tests, fixtures and corpus are organised: [docs/crates.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/crates.md#tests).
 - **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
 - **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
-The workspace has 49 crates at version `0.2.1`, edition 2021; all but `primateria-wasm`, which goes to npm as `primateria`, and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
+The workspace has 51 crates at version `0.2.1`, edition 2021; all but `primateria-wasm`, which goes to npm as `primateria`, and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
 
 ## Roadmap
 
@@ -266,7 +268,7 @@ The workspace has 49 crates at version `0.2.1`, edition 2021; all but `primateri
 |---|---|---|
 | **Solid** | done | PNG, JPEG, BMP, GIF, WebP and TIFF, with library, CLI and WASM; fuzzed and benchmarked |
 | **Depth** | done | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
-| **Classes** | done | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md) |
+| **Classes** | done | Audio, data, documents and fonts next to images, each converting within its class. See the [CHANGELOG](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md) |
 | **Fidelity** | in progress | Done: ICC, EXIF and DPI passthrough (PNG, JPEG, TIFF, WebP, BMP). To do: 16-bit and interlaced PNG encode, streaming and tiled decode |
 | **Modern** | in progress | Done: animation (GIF, PNG, WebP). To do: a decision on AVIF and JPEG XL (skip them, or use FFI) |
 
@@ -274,4 +276,4 @@ The workspace has 49 crates at version `0.2.1`, edition 2021; all but `primateri
 
 ## License
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. The glyphs that `primateria-format-pdf` puts into PDF files come from the Liberation and Noto fonts, under the [SIL Open Font License 1.1](formats/pdf/fonts/OFL.txt), which asks nothing of the PDF files.
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. The glyphs that `primateria-format-pdf` puts into PDF files come from the Liberation and Noto fonts, under the [SIL Open Font License 1.1](formats/pdf/fonts/OFL.txt), which asks nothing of the PDF files. The dictionary of Brotli in `primateria-format-font` comes from [google/brotli](https://github.com/google/brotli), under the [MIT licence](formats/font/src/brotli/LICENSE).

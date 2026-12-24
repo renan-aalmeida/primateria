@@ -8,7 +8,7 @@ A ratio is **Primateria's speed ÷ the other library's speed**: above 1 Primater
 
 - **Faster? It depends on the format.** Against the popular Rust crates, Primateria is faster at YAML (2.5–4.5×), JSON5 (1.4–2.8×), writing TOML (4× and more), reading CSV (1.2–1.4×), PDF (1.5×), SVG (5×), BMP, TGA and WAV. It is slower at reading JPEG (0.25–0.37×), PNG (0.45–0.66×), FLAC, MP3, Vorbis and AAC (0.46–0.64×), XML (0.7×) and XLS (0.5×), at writing PNG and lossless WebP (0.08–0.19×) and CSV (0.2–0.3×), and at vCard, iCalendar, e-mail and MOBI (0.3–0.7×). HEIC decodes as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 - **More reliable? As reliable, stricter, not more.** On 7508 hostile inputs no library panicked, hung, ran out of memory or crashed, Primateria included. Primateria passes all of toml-test 1.0 and PngSuite, 316 of 318 JSONTestSuite cases (it refuses duplicate keys on purpose) and fewer yaml-test-suite cases than `serde_yaml`, because it leaves out YAML tags, directives, complex keys and multiple documents.
-- **Smaller and safer to embed? Yes.** Primateria needs 3 runtime crates, none with `unsafe` code. The 19 libraries it was compared with pull 190 crates, 95 of them with `unsafe` code. The CLI with the 59 formats that are on by default is 4.2 MB and the WASM module 3.5 MB.
+- **Smaller and safer to embed? Yes.** Primateria needs 3 runtime crates, none with `unsafe` code. The 19 libraries it was compared with pull 190 crates, 95 of them with `unsafe` code. The CLI with the 63 formats that are on by default is 5.3 MB and the WASM module 4.5 MB.
 
 ## How it was measured
 
@@ -95,8 +95,8 @@ Peak heap during one call, from a counting allocator (Rust libraries only).
 |---|---:|---:|
 | Runtime dependencies (no proc-macros, on Linux) | 3: `adler2`, `miniz_oxide`, `thiserror` | 190 |
 | Crates with `unsafe` code (comments not counted) | 0 | 95, with 11 168 lines |
-| CLI binary (Windows), the 59 formats on by default | 4.2 MB | – |
-| WASM module (`wasm32-unknown-unknown`, release, no `wasm-opt`), the same 59 formats | 3.5 MB | – |
+| CLI binary (Windows), the 63 formats on by default (after 0.2.0) | 5.3 MB | – |
+| WASM module (`wasm32-unknown-unknown`, release, no `wasm-opt`), the same 63 formats (after 0.2.0) | 4.5 MB | – |
 
 ## Where Primateria loses, and why
 

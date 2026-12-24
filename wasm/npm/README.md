@@ -1,6 +1,6 @@
 # primateria
 
-Converts files in the browser, without a server: images, audio, data and documents, 60 formats in all. It is the WebAssembly build of [Primateria](https://github.com/renan-aalmeida/primateria), a converter written in safe Rust. One file of 3.4 MB, 1.1 MB compressed, and no dependencies.
+Converts files in the browser, without a server: images, audio, data, documents and fonts, 63 formats in all. It is the WebAssembly build of [Primateria](https://github.com/renan-aalmeida/primateria), a converter written in safe Rust. One file of 4.5 MB, 1.9 MB compressed, and no dependencies.
 
 [Try it on the demo page](https://renan-aalmeida.github.io/primateria/)
 
@@ -62,4 +62,4 @@ What each format keeps, and the limits: [docs/formats.md](https://github.com/ren
 
 ## License
 
-[MIT](https://github.com/renan-aalmeida/primateria/blob/master/LICENSE-MIT) or [Apache-2.0](https://github.com/renan-aalmeida/primateria/blob/master/LICENSE-APACHE), at your option. The glyphs it puts into PDF files come from the Liberation and Noto fonts, under the [SIL Open Font License 1.1](https://github.com/renan-aalmeida/primateria/blob/master/formats/pdf/fonts/OFL.txt), which asks nothing of the PDF files.
+[MIT](https://github.com/renan-aalmeida/primateria/blob/master/LICENSE-MIT) or [Apache-2.0](https://github.com/renan-aalmeida/primateria/blob/master/LICENSE-APACHE), at your option. The glyphs it puts into PDF files come from the Liberation and Noto fonts, under the [SIL Open Font License 1.1](https://github.com/renan-aalmeida/primateria/blob/master/formats/pdf/fonts/OFL.txt), which asks nothing of the PDF files. The dictionary of its Brotli comes from google/brotli, under the [MIT licence](https://github.com/renan-aalmeida/primateria/blob/master/formats/font/src/brotli/LICENSE).

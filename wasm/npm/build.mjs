@@ -17,3 +17,5 @@ rmSync(new URL('.gitignore', pkg));
 for (const name of ['LICENSE-MIT', 'LICENSE-APACHE']) copyFileSync(new URL(name, root), new URL(name, pkg));
 // Of the fonts whose glyphs go into PDF files.
 copyFileSync(new URL('formats/pdf/fonts/OFL.txt', root), new URL('LICENSE-OFL', pkg));
+// Of the dictionary that Brotli starts with.
+copyFileSync(new URL('formats/font/src/brotli/LICENSE', root), new URL('LICENSE-BROTLI', pkg));
