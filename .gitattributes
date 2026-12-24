@@ -24,3 +24,7 @@ formats/heic/tests/fixtures/*.hevc binary
 formats/heic/tests/fixtures/*.yuv binary
 formats/font/tests/fixtures/*-letters.* binary
 formats/font/src/brotli/dictionary.bin binary
+formats/avif/tests/fixtures/*.avif binary
+formats/avif/tests/fixtures/*.raw binary
+formats/avif/tests/fixtures/*.obu binary
+formats/avif/tests/fixtures/*.yuv binary

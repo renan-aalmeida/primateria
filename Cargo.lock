@@ -481,6 +481,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "primateria-format-avif"
+version = "0.2.1"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
 name = "primateria-format-bmp"
 version = "0.2.1"
 dependencies = [

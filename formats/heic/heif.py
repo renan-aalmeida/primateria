@@ -3,7 +3,7 @@
     python heif.py <folder>
 
 `fixtures.sh` runs it on the folder that has the streams it made there. The
-.heic files take the names in FILES.
+.heic files take the names in FILES. The script of AVIF has its boxes from here.
 """
 
 import struct
@@ -79,7 +79,7 @@ def auxiliary(item, about, kind):
     return item
 
 
-def heic(items, primary=1, long=False, split=1, in_idat=(b"grid",), brands=b"mif1heic", essential=(b"hvcC", b"irot", b"imir", b"clap")):
+def heic(items, primary=1, long=False, split=1, in_idat=(b"grid",), brands=b"mif1heic", essential=(b"hvcC", b"irot", b"imir", b"clap"), major=b"heic"):
     """A file of `items`, numbered from 1. `long` takes the larger version of
     each box, and `split` is the number of pieces the data of an item is in."""
     number = (lambda value: struct.pack(">I", value)) if long else (lambda value: struct.pack(">H", value))
@@ -140,7 +140,7 @@ def heic(items, primary=1, long=False, split=1, in_idat=(b"grid",), brands=b"mif
             box(b"idat", idat) if idat else b"",
         )
 
-    head = box(b"ftyp", b"heic", bytes(4), brands)
+    head = box(b"ftyp", major, bytes(4), brands)
     before = 16 if long else 8
     start = len(head) + len(meta(0)) + before
     data = b"".join(item["data"] for item, pool in zip(items, pools) if not pool)
@@ -164,37 +164,38 @@ def tiled(**more):
     ]
 
 
-FILES = {
-    "heic-single": heic([coded("single.hevc", size(70, 50))]),
-    "heic-grid": heic(tiled()),
-    "heic-long-boxes": heic(tiled(long=True), long=True, split=3),
-    "heic-gray": heic([coded("gray.hevc", size(70, 50), box(b"imir", b"\1"))]),
-    "heic-alpha": heic([
-        coded("bt709.hevc", nclx(1, 13, 1, 0), size(70, 50)),
-        auxiliary(coded("gray.hevc", size(70, 50)), 1, ALPHA),
-    ]),
-    "heic-gray-alpha": heic([
-        auxiliary(coded("gray.hevc", size(70, 50)), 2, CICP_ALPHA),
-        coded("gray-full.hevc", size(70, 50)),
-    ], primary=2),
-    "heic-10-bit": heic([coded("bt2020-10.hevc", nclx(9, 14, 9, 1), size(70, 50))], brands=b"mif1heix"),
-    # 40 by 30 from (11, 5), then turned left and mirrored left to right.
-    "heic-cropped": heic([coded(
-        "single.hevc", size(70, 50), clap(40, 1, 30, 1, -4, 1, -5, 1), box(b"irot", b"\1"), box(b"imir", b"\1"),
-    )]),
-    "unsupported-overlay": heic([
-        dict(kind=b"iovl", data=bytes(24), properties=[size(70, 50)], references={b"dimg": [2]}),
-        coded("single.hevc", size(70, 50)),
-    ]),
-    "unsupported-hdr": heic([coded("bt2020-10.hevc", nclx(9, 16, 9, 0), size(70, 50))]),
-    "unsupported-premultiplied": heic([
-        coded("single.hevc", size(70, 50), references={b"prem": [2]}),
-        auxiliary(coded("gray.hevc", size(70, 50)), 1, ALPHA),
-    ]),
-    "unsupported-property": heic([
-        coded("single.hevc", size(70, 50), box(b"new!")),
-    ], essential=(b"hvcC", b"new!")),
-}
+if __name__ == "__main__":
+    FILES = {
+        "heic-single": heic([coded("single.hevc", size(70, 50))]),
+        "heic-grid": heic(tiled()),
+        "heic-long-boxes": heic(tiled(long=True), long=True, split=3),
+        "heic-gray": heic([coded("gray.hevc", size(70, 50), box(b"imir", b"\1"))]),
+        "heic-alpha": heic([
+            coded("bt709.hevc", nclx(1, 13, 1, 0), size(70, 50)),
+            auxiliary(coded("gray.hevc", size(70, 50)), 1, ALPHA),
+        ]),
+        "heic-gray-alpha": heic([
+            auxiliary(coded("gray.hevc", size(70, 50)), 2, CICP_ALPHA),
+            coded("gray-full.hevc", size(70, 50)),
+        ], primary=2),
+        "heic-10-bit": heic([coded("bt2020-10.hevc", nclx(9, 14, 9, 1), size(70, 50))], brands=b"mif1heix"),
+        # 40 by 30 from (11, 5), then turned left and mirrored left to right.
+        "heic-cropped": heic([coded(
+            "single.hevc", size(70, 50), clap(40, 1, 30, 1, -4, 1, -5, 1), box(b"irot", b"\1"), box(b"imir", b"\1"),
+        )]),
+        "unsupported-overlay": heic([
+            dict(kind=b"iovl", data=bytes(24), properties=[size(70, 50)], references={b"dimg": [2]}),
+            coded("single.hevc", size(70, 50)),
+        ]),
+        "unsupported-hdr": heic([coded("bt2020-10.hevc", nclx(9, 16, 9, 0), size(70, 50))]),
+        "unsupported-premultiplied": heic([
+            coded("single.hevc", size(70, 50), references={b"prem": [2]}),
+            auxiliary(coded("gray.hevc", size(70, 50)), 1, ALPHA),
+        ]),
+        "unsupported-property": heic([
+            coded("single.hevc", size(70, 50), box(b"new!")),
+        ], essential=(b"hvcC", b"new!")),
+    }
 
-for name, data in FILES.items():
-    (FOLDER / f"{name}.heic").write_bytes(data)
+    for name, data in FILES.items():
+        (FOLDER / f"{name}.heic").write_bytes(data)
