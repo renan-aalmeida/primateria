@@ -13,6 +13,8 @@ pub(crate) struct IndexedImage {
     pub(crate) table: ColourTable,
     pub(crate) transparent_index: u8,
     pub(crate) has_transparency: bool,
+    /// Distinct colours the pixels had, besides transparency.
+    pub(crate) colours: usize,
     pub(crate) indices: Vec<u8>,
 }
 
@@ -246,6 +248,7 @@ pub(crate) fn index_pixels(rgba: &[u8]) -> IndexedImage {
         },
         transparent_index,
         has_transparency,
+        colours: counts.len(),
         indices,
     }
 }

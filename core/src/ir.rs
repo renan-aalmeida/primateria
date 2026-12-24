@@ -1,13 +1,13 @@
 use std::borrow::Cow;
 
-use crate::{Audio, Class, Document, Error, Result, Value};
+use crate::{Audio, Class, Document, Error, Result, Sequence, Value};
 
 /// What a decoder produces and an encoder takes: one variant per [`Class`].
 /// Data may borrow text from the decoder's input (`'a`).
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Object<'a> {
-    /// A still image.
+    /// A picture, or several: an animation or pages.
     Image(Image),
     /// Sampled audio.
     Audio(Audio),
@@ -100,13 +100,21 @@ impl<'a> Object<'a> {
 
 /// A decoded image: its pixels, their colour space and the file's metadata.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Image {
-    /// The pixels.
+    /// The pixels; of the first picture where there are several.
     pub buffer: ImageBuffer,
     /// How to read the pixel values.
     pub color: ColorSpace,
     /// ICC profile, EXIF, DPI and orientation from the source.
     pub meta: Metadata,
+    /// The pictures that follow; `None` for a still image. Encoders whose format holds no
+    /// such pictures write the first alone.
+    pub sequence: Option<Sequence>,
+    /// The file has more pictures than are here: the decoder was to stop at the first (see
+    /// [`DecodeContext::stops_at_first`](crate::DecodeContext::stops_at_first)), or could
+    /// not read the next.
+    pub more: bool,
 }
 
 impl Image {
@@ -121,6 +129,8 @@ impl Image {
             buffer,
             color,
             meta: Metadata::default(),
+            sequence: None,
+            more: false,
         }
     }
 }

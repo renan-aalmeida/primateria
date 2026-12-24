@@ -1,7 +1,10 @@
-//! PNG decoder: every colour type and bit depth, plain or Adam7, into `Rgba8`.
-//! For APNG only the default image (IDAT) is decoded.
+//! PNG decoder: every colour type and bit depth, plain or Adam7, into `Rgba8`, and the
+//! frames of an APNG.
 
-use primateria_core::{exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
+use primateria_core::{
+    exif, Canvas, DecodeContext, Decoder, Dispose, Error, Frame, Image, ImageBuffer, Limits,
+    Object, Result,
+};
 
 use crate::encoder::PNG_SIGNATURE;
 use crate::reader::ChunkReader;
@@ -9,6 +12,10 @@ use crate::unfilter::unfilter;
 
 /// Decodes every valid PNG into `Rgba8`: 16-bit samples round with
 /// `(v + 128) / 257`, low-depth gray scales to 0..255.
+///
+/// An APNG is an animation, without the default image (IDAT) if that is not one of its
+/// frames. A frame that cannot be read, after the first, ends the animation and sets
+/// [`Image::more`]. When it is to stop at the first picture, that is the default image.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PngDecoder;
 
@@ -39,6 +46,26 @@ impl Decoder for PngDecoder {
                 b"PLTE" => state.set_palette(chunk.data)?,
                 b"tRNS" => state.set_transparency(chunk.data)?,
                 b"IDAT" => state.push_idat(chunk.data)?,
+                // Later than IDAT it means nothing.
+                b"acTL" if !state.saw_idat => {
+                    state.plays = chunk.data.get(4..8).map(be32);
+                }
+                b"fcTL" if state.plays.is_some() => {
+                    state.end_idat();
+                    if !state.saw_idat {
+                        state.default_is_frame = true;
+                        state.frames.clear();
+                    }
+                    state.frames.push((chunk.data, Vec::new()));
+                }
+                b"fdAT" => {
+                    state.end_idat();
+                    if let (Some((_, data)), Some(part)) =
+                        (state.frames.last_mut(), chunk.data.get(4..))
+                    {
+                        data.push(part);
+                    }
+                }
                 b"eXIf" => {
                     state.end_idat();
                     state.exif.get_or_insert_with(|| chunk.data.to_vec());
@@ -69,7 +96,49 @@ impl Decoder for PngDecoder {
         if !state.saw_iend {
             return Err(Error::Corrupt("png: missing IEND"));
         }
-        state.finish()
+        state.finish(ctx)
+    }
+}
+
+fn be32(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0, |value, &b| value << 8 | u32::from(b))
+}
+
+/// An `fcTL` chunk: where a frame goes, for how long, and how it is drawn.
+struct Control {
+    width: u32,
+    height: u32,
+    x: u32,
+    y: u32,
+    delay: u32,
+    dispose: Dispose,
+    over: bool,
+}
+
+impl Control {
+    fn parse(data: &[u8]) -> Result<Self> {
+        if data.len() != 26 {
+            return Err(Error::Corrupt("png: invalid fcTL"));
+        }
+        // A fraction of a second; over 0 means hundredths.
+        let parts = match be32(&data[22..24]) {
+            0 => 100,
+            parts => parts,
+        };
+        Ok(Control {
+            width: be32(&data[4..8]),
+            height: be32(&data[8..12]),
+            x: be32(&data[12..16]),
+            y: be32(&data[16..20]),
+            delay: (be32(&data[20..22]) * 1000 + parts / 2) / parts,
+            dispose: match data[24] {
+                0 => Dispose::Keep,
+                1 => Dispose::Clear,
+                2 => Dispose::Restore,
+                _ => return Err(Error::Corrupt("png: invalid fcTL")),
+            },
+            over: data[25] == 1,
+        })
     }
 }
 
@@ -207,7 +276,7 @@ impl Header {
     }
 }
 
-struct State {
+struct State<'a> {
     header: Header,
     palette: Option<Vec<u8>>,
     transparency: Option<Vec<u8>>,
@@ -221,9 +290,15 @@ struct State {
     saw_idat: bool,
     idat_ended: bool,
     saw_iend: bool,
+    /// From `acTL`; without one before the image data it is no APNG.
+    plays: Option<u32>,
+    /// An `fcTL` came before the image data, which is then the first frame's.
+    default_is_frame: bool,
+    /// Each `fcTL` and the parts of its frame's data.
+    frames: Vec<(&'a [u8], Vec<&'a [u8]>)>,
 }
 
-impl State {
+impl<'a> State<'a> {
     fn new(header: Header) -> Self {
         State {
             header,
@@ -236,6 +311,9 @@ impl State {
             saw_idat: false,
             idat_ended: false,
             saw_iend: false,
+            plays: None,
+            default_is_frame: false,
+            frames: Vec::new(),
         }
     }
 
@@ -311,7 +389,7 @@ impl State {
         Ok(())
     }
 
-    fn finish(self) -> Result<Object<'static>> {
+    fn finish(mut self, ctx: &DecodeContext<'_>) -> Result<Object<'static>> {
         if !self.saw_idat {
             return Err(Error::Corrupt("png: missing IDAT"));
         }
@@ -319,9 +397,97 @@ impl State {
             return Err(Error::Corrupt("png: missing palette"));
         }
 
+        let (width, height) = (self.header.width, self.header.height);
+        let idat = std::mem::take(&mut self.idat);
+        let still = ImageBuffer::rgba8(width, height, self.pixels(width, height, &idat)?)?;
+        let later = self.frames.len() - usize::from(self.default_is_frame);
+        let mut image = if later == 0 || ctx.stops_at_first() {
+            Image::new(still)
+        } else {
+            self.animation(still, ctx.limits())?
+        };
+        image.more |= later > 0 && ctx.stops_at_first();
+        image.meta.icc = self.icc;
+        image.meta.dpi = self.dpi;
+        if let Some(exif) = self.exif {
+            image.meta.orientation = exif::orientation(&exif);
+            image.meta.exif = Some(exif);
+        }
+        Ok(Object::Image(image))
+    }
+
+    /// The frames, of which `still` is the first or none; `still` alone when no frame can
+    /// be read.
+    fn animation(&self, still: ImageBuffer, limits: &Limits) -> Result<Image> {
+        let mut canvas = Canvas::new(still.width, still.height, limits)?;
+        let mut frames = self.frames.as_slice();
+        let mut still = Some(still);
+        if let (true, [(control, _), rest @ ..]) = (self.default_is_frame, frames) {
+            let (delay, dispose) = Control::parse(control).map_or((0, Dispose::Keep), |control| {
+                (control.delay, control.dispose)
+            });
+            if let Some(buffer) = still.take() {
+                let frame = Frame {
+                    x: 0,
+                    y: 0,
+                    delay,
+                    buffer,
+                };
+                canvas.draw(frame, false, dispose)?;
+            }
+            frames = rest;
+        }
+        let mut more = false;
+        for (control, data) in frames {
+            let drawn = Control::parse(control).and_then(|control| {
+                let frame = self.frame(&control, data)?;
+                canvas.draw(frame, control.over, control.dispose)
+            });
+            match drawn {
+                Ok(()) => still = None,
+                Err(error @ Error::LimitExceeded(_)) => return Err(error),
+                Err(_) => {
+                    more = true;
+                    break;
+                }
+            }
+        }
+        let mut image = match still {
+            Some(still) => Image::new(still),
+            None => canvas.finish(self.plays.unwrap_or(0))?,
+        };
+        image.more = more;
+        Ok(image)
+    }
+
+    fn frame(&self, control: &Control, data: &[&[u8]]) -> Result<Frame> {
+        let &Control {
+            x,
+            y,
+            width,
+            height,
+            delay,
+            ..
+        } = control;
+        let is_inside = |at: u32, length: u32, edge: u32| {
+            length > 0 && at.checked_add(length).is_some_and(|end| end <= edge)
+        };
+        if !is_inside(x, width, self.header.width) || !is_inside(y, height, self.header.height) {
+            return Err(Error::Corrupt("png: frame outside the image"));
+        }
+        let pixels = self.pixels(width, height, &data.concat())?;
+        Ok(Frame {
+            x,
+            y,
+            delay,
+            buffer: ImageBuffer::rgba8(width, height, pixels)?,
+        })
+    }
+
+    /// The RGBA pixels of a zlib stream that holds `width` by `height` of them.
+    fn pixels(&self, width: u32, height: u32, stream: &[u8]) -> Result<Vec<u8>> {
         const TOO_LARGE: Error = Error::Corrupt("png: image too large");
-        let width = self.header.width as usize;
-        let height = self.header.height as usize;
+        let (width, height) = (width as usize, height as usize);
         let grid: &[_] = if self.header.interlaced {
             &ADAM7
         } else {
@@ -349,7 +515,7 @@ impl State {
                 .ok_or(TOO_LARGE)?;
         }
 
-        let raw = inflate(&self.idat, expected)?;
+        let raw = inflate(stream, expected)?;
 
         let size = width
             .checked_mul(height)
@@ -385,15 +551,7 @@ impl State {
             }
         }
 
-        let buffer = ImageBuffer::rgba8(self.header.width, self.header.height, rgba)?;
-        let mut image = Image::new(buffer);
-        image.meta.icc = self.icc;
-        image.meta.dpi = self.dpi;
-        if let Some(exif) = self.exif {
-            image.meta.orientation = exif::orientation(&exif);
-            image.meta.exif = Some(exif);
-        }
-        Ok(Object::Image(image))
+        Ok(rgba)
     }
 
     /// The bit depth, colour type, palette and tRNS, resolved once per image.

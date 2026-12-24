@@ -1,29 +1,28 @@
-//! GIF container parser and first-frame compositor.
+//! GIF container parser: every picture, put together on the logical screen.
 
 use primateria_core::{
-    DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
+    Canvas, DecodeContext, Decoder, Dispose, Error, Frame, Image, ImageBuffer, Object, PixelFormat,
+    Result,
 };
 
 use crate::lzw;
 use crate::reader::Reader;
 
-/// Decodes the first frame of a GIF87a/GIF89a file into `Rgba8`.
+/// Decodes a GIF87a/GIF89a file into `Rgba8`, an animation when it has more than one frame.
 ///
-/// The output canvas is the logical screen, zero-filled outside the first
-/// frame's rectangle. Later frames are ignored.
+/// The canvas is the logical screen, transparent where no frame draws. A frame that cannot
+/// be read, after the first, ends the animation and sets [`Image::more`].
 #[derive(Debug, Default, Clone, Copy)]
 pub struct GifDecoder;
 
 impl Decoder for GifDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
-        let (width, height, rgba) = decode_rgba(input, ctx.limits())?;
-        let buffer = ImageBuffer::rgba8(width, height, rgba)?;
-        Ok(Object::Image(Image::new(buffer)))
+        decode_image(input, ctx).map(Object::Image)
     }
 }
 
-fn decode_rgba(input: &[u8], limits: &Limits) -> Result<(u32, u32, Vec<u8>)> {
-    limits.check_input_len(input.len())?;
+fn decode_image(input: &[u8], ctx: &DecodeContext<'_>) -> Result<Image> {
+    ctx.limits().check_input_len(input.len())?;
     let mut reader = Reader::new(input);
 
     let signature = reader.take(6, "gif: invalid signature")?;
@@ -31,141 +30,180 @@ fn decode_rgba(input: &[u8], limits: &Limits) -> Result<(u32, u32, Vec<u8>)> {
         return Err(Error::Corrupt("gif: invalid signature"));
     }
 
-    let screen_width = u32::from(reader.u16_le("gif: truncated logical screen descriptor")?);
-    let screen_height = u32::from(reader.u16_le("gif: truncated logical screen descriptor")?);
+    let width = u32::from(reader.u16_le("gif: truncated logical screen descriptor")?);
+    let height = u32::from(reader.u16_le("gif: truncated logical screen descriptor")?);
     let packed = reader.byte("gif: truncated logical screen descriptor")?;
     let _background_index = reader.byte("gif: truncated logical screen descriptor")?;
     let _aspect = reader.byte("gif: truncated logical screen descriptor")?;
-    limits.check_dimensions(screen_width, screen_height)?;
+    let screen = (width, height);
+    let mut canvas = Canvas::new(width, height, ctx.limits())?;
 
     let global_table = if packed & 0x80 != 0 {
         let count = 2usize << (packed & 0x07);
-        let bytes = reader.take(3 * count, "gif: truncated global color table")?;
-        Some(table_from_bytes(bytes))
+        Some(reader.take(3 * count, "gif: truncated global color table")?)
     } else {
         None
     };
 
-    let mut transparent: Option<u8> = None;
+    // Without the extension that says otherwise, it plays once.
+    let mut plays = 1;
+    let control = next_frame(&mut reader, &mut plays)?.ok_or(Error::Corrupt("gif: no image"))?;
+    let frame = read_frame(&mut reader, screen, global_table, &control)?;
+    // Not over the empty screen, to keep the colours of its transparent pixels.
+    canvas.draw(frame, false, control.dispose)?;
+
+    let mut more = false;
+    // Many files end without a trailer, or with junk in its place.
+    while let Ok(Some(control)) = next_frame(&mut reader, &mut plays) {
+        if ctx.stops_at_first() {
+            more = true;
+            break;
+        }
+        let drawn = read_frame(&mut reader, screen, global_table, &control)
+            .and_then(|frame| canvas.draw(frame, true, control.dispose));
+        match drawn {
+            Ok(()) => {}
+            Err(error @ Error::LimitExceeded(_)) => return Err(error),
+            Err(_) => {
+                more = true;
+                break;
+            }
+        }
+    }
+    let mut image = canvas.finish(plays)?;
+    image.more = more;
+    Ok(image)
+}
+
+/// What the Graphic Control Extension before a frame says of it.
+struct Control {
+    transparent: Option<u8>,
+    delay: u32,
+    dispose: Dispose,
+}
+
+/// Reads up to the next image descriptor; `None` at the trailer.
+fn next_frame(reader: &mut Reader<'_>, plays: &mut u32) -> Result<Option<Control>> {
+    let mut control = Control {
+        transparent: None,
+        delay: 0,
+        dispose: Dispose::Keep,
+    };
     loop {
         match reader.byte("gif: truncated block")? {
-            0x21 => {
-                let label = reader.byte("gif: truncated block")?;
-                if label == 0xF9 {
+            0x21 => match reader.byte("gif: truncated block")? {
+                0xF9 => {
                     let block_size = reader.byte("gif: truncated graphic control extension")?;
                     if block_size != 4 {
                         return Err(Error::Corrupt("gif: invalid graphic control extension"));
                     }
                     let packed = reader.byte("gif: truncated graphic control extension")?;
-                    let _delay = reader.take(2, "gif: truncated graphic control extension")?;
+                    let delay = reader.u16_le("gif: truncated graphic control extension")?;
                     let index = reader.byte("gif: truncated graphic control extension")?;
                     let _terminator = reader.byte("gif: truncated graphic control extension")?;
-                    transparent = if packed & 0x01 != 0 {
-                        Some(index)
-                    } else {
-                        None
+                    control = Control {
+                        transparent: (packed & 0x01 != 0).then_some(index),
+                        delay: u32::from(delay) * 10,
+                        dispose: match packed >> 2 & 0x07 {
+                            2 => Dispose::Clear,
+                            // Some old writers took the 3 for the third bit.
+                            3 | 4 => Dispose::Restore,
+                            _ => Dispose::Keep,
+                        },
                     };
-                } else {
-                    reader.skip_sub_blocks("gif: truncated block")?;
                 }
-            }
-            0x2C => break,
-            0x3B => return Err(Error::Corrupt("gif: no image")),
+                0xFF => {
+                    let data = reader.read_sub_blocks("gif: truncated block")?;
+                    let count = data
+                        .strip_prefix(b"NETSCAPE2.0")
+                        .or(data.strip_prefix(b"ANIMEXTS1.0"));
+                    // How often it repeats after the first time; 0 is for ever.
+                    if let Some(&[1, low, high, ..]) = count {
+                        *plays = match u16::from_le_bytes([low, high]) {
+                            0 => 0,
+                            count => u32::from(count) + 1,
+                        };
+                    }
+                }
+                _ => reader.skip_sub_blocks("gif: truncated block")?,
+            },
+            0x2C => return Ok(Some(control)),
+            0x3B => return Ok(None),
             _ => return Err(Error::Corrupt("gif: unknown block")),
         }
     }
+}
 
-    let left = u32::from(reader.u16_le("gif: truncated image descriptor")?);
-    let top = u32::from(reader.u16_le("gif: truncated image descriptor")?);
-    let frame_width = u32::from(reader.u16_le("gif: truncated image descriptor")?);
-    let frame_height = u32::from(reader.u16_le("gif: truncated image descriptor")?);
-    let image_packed = reader.byte("gif: truncated image descriptor")?;
+/// Reads the frame whose descriptor comes next, which must lie on the `screen`.
+fn read_frame(
+    reader: &mut Reader<'_>,
+    screen: (u32, u32),
+    global: Option<&[u8]>,
+    control: &Control,
+) -> Result<Frame> {
+    let x = u32::from(reader.u16_le("gif: truncated image descriptor")?);
+    let y = u32::from(reader.u16_le("gif: truncated image descriptor")?);
+    let width = u32::from(reader.u16_le("gif: truncated image descriptor")?);
+    let height = u32::from(reader.u16_le("gif: truncated image descriptor")?);
+    let packed = reader.byte("gif: truncated image descriptor")?;
 
-    let local_table = if image_packed & 0x80 != 0 {
-        let count = 2usize << (image_packed & 0x07);
-        let bytes = reader.take(3 * count, "gif: truncated local color table")?;
-        Some(table_from_bytes(bytes))
+    let table = if packed & 0x80 != 0 {
+        let count = 2usize << (packed & 0x07);
+        reader.take(3 * count, "gif: truncated local color table")?
     } else {
-        None
+        global.ok_or(Error::Corrupt("gif: missing color table"))?
     };
-
-    if frame_width == 0
-        || frame_height == 0
-        || left + frame_width > screen_width
-        || top + frame_height > screen_height
-    {
+    if width == 0 || height == 0 || x + width > screen.0 || y + height > screen.1 {
         return Err(Error::Corrupt("gif: frame outside logical screen"));
     }
 
-    let table = local_table
-        .as_deref()
-        .or(global_table.as_deref())
-        .ok_or(Error::Corrupt("gif: missing color table"))?;
-    let interlaced = image_packed & 0x40 != 0;
+    let mut colours: Vec<[u8; 4]> = table
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&[r, g, b]| [r, g, b, 255])
+        .collect();
+    let transparent = control.transparent.map(usize::from);
+    if let Some(colour) = transparent.and_then(|index| colours.get_mut(index)) {
+        colour[3] = 0;
+    }
 
     let min_code_size = reader.byte("gif: truncated image data")?;
     let payload = reader.read_sub_blocks("gif: truncated image data")?;
-    let pixel_count =
-        usize::try_from(frame_width * frame_height).map_err(|_| Error::LimitExceeded("pixels"))?;
-    let indices = lzw::decode(min_code_size, &payload, pixel_count)?;
-
-    let total = ImageBuffer::expected_len(screen_width, screen_height, PixelFormat::Rgba8)
+    let (columns, rows) = (width as usize, height as usize);
+    let bytes = ImageBuffer::expected_len(width, height, PixelFormat::Rgba8)
         .ok_or(Error::LimitExceeded("pixels"))?;
-    let mut canvas = vec![0u8; total];
+    let indices = lzw::decode(min_code_size, &payload, bytes / 4)?;
 
-    let frame_width = frame_width as usize;
-    let frame_height = frame_height as usize;
-    let screen_width = screen_width as usize;
-    let left = left as usize;
-    let top = top as usize;
-
-    let row_order: Vec<usize> = if interlaced {
-        let mut rows = Vec::with_capacity(frame_height);
-        for (start, step) in [(0usize, 8usize), (4, 8), (2, 4), (1, 2)] {
-            let mut row = start;
-            while row < frame_height {
-                rows.push(row);
-                row += step;
-            }
-        }
-        rows
+    let mut rgba = vec![0u8; bytes];
+    let order: Vec<usize> = if packed & 0x40 != 0 {
+        [(0, 8), (4, 8), (2, 4), (1, 2)]
+            .into_iter()
+            .flat_map(|(start, step)| (start..rows).step_by(step))
+            .collect()
     } else {
-        (0..frame_height).collect()
+        (0..rows).collect()
     };
-
-    for (stream_row, &frame_row) in row_order.iter().enumerate() {
-        for x in 0..frame_width {
-            let position = stream_row * frame_width + x;
-            let Some(&index) = indices.get(position) else {
-                continue;
-            };
-            let Some(colour) = table.get(usize::from(index)) else {
-                return Err(Error::Corrupt("gif: palette index out of range"));
-            };
-            let offset = ((top + frame_row) * screen_width + (left + x)) * 4;
-            let Some(pixel) = canvas.get_mut(offset..offset + 4) else {
-                continue;
-            };
-            let alpha = if transparent == Some(index) { 0 } else { 255 };
-            pixel.copy_from_slice(&[colour[0], colour[1], colour[2], alpha]);
+    for (row, indices) in order.into_iter().zip(indices.chunks_exact(columns)) {
+        let row = &mut rgba[row * columns * 4..(row + 1) * columns * 4];
+        for (pixel, &index) in row.as_chunks_mut().0.iter_mut().zip(indices) {
+            *pixel = *colours
+                .get(usize::from(index))
+                .ok_or(Error::Corrupt("gif: palette index out of range"))?;
         }
     }
-
-    Ok((
-        u32::try_from(screen_width).unwrap_or(0),
-        screen_height,
-        canvas,
-    ))
-}
-
-fn table_from_bytes(bytes: &[u8]) -> Vec<[u8; 3]> {
-    bytes.as_chunks::<3>().0.to_vec()
+    Ok(Frame {
+        x,
+        y,
+        delay: control.delay,
+        buffer: ImageBuffer::rgba8(width, height, rgba)?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use primateria_core::{ColorSpace, DecodeContext, Decoder, Limits, PixelFormat};
+    use primateria_core::{ColorSpace, Limits};
 
     struct GifBuilder {
         width: u16,

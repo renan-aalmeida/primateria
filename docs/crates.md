@@ -106,6 +106,7 @@ pub trait Encoder { fn encode(&self, obj: &Object<'_>, opts: &EncodeOptions) -> 
 The registry:
 
 - `convert(input, to)` and `convert_with(input, to, &limits, &opts)` validate the options, check the input length limit, probe, check that the source and `to` share a class (`Error::ClassMismatch`; an image to PDF passes, as a document of that picture; data to a document as `Document::from_data`; a document to data as `Document::to_data`; `FormatId::converts_to` is the rule), decode, turn an image upright with `apply_orientation`, then encode. The pictures inside a document that the target cannot show become PNG; more than 16 times `max_pixels` of them is `LimitExceeded("pixels")`. Audio and data pass through untouched. `convert_with_limits(input, &limits, to)` is still there.
+- `convert_reporting(input, from, to, &limits, &opts)` also says whether the file has more pictures than the output: frames, or pages.
 - `convert_from(input, from, to, &limits, &opts)` and `decode_from(input, from, &limits)` take the source format instead of probing.
 - `decode(input, &limits)` probes and decodes only; the pixels stay as stored.
 - A missing probe, decoder or encoder is `Error::UnsupportedFormat`.
@@ -116,13 +117,15 @@ The registry:
 
 `primateria_core::table` is for formats with merged cells: a `TableBuilder` takes the cells of a table as a file has them, covered ones too, and makes the `Table`; `parts(&grid)` gives what each row has of each cell, for a format that writes a merged cell row by row, and `end_at_header(&mut grid)` ends those of the header row there.
 
+`Image.sequence` holds what comes after the first picture, which is in `buffer`: `Sequence::Animation`, whose frames are what each one changes, with a time in milliseconds and how often it plays, or `Sequence::Pages`, whole images. `Image.more` says that the file has pictures that are not here, because the decoder was told to stop at the first (`DecodeContext::only_first`) or could not read them. `Canvas` draws the frames of a file one after the other, by the rules GIF, APNG and WebP share, for the decoders.
+
 **Limits**, checked *before* allocation, default to:
 
 | Field | Default | Exceeded |
 |---|---|---|
 | `max_input_bytes` | 512 MiB, about 45 minutes of CD-quality WAV | `LimitExceeded("input bytes")` |
 | `max_dimension` | 16 384 pixels per axis | `LimitExceeded("dimension")` |
-| `max_pixels` | 64 Mi pixels | `LimitExceeded("pixels")` |
+| `max_pixels` | 64 Mi pixels in a picture; the frames or pages of a file, 4 times that together | `LimitExceeded("pixels")` |
 | `max_audio_samples` | 2^28 samples across all channels, about 46 minutes of 48 kHz stereo | `LimitExceeded("audio samples")` |
 | `max_data_depth` | 128 levels of nested arrays and maps | `LimitExceeded("data depth")` |
 | `max_data_nodes` | 2^24 values, YAML alias copies included, or table cells that merged ones cover | `LimitExceeded("data nodes")` |
@@ -136,7 +139,7 @@ Decode **and** encode.
 - `WebpProbe` is `Certain` for `RIFF....WEBP`.
 - `WebpDecoder` reads still images: `VP8L` (lossless), `VP8 ` (a lossy key frame, RFC 6386) and `VP8X` with an `ALPH` alpha plane (raw or VP8L-coded, any of the four filters). Output is `PixelFormat::Rgba8`. The first `EXIF` chunk of a `VP8X` file fills `meta.exif` and `meta.orientation`, and its first `ICCP` chunk `meta.icc`; `XMP ` and unknown chunks are skipped.
 - Lossy output matches `image` (image-webp) byte for byte on the 13 lossy fixtures and on a 3840×2160 ffmpeg/libwebp file.
-- Animation (`ANIM`, `ANMF` or the `VP8X` animation flag) is `UnsupportedFeature("webp: animation")`.
+- Animations are read and written (`ANIM`, `ANMF`), each frame lossless or, with a quality, lossy.
 - `WebpEncoder` writes lossless `VP8L` from any `PixelFormat`, or a lossy `VP8 ` key frame when `EncodeOptions::quality()` is set: every macroblock takes the prediction with the least error for its bits, and a second pass codes with the token probabilities the first one found. Lossy files hold sides up to 16,383 pixels and keep alpha exactly, in an `ALPH` chunk. With `meta.exif`, an RGB `meta.icc` or lossy alpha the file becomes `VP8X` (ICC, alpha and EXIF flags) with `ICCP` before and `EXIF` after the image. `Registry::convert_from` gives a JPEG quality 80 when the options have none.
 
 <details>
@@ -165,8 +168,8 @@ An image that is small, or that keeps repeating colours or pixel pairs, is coded
 Decode **and** encode.
 
 - `PngProbe` is `Certain` for the 8-byte PNG signature.
-- `PngDecoder` handles every colour type — 0 gray, 2 RGB, 3 palette, 4 gray+alpha, 6 RGBA — at every bit depth the spec allows (1/2/4/8/16), plain or Adam7 interlaced, and always emits `Rgba8`: gray and palette expanded, `tRNS` applied (16-bit keys compared before scaling), 16-bit samples rounded to 8 bits as `(v + 128) / 257`. The first `eXIf` chunk fills `meta.exif` and `meta.orientation`, the first `iCCP` that inflates (up to 16 MiB) `meta.icc`, and a `pHYs` in pixels per metre `meta.dpi`; a `pHYs` with unit 0 is only an aspect ratio and gives no DPI. An APNG decodes as its default image.
-- `PngEncoder` accepts every pixel format and writes 8 bits per sample in the smallest colour type that holds the pixels exactly: 0 gray when R = G = B everywhere, 2 RGB when every alpha is 255, else 4 or 6. Rows are non-interlaced, each with the filter (None, Sub, Up, Average, Paeth) whose output has the smallest sum of absolute signed bytes, as libpng picks; then a single `IDAT` (via `miniz_oxide`: zlib level 6, or a single match probe and no match under 6 bytes when more than a third of the filtered bytes are ±1 or ±2, as in smooth photos) and `IEND`, with a `const` CRC-32 table. Before `IDAT` come `iCCP` from `meta.icc`, `pHYs` from `meta.dpi` and `eXIf` from `meta.exif`, each only when set. An RGB profile keeps grey pixels in colour type 2 or 6; a grey profile on colour pixels, or a profile in another colour space, is not written.
+- `PngDecoder` handles every colour type — 0 gray, 2 RGB, 3 palette, 4 gray+alpha, 6 RGBA — at every bit depth the spec allows (1/2/4/8/16), plain or Adam7 interlaced, and always emits `Rgba8`: gray and palette expanded, `tRNS` applied (16-bit keys compared before scaling), 16-bit samples rounded to 8 bits as `(v + 128) / 257`. The first `eXIf` chunk fills `meta.exif` and `meta.orientation`, the first `iCCP` that inflates (up to 16 MiB) `meta.icc`, and a `pHYs` in pixels per metre `meta.dpi`; a `pHYs` with unit 0 is only an aspect ratio and gives no DPI. An APNG decodes as its default image. An APNG gives its animation; its default image is left out when it is not a frame.
+- `PngEncoder` accepts every pixel format and writes 8 bits per sample in the smallest colour type that holds the pixels exactly: 0 gray when R = G = B everywhere, 2 RGB when every alpha is 255, else 4 or 6. Rows are non-interlaced, each with the filter (None, Sub, Up, Average, Paeth) whose output has the smallest sum of absolute signed bytes, as libpng picks; then a single `IDAT` (via `miniz_oxide`: zlib level 6, or a single match probe and no match under 6 bytes when more than a third of the filtered bytes are ±1 or ±2, as in smooth photos) and `IEND`, with a `const` CRC-32 table. Before `IDAT` come `iCCP` from `meta.icc`, `pHYs` from `meta.dpi` and `eXIf` from `meta.exif`, each only when set. An RGB profile keeps grey pixels in colour type 2 or 6; a grey profile on colour pixels, or a profile in another colour space, is not written. An animation is written as an APNG, every frame in one colour type.
 
 <details>
 <summary><strong>Validation is strict</strong></summary>
@@ -206,17 +209,16 @@ Decode **and** encode.
 
 - `GifProbe` matches the six-byte `GIF87a` and `GIF89a` signatures.
 - `GifDecoder` reads the logical screen, a global or local colour table, LZW image data, interlace pass ordering and Graphic Control Extension transparency, and returns `Rgba8` with `ColorSpace::Srgb` at the logical-screen size. Pixels outside the first frame's rectangle stay transparent black, matching `image`.
-- **Only the first frame is decoded.** Animated GIFs yield their first frame; later frames are ignored.
-- `GifEncoder` accepts any `PixelFormat`, expands `Rgb8`, `Gray8` and `GrayAlpha8` to RGBA, uses the exact palette at 256 or fewer distinct colours and a deterministic median cut above that, maps alpha below 128 to one transparent index, and writes exactly one GIF89a frame with a global colour table.
-- GIF animation output is not supported.
+- Later frames become the `Image.sequence`, with the disposal methods and the loop count (`NETSCAPE2.0`, `ANIMEXTS1.0`). One that cannot be read ends the animation there, with `Image.more` set.
+- `GifEncoder` accepts any `PixelFormat`, expands `Rgb8`, `Gray8` and `GrayAlpha8` to RGBA, uses the exact palette at 256 or fewer distinct colours and a deterministic median cut above that, maps alpha below 128 to one transparent index, and writes a GIF89a frame with a global colour table. The later frames of an animation have a table each and leave transparent what they do not change; times are rounded to hundredths of a second, and what is lost in one frame goes to the next.
 
 ### `primateria-format-tiff` — `formats/tiff/`
 
 Decode **and** encode.
 
 - `TiffProbe` is `Certain` for `II`/`MM` with magic 42 or 43.
-- `TiffDecoder` reads the first IFD of a classic little- or big-endian TIFF, in strips or tiles (partial edge tiles included), chunky or planar (`PlanarConfiguration` 2): 8 or 16 bits per sample (16-bit rounded to 8 as `(v + 128) / 257`), 1..=4 samples, photometric WhiteIsZero/BlackIsZero/RGB/Palette and 8-bit YCbCr (`YCbCrSubSampling` 1, 2 or 4), compression none/LZW/PackBits/Deflate, the horizontal predictor (`Predictor` 2), `ExtraSamples` 1 (un-premultiplied) or 2. It always emits `Rgba8` with `ColorSpace::Srgb`. The `Orientation` tag fills `meta.orientation`; the pixels stay as stored. `ICCProfile` (34675) fills `meta.icc`, and `XResolution`/`YResolution` in inches (the default unit) or centimetres fill `meta.dpi`; unreadable tags read as none.
-- `TiffEncoder` accepts every pixel format (gray is written as RGB) and writes one uncompressed little-endian strip (`RowsPerStrip = height`, `Photometric = 2`, `BitsPerSample` after the IFD, pixel data at offset 140 for RGB and 154 for RGBA, `ExtraSamples = 2` when RGBA). `meta.dpi` adds `XResolution`/`YResolution` in hundredths with `ResolutionUnit = 2`, and an RGB `meta.icc` the `ICCProfile` tag; their values follow `BitsPerSample` and move the pixel data back. EXIF is not written.
+- `TiffDecoder` reads the pages of a classic little- or big-endian TIFF, in strips or tiles (partial edge tiles included), chunky or planar (`PlanarConfiguration` 2): 8 or 16 bits per sample (16-bit rounded to 8 as `(v + 128) / 257`), 1..=4 samples, photometric WhiteIsZero/BlackIsZero/RGB/Palette and 8-bit YCbCr (`YCbCrSubSampling` 1, 2 or 4), compression none/LZW/PackBits/Deflate, the horizontal predictor (`Predictor` 2), `ExtraSamples` 1 (un-premultiplied) or 2. It always emits `Rgba8` with `ColorSpace::Srgb`. The `Orientation` tag fills `meta.orientation`; the pixels stay as stored. `ICCProfile` (34675) fills `meta.icc`, and `XResolution`/`YResolution` in inches (the default unit) or centimetres fill `meta.dpi`; unreadable tags read as none. Pages are the IFDs of the main chain that are not a smaller copy or a mask (`NewSubfileType`). One that cannot be read ends them, with `Image.more` set.
+- `TiffEncoder` accepts every pixel format (gray is written as RGB) and writes one uncompressed little-endian strip (`RowsPerStrip = height`, `Photometric = 2`, `BitsPerSample` after the IFD, pixel data at offset 140 for RGB and 154 for RGBA, `ExtraSamples = 2` when RGBA). `meta.dpi` adds `XResolution`/`YResolution` in hundredths with `ResolutionUnit = 2`, and an RGB `meta.icc` the `ICCProfile` tag; their values follow `BitsPerSample` and move the pixel data back. EXIF is not written. `Sequence::Pages` become an IFD each.
 - BigTIFF is probed but `UnsupportedFeature("tiff: BigTIFF")`. 1/2/4/32-bit, signed and float samples, 16-bit palette and YCbCr, CMYK/CIELab, JPEG/CCITT compression, the floating-point predictor, subsampled YCbCr that is planar or predicted, and fill orders other than 1 are rejected; later pages are ignored.
 
 ### `primateria-format-ico` — `formats/ico/`

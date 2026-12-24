@@ -1,7 +1,7 @@
 use crate::{
     apply_orientation, picture, Block, Class, Confidence, DecodeContext, Decoder, Document,
     EncodeOptions, Encoder, Error, FormatId, Image, Inline, Limits, Object, PixelFormat, Probe,
-    Result,
+    Result, Sequence,
 };
 
 /// The formats a conversion can use: a probe, a decoder and an encoder per [`FormatId`], each optional.
@@ -110,9 +110,18 @@ impl Registry {
         from: FormatId,
         limits: &Limits,
     ) -> Result<Object<'i>> {
-        limits.check_input_len(input.len())?;
+        self.decode_in(input, from, &DecodeContext::with_registry(limits, self))
+    }
+
+    fn decode_in<'i>(
+        &self,
+        input: &'i [u8],
+        from: FormatId,
+        context: &DecodeContext<'_>,
+    ) -> Result<Object<'i>> {
+        context.limits().check_input_len(input.len())?;
         let decoder = self.decoder(from).ok_or(Error::UnsupportedFormat)?;
-        decoder.decode(input, &DecodeContext::with_registry(limits, self))
+        decoder.decode(input, context)
     }
 
     /// `convert_with(input, to, limits, &EncodeOptions::default())`.
@@ -148,9 +157,10 @@ impl Registry {
     /// `convert_with` with the source format forced to `from`; no probe runs.
     /// 1. `opts.validate()` → `Error::InvalidOption`
     /// 2. `Error::ClassMismatch` unless `from.converts_to(to)`, before decoding
-    /// 3. `decode_from(input, from, limits)`, then `apply_orientation` for images, and
+    /// 3. `decode_from(input, from, limits)`, but only the first picture where `to` does not
+    ///    hold several of the kind `from` has, then `apply_orientation` for images, and
     ///    for documents PNG in place of the pictures that files of `to` do not hold. In
-    ///    another class, an image is a page with the picture, data goes through
+    ///    another class, an image is a page with each picture, data goes through
     ///    `Document::from_data`, and a document through `Document::to_data`
     /// 4. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
     /// 5. `encoder.encode(&obj, opts)`; a JPEG or HEIC becomes a lossy WebP of quality 80
@@ -163,6 +173,20 @@ impl Registry {
         limits: &Limits,
         opts: &EncodeOptions,
     ) -> Result<Vec<u8>> {
+        self.convert_reporting(input, from, to, limits, opts)
+            .map(|(output, _)| output)
+    }
+
+    /// `convert_from`, and whether `input` has more pictures than the output: `to` holds one
+    /// only, or the next could not be read.
+    pub fn convert_reporting(
+        &self,
+        input: &[u8],
+        from: FormatId,
+        to: FormatId,
+        limits: &Limits,
+        opts: &EncodeOptions,
+    ) -> Result<(Vec<u8>, bool)> {
         opts.validate()?;
         if !from.converts_to(to) {
             return Err(Error::ClassMismatch {
@@ -170,11 +194,20 @@ impl Registry {
                 to: to.class(),
             });
         }
-        let object = match self.decode_from(input, from, limits)? {
-            Object::Image(image) if to.class() == Class::Document => {
-                Object::Document(self.page(input, from, image)?)
+        let mut context = DecodeContext::with_registry(limits, self);
+        if !keeps_sequence(from, to) {
+            context = context.only_first();
+        }
+        let mut more = false;
+        let object = match self.decode_in(input, from, &context)? {
+            Object::Image(image) => {
+                more = image.more;
+                if to.class() == Class::Document {
+                    Object::Document(self.pages(input, from, image)?)
+                } else {
+                    Object::Image(apply_orientation(image)?)
+                }
             }
-            Object::Image(image) => Object::Image(apply_orientation(image)?),
             Object::Data(data) if to.class() == Class::Document => {
                 Object::Document(Document::from_data(&data)?)
             }
@@ -193,7 +226,7 @@ impl Registry {
         if is_lossy && to == FormatId::Webp && opts.quality().is_none() {
             opts = opts.with_quality(80);
         }
-        encoder.encode(&object, &opts)
+        Ok((encoder.encode(&object, &opts)?, more))
     }
 
     /// Sorted, deduplicated ids that have a decoder or an encoder.
@@ -237,7 +270,8 @@ impl Registry {
                 return Ok(());
             }
             let id = self.probe(&bytes).filter(|id| id.class() == Class::Image);
-            let Some(Ok(Object::Image(image))) = id.map(|id| self.decode_from(&bytes, id, limits))
+            let context = DecodeContext::with_registry(limits, self).only_first();
+            let Some(Ok(Object::Image(image))) = id.map(|id| self.decode_in(&bytes, id, &context))
             else {
                 return Ok(());
             };
@@ -259,10 +293,24 @@ impl Registry {
         })
     }
 
-    /// A document of one picture: the file itself where a PDF can hold it, or else a PNG
+    /// A document with a paragraph for the picture, and one for each page after it.
+    fn pages(&self, input: &[u8], from: FormatId, mut image: Image) -> Result<Document> {
+        let rest = match image.sequence.take() {
+            Some(Sequence::Pages(pages)) => pages,
+            _ => Vec::new(),
+        };
+        let mut blocks = vec![self.page(input, from, image)?];
+        for image in rest {
+            // Not the file, which has them all.
+            blocks.push(self.page(&[], from, image)?);
+        }
+        Ok(Document { blocks })
+    }
+
+    /// A paragraph of one picture: the file itself where a PDF can hold it, or else a PNG
     /// file of `image`, which was read from it. For a HEIC photo it is a JPEG file, as a
     /// PNG would take several times the size.
-    fn page(&self, input: &[u8], from: FormatId, image: Image) -> Result<Document> {
+    fn page(&self, input: &[u8], from: FormatId, image: Image) -> Result<Block> {
         let stored = (image.buffer.width, image.buffer.height);
         let jpeg = || picture::Jpeg::read(input).is_some_and(|j| (j.width, j.height) == stored);
         let as_it_is = match from {
@@ -297,8 +345,16 @@ impl Registry {
             width: None,
             height: None,
         };
-        Ok(Document {
-            blocks: vec![Block::Paragraph(vec![picture])],
-        })
+        Ok(Block::Paragraph(vec![picture]))
+    }
+}
+
+/// Whether files of `to` hold the pictures after the first one in a file of `from`.
+fn keeps_sequence(from: FormatId, to: FormatId) -> bool {
+    use FormatId::{Gif, Pdf, Png, Tiff, Webp};
+    match from {
+        Gif | Png | Webp => matches!(to, Gif | Png | Webp),
+        Tiff => matches!(to, Tiff | Pdf),
+        _ => false,
     }
 }

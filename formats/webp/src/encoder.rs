@@ -1,7 +1,9 @@
 //! The encoder's entry point and container, and the VP8L (lossless) encoder:
 //! subtract-green and predictor transforms, then literals + LZ77 + colour cache.
 
-use primateria_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
+use primateria_core::{
+    EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result, Sequence,
+};
 
 use crate::bitwriter::BitWriter;
 use crate::decoder::{prefix_code_for, ColorCache, DistanceCodes, StreamLevel};
@@ -27,7 +29,7 @@ const PREDICTOR_BITS: u32 = 4;
 /// Writes `Object::Image` as a WebP: lossless (`VP8L`), or lossy (`VP8`) when
 /// `EncodeOptions::quality` is set. Lossy files keep alpha exactly, in an `ALPH`
 /// chunk. With `meta.exif` or an RGB `meta.icc` the file is extended (`VP8X`) and
-/// carries them as `EXIF` and `ICCP` chunks.
+/// carries them as `EXIF` and `ICCP` chunks. An animation is a file of such pictures.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WebpEncoder;
 
@@ -51,22 +53,22 @@ impl Encoder for WebpEncoder {
             return Err(Error::Corrupt("webp: pixel data size mismatch"));
         }
 
-        let rgba = buffer.to_format(PixelFormat::Rgba8)?;
-        let pixels = pack_argb(&rgba.data);
-        let alpha_is_used = pixels.iter().any(|pixel| pixel >> 24 != 255);
-        let (fourcc, payload, alpha) = match opts.quality() {
-            None => {
-                let payload = encode_vp8l(buffer.width, buffer.height, alpha_is_used, pixels)?;
-                (*b"VP8L", payload, None)
+        let mut pictures = Vec::new();
+        let mut animation = None;
+        if let Some(Sequence::Animation(sequence)) = &image.sequence {
+            sequence.check(buffer.width, buffer.height)?;
+            let plays = sequence.plays.min(u32::from(u16::MAX)) as u16;
+            // After a background colour that viewers do not show.
+            animation = Some([[0; 4].as_slice(), &plays.to_le_bytes()].concat());
+            pictures.push((picture(buffer, opts.quality())?, [0, 0], sequence.delay));
+            for frame in &sequence.frames {
+                let picture = picture(&frame.buffer, opts.quality())?;
+                pictures.push((picture, [frame.x, frame.y], frame.delay));
             }
-            Some(quality) => {
-                let payload = vp8::encode(&rgba.data, buffer.width, buffer.height, quality)?;
-                let alpha = alpha_is_used
-                    .then(|| encode_alpha(buffer.width, buffer.height, &pixels))
-                    .transpose()?;
-                (*b"VP8 ", payload, alpha)
-            }
-        };
+        } else {
+            pictures.push((picture(buffer, opts.quality())?, [0, 0], 0));
+        }
+        let alpha_is_used = pictures.iter().any(|(p, ..)| p.alpha_is_used);
         // WebP is RGB(A), so only an RGB profile describes it.
         let icc = image
             .meta
@@ -74,24 +76,97 @@ impl Encoder for WebpEncoder {
             .as_deref()
             .filter(|_| image.meta.icc_colour_space() == Some(*b"RGB "));
         let exif = image.meta.exif.as_deref();
-        if icc.is_none() && exif.is_none() && alpha.is_none() {
-            return container(&[(fourcc, &payload)]);
+        if let [(only, ..)] = &pictures[..] {
+            if icc.is_none() && exif.is_none() && only.alpha.is_none() && animation.is_none() {
+                return container(&only.chunks());
+            }
         }
-        // VP8X: flags (ICC 0x20, alpha 0x10, EXIF 0x08), 3 reserved bytes,
+        // VP8X: flags (ICC 0x20, alpha 0x10, EXIF 0x08, animation 0x02), 3 reserved bytes,
         // then the canvas width and height less one, 24-bit little-endian.
         let flags = (0x20 * u8::from(icc.is_some()))
             | (0x10 * u8::from(alpha_is_used))
-            | (0x08 * u8::from(exif.is_some()));
+            | (0x08 * u8::from(exif.is_some()))
+            | (0x02 * u8::from(animation.is_some()));
         let mut vp8x = vec![flags, 0, 0, 0];
         vp8x.extend_from_slice(&(buffer.width - 1).to_le_bytes()[..3]);
         vp8x.extend_from_slice(&(buffer.height - 1).to_le_bytes()[..3]);
         let mut chunks: Vec<([u8; 4], &[u8])> = vec![(*b"VP8X", &vp8x)];
         chunks.extend(icc.map(|icc| (*b"ICCP", icc)));
-        chunks.extend(alpha.as_deref().map(|alpha| (*b"ALPH", alpha)));
-        chunks.push((fourcc, &payload));
+        let mut frames = Vec::new();
+        if let Some(animation) = &animation {
+            chunks.push((*b"ANIM", animation));
+            for (picture, place, delay) in &pictures {
+                frames.push(picture.frame(*place, *delay)?);
+            }
+            chunks.extend(frames.iter().map(|frame| (*b"ANMF", frame.as_slice())));
+        } else {
+            chunks.extend(pictures.iter().flat_map(|(picture, ..)| picture.chunks()));
+        }
         chunks.extend(exif.map(|exif| (*b"EXIF", exif)));
         container(&chunks)
     }
+}
+
+/// The coded pixels of a still image or of a frame.
+struct Picture {
+    width: u32,
+    height: u32,
+    fourcc: [u8; 4],
+    payload: Vec<u8>,
+    /// The `ALPH` chunk of a lossy one with transparency.
+    alpha: Option<Vec<u8>>,
+    alpha_is_used: bool,
+}
+
+impl Picture {
+    fn chunks(&self) -> Vec<([u8; 4], &[u8])> {
+        let alpha = self.alpha.as_deref().map(|alpha| (*b"ALPH", alpha));
+        let mut chunks: Vec<_> = alpha.into_iter().collect();
+        chunks.push((self.fourcc, &self.payload));
+        chunks
+    }
+
+    /// An `ANMF` chunk: the place halved, the size less one and the time, all in 24 bits,
+    /// then a flag that the frame replaces what is there, alpha included.
+    fn frame(&self, [x, y]: [u32; 2], delay: u32) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        let delay = delay.min(0xFF_FFFF);
+        for value in [x / 2, y / 2, self.width - 1, self.height - 1, delay] {
+            out.extend_from_slice(&value.to_le_bytes()[..3]);
+        }
+        out.push(0x02);
+        push_chunks(&mut out, &self.chunks())?;
+        Ok(out)
+    }
+}
+
+/// Lossy when there is a quality.
+fn picture(buffer: &ImageBuffer, quality: Option<u8>) -> Result<Picture> {
+    let (width, height) = (buffer.width, buffer.height);
+    let rgba = buffer.to_format(PixelFormat::Rgba8)?;
+    let pixels = pack_argb(&rgba.data);
+    let alpha_is_used = pixels.iter().any(|pixel| pixel >> 24 != 255);
+    let (fourcc, payload, alpha) = match quality {
+        None => {
+            let payload = encode_vp8l(width, height, alpha_is_used, pixels)?;
+            (*b"VP8L", payload, None)
+        }
+        Some(quality) => {
+            let payload = vp8::encode(&rgba.data, width, height, quality)?;
+            let alpha = alpha_is_used
+                .then(|| encode_alpha(width, height, &pixels))
+                .transpose()?;
+            (*b"VP8 ", payload, alpha)
+        }
+    };
+    Ok(Picture {
+        width,
+        height,
+        fourcc,
+        payload,
+        alpha,
+        alpha_is_used,
+    })
 }
 
 /// The `ALPH` chunk of a lossy image: one byte that says "compressed, not filtered",
@@ -398,15 +473,22 @@ fn container(chunks: &[([u8; 4], &[u8])]) -> Result<Vec<u8>> {
     out.extend_from_slice(b"RIFF");
     out.extend_from_slice(&riff_size.to_le_bytes());
     out.extend_from_slice(b"WEBP");
+    push_chunks(&mut out, chunks)?;
+    Ok(out)
+}
+
+fn push_chunks(out: &mut Vec<u8>, chunks: &[([u8; 4], &[u8])]) -> Result<()> {
     for (fourcc, data) in chunks {
+        let length = u32::try_from(data.len())
+            .map_err(|_| Error::LimitExceeded("webp: payload too large"))?;
         out.extend_from_slice(fourcc);
-        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&length.to_le_bytes());
         out.extend_from_slice(data);
         if data.len() % 2 == 1 {
             out.push(0);
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -414,8 +496,8 @@ mod tests {
     use super::*;
     use crate::decoder::WebpDecoder;
     use primateria_core::{
-        ColorSpace, DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits,
-        Metadata, Object, PixelFormat,
+        DecodeContext, Decoder, EncodeOptions, Encoder, Image, ImageBuffer, Limits, Object,
+        PixelFormat,
     };
 
     fn object(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Object<'static> {
@@ -614,16 +696,12 @@ mod tests {
 
     #[test]
     fn pixel_data_size_mismatch_is_corrupt() {
-        let obj = Object::Image(Image {
-            buffer: ImageBuffer {
-                width: 2,
-                height: 2,
-                format: PixelFormat::Rgba8,
-                data: vec![0; 15],
-            },
-            color: ColorSpace::Srgb,
-            meta: Metadata::default(),
-        });
+        let obj = Object::Image(Image::new(ImageBuffer {
+            width: 2,
+            height: 2,
+            format: PixelFormat::Rgba8,
+            data: vec![0; 15],
+        }));
         let err = WebpEncoder
             .encode(&obj, &EncodeOptions::default())
             .unwrap_err();
@@ -635,16 +713,12 @@ mod tests {
 
     #[test]
     fn zero_dimension_is_corrupt() {
-        let obj = Object::Image(Image {
-            buffer: ImageBuffer {
-                width: 0,
-                height: 1,
-                format: PixelFormat::Rgba8,
-                data: Vec::new(),
-            },
-            color: ColorSpace::Srgb,
-            meta: Metadata::default(),
-        });
+        let obj = Object::Image(Image::new(ImageBuffer {
+            width: 0,
+            height: 1,
+            format: PixelFormat::Rgba8,
+            data: Vec::new(),
+        }));
         let err = WebpEncoder
             .encode(&obj, &EncodeOptions::default())
             .unwrap_err();

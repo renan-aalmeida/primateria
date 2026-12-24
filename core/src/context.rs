@@ -10,6 +10,7 @@ pub struct DecodeContext<'a> {
     limits: Limits,
     registry: Option<&'a Registry>,
     depth: u8,
+    first: bool,
 }
 
 impl<'a> DecodeContext<'a> {
@@ -20,6 +21,7 @@ impl<'a> DecodeContext<'a> {
             limits: *limits,
             registry: None,
             depth: 0,
+            first: false,
         }
     }
 
@@ -30,13 +32,27 @@ impl<'a> DecodeContext<'a> {
         }
     }
 
+    /// The same context for a caller with use for one picture only.
+    pub fn only_first(self) -> Self {
+        DecodeContext {
+            first: true,
+            ..self
+        }
+    }
+
+    /// Whether to read only the first picture of a file, and set
+    /// [`Image::more`](crate::Image::more) if another follows.
+    pub fn stops_at_first(&self) -> bool {
+        self.first
+    }
+
     /// The limits this decode must stay within.
     pub fn limits(&self) -> &Limits {
         &self.limits
     }
 
     /// Decodes `input` with the registered decoder for `id`, under the same
-    /// limits, one nesting level deeper.
+    /// limits, one nesting level deeper; of an image, the first picture.
     ///
     /// `LimitExceeded("nesting")` past depth 2; `UnsupportedFeature("nested
     /// image")` without a registry or without a decoder for `id`.
@@ -55,6 +71,7 @@ impl<'a> DecodeContext<'a> {
                 limits: self.limits,
                 registry: self.registry,
                 depth,
+                first: true,
             },
         )
     }

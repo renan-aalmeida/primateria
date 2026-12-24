@@ -13,7 +13,8 @@
 //! `Rgba8` with `ColorSpace::Srgb`. `meta.orientation` comes from the
 //! `Orientation` tag, with the pixels left as stored (an unreadable or
 //! out-of-range value reads as 1); `meta.icc` from `ICCProfile` and
-//! `meta.dpi` from `XResolution`/`YResolution`. Only the first IFD is read.
+//! `meta.dpi` from `XResolution`/`YResolution`. Pages after the first become the
+//! image's `sequence`.
 //!
 //! BigTIFF is identified by the probe but rejected by the decoder with
 //! `UnsupportedFeature("tiff: BigTIFF")`. 1/2/4/32-bit, signed and float

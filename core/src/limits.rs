@@ -18,7 +18,8 @@ pub struct Limits {
     pub max_input_bytes: usize,
     /// Largest image width or height, in pixels.
     pub max_dimension: u32,
-    /// Largest image area, width × height.
+    /// Largest image area, width × height. The frames or pages of a file may have 4
+    /// times this together.
     pub max_pixels: u64,
     /// Samples across all channels.
     pub max_audio_samples: u64,

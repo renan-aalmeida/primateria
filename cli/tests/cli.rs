@@ -201,6 +201,21 @@ fn convert_png_to_webp_with_to_flag() {
 }
 
 #[test]
+fn says_when_pictures_are_left_out() {
+    let gif = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/gif-animated.gif"
+    );
+    for (name, warns) in [("moving.jpg", true), ("moving.webp", false)] {
+        let out = TempPath::new(name);
+        let output = run(&["convert", gif, out.as_str()]);
+        assert_eq!(code(&output), 0, "{}", stderr(&output));
+        let warned = stderr(&output).contains("does not have all the pictures");
+        assert_eq!(warned, warns, "{}", stderr(&output));
+    }
+}
+
+#[test]
 fn webp_png_webp_roundtrip() {
     let png_path = TempPath::new("roundtrip.png");
     let webp_path = TempPath::new("roundtrip.webp");

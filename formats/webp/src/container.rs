@@ -49,7 +49,7 @@ impl<'a> Iterator for ChunkIter<'a> {
     }
 }
 
-/// The image bitstream of a still WebP file and what surrounds it.
+/// The image bitstream of a WebP file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Bitstream<'a> {
     /// `VP8L` payload; any `ALPH` chunk is ignored, as libwebp does.
@@ -59,11 +59,13 @@ pub(crate) enum Bitstream<'a> {
         vp8: &'a [u8],
         alpha: Option<&'a [u8]>,
     },
+    /// The `ANMF` chunks, which other chunks may stand between and follow.
+    Animation { plays: u32, frames: &'a [u8] },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Container<'a> {
-    /// Canvas size from `VP8X`; must equal the frame size.
+    /// Canvas size from `VP8X`; must equal the frame size of a still image.
     pub canvas: Option<(u32, u32)>,
     pub bitstream: Bitstream<'a>,
     /// Payload of the first `EXIF` chunk after the image chunk of a `VP8X` file.
@@ -72,15 +74,13 @@ pub(crate) struct Container<'a> {
     pub icc: Option<&'a [u8]>,
 }
 
-const ANIMATION_FLAG: u8 = 0x02;
-
 /// `Corrupt("webp: truncated riff header")` (< 12 bytes),
 /// `Corrupt("webp: not a riff container")`, `Corrupt("webp: not a webp container")`,
 /// `Corrupt("webp: truncated riff")` when `riff_size + 8 > input.len() || riff_size < 4`,
 /// `Corrupt("webp: truncated chunk header")`, `Corrupt("webp: truncated chunk")`,
 /// `Corrupt("webp: truncated vp8x")`, `Corrupt("webp: missing image chunk")`,
-/// `UnsupportedFeature("webp: animation")` for the VP8X animation flag, `ANIM` or `ANMF`.
-/// `XMP ` and unknown chunks are skipped. Chunks after the image chunk
+/// `XMP ` and unknown chunks are skipped, and the VP8X animation flag is not looked at:
+/// an `ANMF` chunk makes an animation. Chunks after the image chunk
 /// are only searched for `EXIF`, and only in `VP8X` files; a malformed one ends
 /// that search without an error.
 pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
@@ -104,9 +104,13 @@ pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
     let mut canvas = None;
     let mut alpha = None;
     let mut icc = None;
+    let mut plays = 0;
     let mut chunks = ChunkIter::new(body);
-    for chunk in chunks.by_ref() {
-        let chunk = chunk?;
+    loop {
+        let rest = chunks.rest;
+        let Some(chunk) = chunks.next().transpose()? else {
+            return Err(Error::Corrupt("webp: missing image chunk"));
+        };
         let bitstream = match &chunk.fourcc {
             b"VP8L" => Bitstream::Lossless(chunk.data),
             b"VP8 " => Bitstream::Lossy {
@@ -118,14 +122,18 @@ pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
                     .data
                     .first_chunk()
                     .ok_or(Error::Corrupt("webp: truncated vp8x"))?;
-                if header[0] & ANIMATION_FLAG != 0 {
-                    return Err(Error::UnsupportedFeature("webp: animation"));
-                }
-                let u24 = |b: &[u8]| b.iter().rev().fold(0u32, |v, &x| (v << 8) | u32::from(x));
                 canvas = Some((u24(&header[4..7]) + 1, u24(&header[7..10]) + 1));
                 continue;
             }
-            b"ANIM" | b"ANMF" => return Err(Error::UnsupportedFeature("webp: animation")),
+            b"ANIM" => {
+                // The background colour comes first, which viewers do not show.
+                plays = chunk.data.get(4..6).map_or(0, u24);
+                continue;
+            }
+            b"ANMF" => Bitstream::Animation {
+                plays,
+                frames: rest,
+            },
             b"ALPH" => {
                 alpha = alpha.or(Some(chunk.data));
                 continue;
@@ -150,7 +158,61 @@ pub(crate) fn parse(input: &[u8]) -> Result<Container<'_>> {
             icc: canvas.and(icc),
         });
     }
-    Err(Error::Corrupt("webp: missing image chunk"))
+}
+
+/// Little-endian; three bytes in most places, and never more.
+fn u24(bytes: &[u8]) -> u32 {
+    let bytes = bytes.iter().rev();
+    bytes.fold(0, |value, &b| value << 8 | u32::from(b))
+}
+
+/// An `ANMF` chunk: where a frame goes, for how long, and how it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Anmf<'a> {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub delay: u32,
+    /// Its rectangle becomes transparent before the next frame.
+    pub clears: bool,
+    pub over: bool,
+    pub bitstream: Bitstream<'a>,
+}
+
+impl<'a> Anmf<'a> {
+    pub(crate) fn parse(data: &'a [u8]) -> Result<Self> {
+        let (header, body) = data
+            .split_first_chunk::<16>()
+            .ok_or(Error::Corrupt("webp: truncated frame"))?;
+        let mut alpha = None;
+        let mut bitstream = None;
+        for chunk in ChunkIter::new(body) {
+            let chunk = chunk?;
+            match &chunk.fourcc {
+                b"VP8L" => bitstream = Some(Bitstream::Lossless(chunk.data)),
+                b"VP8 " => {
+                    let vp8 = chunk.data;
+                    bitstream = Some(Bitstream::Lossy { vp8, alpha });
+                }
+                b"ALPH" => alpha = alpha.or(Some(chunk.data)),
+                _ => {}
+            }
+            if bitstream.is_some() {
+                break;
+            }
+        }
+        Ok(Anmf {
+            x: u24(&header[..3]) * 2,
+            y: u24(&header[3..6]) * 2,
+            width: u24(&header[6..9]) + 1,
+            height: u24(&header[9..12]) + 1,
+            delay: u24(&header[12..15]),
+            clears: header[15] & 1 != 0,
+            over: header[15] & 2 == 0,
+            bitstream: bitstream.ok_or(Error::Corrupt("webp: missing image chunk"))?,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -274,22 +336,35 @@ mod tests {
     }
 
     #[test]
-    fn animation_is_unsupported() {
-        let header = vp8x(ANIMATION_FLAG, 4, 4);
-        for file in [
-            riff(&[(b"VP8X", &header), (b"VP8 ", b"frame")]),
-            riff(&[
-                (b"VP8X", &vp8x(0, 4, 4)),
-                (b"ANIM", &[0; 6]),
-                (b"ANMF", &[0; 16]),
-            ]),
-            riff(&[(b"ANMF", &[0; 16])]),
-        ] {
-            assert!(matches!(
-                parse(&file).unwrap_err(),
-                Error::UnsupportedFeature("webp: animation")
-            ));
-        }
+    fn animation_starts_at_its_first_frame() {
+        let mut frame = vec![1, 0, 0, 2, 0, 0, 3, 0, 0, 1, 0, 0, 40, 1, 0, 3];
+        frame.extend_from_slice(b"VP8L\x02\0\0\0ab");
+        let file = riff(&[
+            (b"VP8X", &vp8x(0x02, 6, 6)),
+            (b"ANIM", &[9, 9, 9, 9, 5, 0]),
+            (b"ANMF", &frame),
+            (b"EXIF", b"exif"),
+        ]);
+        let container = parse(&file).unwrap();
+        assert_eq!(container.canvas, Some((6, 6)));
+        assert_eq!(container.exif, Some(b"exif".as_slice()));
+        let Bitstream::Animation { plays: 5, frames } = container.bitstream else {
+            panic!("{:?}", container.bitstream);
+        };
+        let first = ChunkIter::new(frames).next().unwrap().unwrap();
+        let expected = Anmf {
+            x: 2,
+            y: 4,
+            width: 4,
+            height: 2,
+            delay: 296,
+            clears: true,
+            over: false,
+            bitstream: Bitstream::Lossless(b"ab"),
+        };
+        assert_eq!(Anmf::parse(first.data).unwrap(), expected);
+        assert!(Anmf::parse(&frame[..15]).is_err());
+        assert!(Anmf::parse(&frame[..16]).is_err());
     }
 
     #[test]

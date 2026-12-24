@@ -35,10 +35,10 @@
 //! ```
 
 pub use primateria_core::{
-    apply_orientation, exif, Audio, AudioBuffer, AudioMeta, Block, Class, ColorSpace, Confidence,
-    DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, FormatId, Image, ImageBuffer,
-    Inline, Limits, Metadata, Object, PixelFormat, Probe, Registry, Result, Samples, Subsampling,
-    Value,
+    apply_orientation, exif, Animation, Audio, AudioBuffer, AudioMeta, Block, Canvas, Class,
+    ColorSpace, Confidence, DecodeContext, Decoder, Dispose, Document, EncodeOptions, Encoder,
+    Error, FormatId, Frame, Image, ImageBuffer, Inline, Limits, Metadata, Object, PixelFormat,
+    Probe, Registry, Result, Samples, Sequence, Subsampling, Value,
 };
 
 /// Builds a `Registry` containing every format compiled into this build.

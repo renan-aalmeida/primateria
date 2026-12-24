@@ -1,7 +1,9 @@
-//! Encoder: one deterministic shape, baseline little-endian uncompressed TIFF.
+//! Encoder: one deterministic shape, baseline little-endian uncompressed TIFF, with an IFD
+//! for each page.
 
 use primateria_core::{
-    EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
+    EncodeOptions, Encoder, Error, Image, ImageBuffer, Metadata, Object, PixelFormat, Result,
+    Sequence,
 };
 
 const TAG_IMAGE_WIDTH: u16 = 256;
@@ -38,31 +40,54 @@ impl Encoder for TiffEncoder {
     /// `meta.icc` the `ICCProfile` tag; `meta.exif` is not written.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.image()?;
-        let format = match image.buffer.format {
-            PixelFormat::Gray8 => PixelFormat::Rgb8,
-            PixelFormat::GrayAlpha8 => PixelFormat::Rgba8,
-            other => other,
+        let pages: &[Image] = match &image.sequence {
+            Some(Sequence::Pages(pages)) => pages,
+            _ => &[],
         };
-        let buffer = image.buffer.to_format(format)?;
-        encode_image(
-            buffer.width,
-            buffer.height,
-            buffer.format,
-            &buffer.data,
-            &image.meta,
-        )
+        let mut out = b"II\x2A\0".to_vec();
+        // Where the offset of the next IFD goes.
+        let mut link = out.len();
+        push_u32(&mut out, 0);
+        for image in [image].into_iter().chain(pages) {
+            let format = match image.buffer.format {
+                PixelFormat::Gray8 => PixelFormat::Rgb8,
+                PixelFormat::GrayAlpha8 => PixelFormat::Rgba8,
+                other => other,
+            };
+            let buffer = image.buffer.to_format(format)?;
+            if out.len() % 2 == 1 {
+                out.push(0);
+            }
+            let start = u32::try_from(out.len()).map_err(|_| TOO_LARGE)?;
+            out[link..link + 4].copy_from_slice(&start.to_le_bytes());
+            link = push_page(
+                &mut out,
+                buffer.width,
+                buffer.height,
+                buffer.format,
+                &buffer.data,
+                &image.meta,
+            )?;
+        }
+        Ok(out)
     }
 }
 
+const TOO_LARGE: Error = Error::Corrupt("tiff: image too large");
+
+/// Writes an IFD, its data and the pixels at the end of `out`, whose length is even, and
+/// gives back where the offset of the next IFD goes.
+///
 /// `Corrupt("dimensions: zero")`, `Corrupt("tiff: image too large")` or
 /// `Corrupt("tiff: pixel data size mismatch")`.
-pub(crate) fn encode_image(
+fn push_page(
+    out: &mut Vec<u8>,
     width: u32,
     height: u32,
     format: PixelFormat,
     data: &[u8],
     meta: &Metadata,
-) -> Result<Vec<u8>> {
+) -> Result<usize> {
     if width == 0 || height == 0 {
         return Err(Error::Corrupt("dimensions: zero"));
     }
@@ -133,10 +158,11 @@ pub(crate) fn encode_image(
         ));
     }
 
-    // Header, IFD, then each out-of-line value on a word boundary, then the pixels.
-    let too_large = || Error::Corrupt("tiff: image too large");
-    let ifd_end = 8 + 2 + 12 * fields.len() as u32 + 4;
-    let mut data_end = ifd_end;
+    // The IFD, then each out-of-line value on a word boundary, then the pixels.
+    let too_large = || TOO_LARGE;
+    let start = u32::try_from(out.len()).map_err(|_| TOO_LARGE)?;
+    let ifd_end = start.checked_add(2 + 12 * fields.len() as u32 + 4);
+    let mut data_end = ifd_end.ok_or(TOO_LARGE)?;
     for field in &mut fields {
         if let Some(data) = &field.data {
             field.value = data_end;
@@ -146,19 +172,17 @@ pub(crate) fn encode_image(
     }
     fields[5].value = data_end;
     let total = data_end.checked_add(pixel_bytes).ok_or_else(too_large)?;
-    let mut out = Vec::with_capacity(total as usize);
+    out.reserve_exact((total - start) as usize);
 
-    out.extend_from_slice(b"II");
-    push_u16(&mut out, 42);
-    push_u32(&mut out, 8);
-    push_u16(&mut out, fields.len() as u16);
+    push_u16(out, fields.len() as u16);
     for field in &fields {
-        push_u16(&mut out, field.tag);
-        push_u16(&mut out, field.field_type);
-        push_u32(&mut out, field.count);
-        push_u32(&mut out, field.value);
+        push_u16(out, field.tag);
+        push_u16(out, field.field_type);
+        push_u32(out, field.count);
+        push_u32(out, field.value);
     }
-    push_u32(&mut out, 0);
+    let link = out.len();
+    push_u32(out, 0);
     for data in fields.iter().filter_map(|field| field.data.as_deref()) {
         out.extend_from_slice(data);
         if data.len() % 2 == 1 {
@@ -168,7 +192,7 @@ pub(crate) fn encode_image(
     out.extend_from_slice(data);
 
     debug_assert_eq!(out.len(), total as usize);
-    Ok(out)
+    Ok(link)
 }
 
 /// One IFD entry; `data` is a value too long for the 4-byte field, and
@@ -222,6 +246,16 @@ mod tests {
     use super::*;
     use crate::decoder::TiffDecoder;
     use primateria_core::{DecodeContext, Decoder, Image, Limits};
+
+    fn encode_image(
+        width: u32,
+        height: u32,
+        format: PixelFormat,
+        data: &[u8],
+        meta: &Metadata,
+    ) -> Result<usize> {
+        push_page(&mut Vec::new(), width, height, format, data, meta)
+    }
 
     fn encode_object(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Vec<u8> {
         let buffer = ImageBuffer::new(width, height, format, data).expect("buffer");

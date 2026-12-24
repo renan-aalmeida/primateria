@@ -1,8 +1,14 @@
-//! Single-shape GIF89a writer.
+//! GIF89a writer: a picture, or an animation of what each frame changes.
 
-use primateria_core::{EncodeOptions, Encoder, Error, ImageBuffer, Object, PixelFormat, Result};
+use std::ops::Range;
 
-use crate::{lzw, palette};
+use primateria_core::{
+    Animation, EncodeOptions, Encoder, Error, Frame, ImageBuffer, Object, PixelFormat, Result,
+    Sequence,
+};
+
+use crate::lzw;
+use crate::palette::{self, IndexedImage};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct GifEncoder;
@@ -10,17 +16,22 @@ pub struct GifEncoder;
 impl Encoder for GifEncoder {
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.image()?;
-        encode_image(&image.buffer)
+        let animation = match &image.sequence {
+            Some(Sequence::Animation(animation)) => Some(animation),
+            _ => None,
+        };
+        encode_image(&image.buffer, animation)
     }
 }
 
-/// Writes one deterministic GIF89a global-table frame.
+/// Writes a deterministic GIF89a file: `buffer` with the global table, then the frames of
+/// `animation`, each with a table of its own.
 ///
 /// `Corrupt("dimensions: zero")` for a zero axis;
 /// `LimitExceeded("gif: dimension")` above `u16::MAX`;
 /// `Corrupt("gif: pixel data size mismatch")` when `data.len()` does not match
 /// the format's expected size.
-pub(crate) fn encode_image(buffer: &ImageBuffer) -> Result<Vec<u8>> {
+pub(crate) fn encode_image(buffer: &ImageBuffer, animation: Option<&Animation>) -> Result<Vec<u8>> {
     let (width, height) = (buffer.width, buffer.height);
     if width == 0 || height == 0 {
         return Err(Error::Corrupt("dimensions: zero"));
@@ -36,12 +47,6 @@ pub(crate) fn encode_image(buffer: &ImageBuffer) -> Result<Vec<u8>> {
 
     let rgba = buffer.to_format(PixelFormat::Rgba8)?;
     let indexed = palette::index_pixels(&rgba.data);
-    debug_assert_eq!(
-        indexed.table.entries.len(),
-        usize::from(indexed.table.table_len)
-    );
-    let min_code_size = (indexed.table.size_field + 1).max(2);
-
     let mut out = Vec::new();
     out.extend_from_slice(b"GIF89a");
     out.extend_from_slice(&(width as u16).to_le_bytes());
@@ -53,16 +58,169 @@ pub(crate) fn encode_image(buffer: &ImageBuffer) -> Result<Vec<u8>> {
         out.extend_from_slice(entry);
     }
 
+    match animation {
+        Some(animation) => {
+            animation.check(width, height)?;
+            push_animation(&mut out, width, rgba.into_owned().data, indexed, animation)?;
+        }
+        None => push_picture(&mut out, [0, 0, width, height], &indexed, 0, 0, false),
+    }
+    out.push(0x3B);
+
+    Ok(out)
+}
+
+/// How a picture goes in its Graphic Control Extension: it stays, or its rectangle becomes
+/// transparent before the next.
+const KEEP: u8 = 1;
+const CLEAR: u8 = 2;
+
+/// The first picture is `canvas`, which `indexed` was made from; `animation` has the rest.
+///
+/// A GIF pixel is opaque or leaves what is there. So what a frame does not change is
+/// transparent, which also saves the table its colours. To make a pixel transparent again,
+/// the picture before is cleared, and both are then drawn whole.
+fn push_animation(
+    out: &mut Vec<u8>,
+    width: u32,
+    mut canvas: Vec<u8>,
+    indexed: IndexedImage,
+    animation: &Animation,
+) -> Result<()> {
+    if animation.plays != 1 {
+        // How often it repeats after the first time; 0 is for ever.
+        let repeats = animation.plays.saturating_sub(1).min(u32::from(u16::MAX)) as u16;
+        out.extend_from_slice(b"\x21\xFF\x0BNETSCAPE2.0\x03\x01");
+        out.extend_from_slice(&repeats.to_le_bytes());
+        out.push(0);
+    }
+    let whole = [0, 0, width, (canvas.len() / 4) as u32 / width];
+    let mut picture = (whole, indexed);
+    let mut delay = animation.delay;
+    let mut late = 0;
+    let mut local = false;
+    for next in animation.frames.iter().map(Some).chain([None]) {
+        let mut new = match next {
+            Some(frame) => {
+                frame
+                    .buffer
+                    .to_format(PixelFormat::Rgba8)?
+                    .into_owned()
+                    .data
+            }
+            None => Vec::new(),
+        };
+        let clears = next.is_some_and(|frame| {
+            let rows = rows(frame, width).zip(new.chunks_exact(frame.buffer.width as usize * 4));
+            rows.into_iter().any(|(range, new)| {
+                let pixels = canvas[range]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(new.as_chunks::<4>().0);
+                pixels
+                    .into_iter()
+                    .any(|(old, new)| is_opaque(old) && !is_opaque(new))
+            })
+        });
+        if clears && picture.0 != whole {
+            picture = (whole, palette::index_pixels(&canvas));
+        }
+        let dispose = if clears { CLEAR } else { KEEP };
+        push_picture(
+            out,
+            picture.0,
+            &picture.1,
+            hundredths(delay, &mut late),
+            dispose,
+            local,
+        );
+        local = true;
+
+        let Some(frame) = next else { break };
+        delay = frame.delay;
+        let buffer = &frame.buffer;
+        for (range, new) in rows(frame, width).zip(new.chunks_exact_mut(buffer.width as usize * 4))
+        {
+            let old = canvas[range].as_chunks_mut::<4>().0;
+            for (old, new) in old.iter_mut().zip(new.as_chunks_mut::<4>().0) {
+                let is_same = is_opaque(old) && is_opaque(new) && old[..3] == new[..3];
+                *old = *new;
+                if is_same {
+                    new[3] = 0;
+                }
+            }
+        }
+        picture = if clears {
+            (whole, palette::index_pixels(&canvas))
+        } else {
+            let mut indexed = palette::index_pixels(&new);
+            if indexed.colours == 256 {
+                // They all fit without the transparency.
+                let all = palette::index_pixels(&buffer.to_format(PixelFormat::Rgba8)?.data);
+                if all.colours == 256 && !all.has_transparency {
+                    indexed = all;
+                }
+            }
+            ([frame.x, frame.y, buffer.width, buffer.height], indexed)
+        };
+    }
+    Ok(())
+}
+
+/// As `palette::index_pixels` sees it.
+fn is_opaque(pixel: &[u8; 4]) -> bool {
+    pixel[3] >= 128
+}
+
+/// Where the rows of `frame` are in the bytes of an RGBA canvas `width` pixels wide.
+fn rows(frame: &Frame, width: u32) -> impl Iterator<Item = Range<usize>> {
+    let (row, length) = (width as usize * 4, frame.buffer.width as usize * 4);
+    let first = frame.y as usize * row + frame.x as usize * 4;
+    (0..frame.buffer.height as usize).map(move |y| first + y * row..first + y * row + length)
+}
+
+/// `delay` milliseconds in the hundredths of a second that GIF has. `late` is how far the
+/// frames so far ran short, which the next make up for.
+fn hundredths(delay: u32, late: &mut i64) -> u16 {
+    let exact = i64::from(delay) + *late;
+    // Browsers show a frame of 10 ms or less for 100 ms.
+    let least = if delay > 10 { 2 } else { 0 };
+    let hundredths = ((exact + 5) / 10).clamp(least, i64::from(u16::MAX));
+    *late = (exact - hundredths * 10).clamp(-5, 5);
+    hundredths as u16
+}
+
+/// A Graphic Control Extension and the picture at `[x, y, width, height]`, which the
+/// caller has checked are below 65536. Its table is written before it if `local`.
+fn push_picture(
+    out: &mut Vec<u8>,
+    place: [u32; 4],
+    indexed: &IndexedImage,
+    delay: u16,
+    dispose: u8,
+    local: bool,
+) {
+    let table = &indexed.table;
+    debug_assert_eq!(table.entries.len(), usize::from(table.table_len));
+
     out.extend_from_slice(&[0x21, 0xF9, 0x04]);
-    out.push(if indexed.has_transparency { 0x01 } else { 0x00 });
-    out.extend_from_slice(&[0x00, 0x00, indexed.transparent_index, 0x00]);
+    out.push(dispose << 2 | u8::from(indexed.has_transparency));
+    out.extend_from_slice(&delay.to_le_bytes());
+    out.extend_from_slice(&[indexed.transparent_index, 0x00]);
 
     out.push(0x2C);
-    out.extend_from_slice(&[0, 0, 0, 0]);
-    out.extend_from_slice(&(width as u16).to_le_bytes());
-    out.extend_from_slice(&(height as u16).to_le_bytes());
-    out.push(0x00);
+    for value in place {
+        out.extend_from_slice(&(value as u16).to_le_bytes());
+    }
+    if local {
+        out.push(0x80 | table.size_field);
+        out.extend_from_slice(table.entries.as_flattened());
+    } else {
+        out.push(0x00);
+    }
 
+    let min_code_size = (table.size_field + 1).max(2);
     out.push(min_code_size);
     let payload = lzw::encode(min_code_size, &indexed.indices);
     for chunk in payload.chunks(255) {
@@ -70,9 +228,6 @@ pub(crate) fn encode_image(buffer: &ImageBuffer) -> Result<Vec<u8>> {
         out.extend_from_slice(chunk);
     }
     out.push(0x00);
-    out.push(0x3B);
-
-    Ok(out)
 }
 
 #[cfg(test)]
@@ -92,7 +247,7 @@ mod tests {
     }
 
     fn encode(width: u32, height: u32, format: PixelFormat, data: Vec<u8>) -> Vec<u8> {
-        encode_image(&raw(width, height, format, &data)).expect("encode")
+        encode_image(&raw(width, height, format, &data), None).expect("encode")
     }
 
     fn decode_gif(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
@@ -247,11 +402,11 @@ mod tests {
     #[test]
     fn rejects_zero_dimensions() {
         assert!(matches!(
-            encode_image(&raw(0, 1, PixelFormat::Rgba8, &[])),
+            encode_image(&raw(0, 1, PixelFormat::Rgba8, &[]), None),
             Err(Error::Corrupt("dimensions: zero"))
         ));
         assert!(matches!(
-            encode_image(&raw(1, 0, PixelFormat::Rgba8, &[])),
+            encode_image(&raw(1, 0, PixelFormat::Rgba8, &[]), None),
             Err(Error::Corrupt("dimensions: zero"))
         ));
     }
@@ -259,11 +414,11 @@ mod tests {
     #[test]
     fn rejects_dimension_above_u16_max() {
         assert!(matches!(
-            encode_image(&raw(65_536, 1, PixelFormat::Rgba8, &[])),
+            encode_image(&raw(65_536, 1, PixelFormat::Rgba8, &[]), None),
             Err(Error::LimitExceeded("gif: dimension"))
         ));
         assert!(matches!(
-            encode_image(&raw(1, 65_536, PixelFormat::Rgba8, &[])),
+            encode_image(&raw(1, 65_536, PixelFormat::Rgba8, &[]), None),
             Err(Error::LimitExceeded("gif: dimension"))
         ));
     }
@@ -271,11 +426,11 @@ mod tests {
     #[test]
     fn rejects_pixel_data_size_mismatch() {
         assert!(matches!(
-            encode_image(&raw(2, 2, PixelFormat::Rgba8, &[0; 15])),
+            encode_image(&raw(2, 2, PixelFormat::Rgba8, &[0; 15]), None),
             Err(Error::Corrupt("gif: pixel data size mismatch"))
         ));
         assert!(matches!(
-            encode_image(&raw(1, 1, PixelFormat::Rgb8, &[0; 2])),
+            encode_image(&raw(1, 1, PixelFormat::Rgb8, &[0; 2]), None),
             Err(Error::Corrupt("gif: pixel data size mismatch"))
         ));
     }

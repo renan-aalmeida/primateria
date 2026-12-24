@@ -39,7 +39,14 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
                     "--sheet applies to XLSX and ODS input, and to documents that become data",
                 ));
             } else {
-                registry.convert_from(&bytes, source, target, &Limits::default(), &options)?
+                let limits = Limits::default();
+                let (converted, more) =
+                    registry.convert_reporting(&bytes, source, target, &limits, &options)?;
+                if more {
+                    let (input, output) = (input.display(), output.display());
+                    eprintln!("warning: {output} does not have all the pictures of {input}");
+                }
+                converted
             };
             std::fs::write(&output, &converted)?;
             Ok(0)

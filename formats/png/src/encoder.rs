@@ -3,7 +3,8 @@ use miniz_oxide::deflate::core::{
     compress_to_output, deflate_flags, CompressorOxide, TDEFLFlush, TDEFLStatus,
 };
 use primateria_core::{
-    EncodeOptions, Encoder, Error, ImageBuffer, Metadata, Object, PixelFormat, Result,
+    Animation, EncodeOptions, Encoder, Error, Frame, ImageBuffer, Metadata, Object, PixelFormat,
+    Result, Sequence,
 };
 
 use crate::chunk::write_chunk;
@@ -31,10 +32,22 @@ impl Encoder for PngEncoder {
     /// `meta.icc` goes into `iCCP`, `meta.dpi` into `pHYs` and `meta.exif`
     /// into `eXIf`. An RGB profile keeps grey pixels in an RGB colour type; a
     /// grey profile on colour pixels, or any other colour space, is not written.
+    ///
+    /// An animation makes an APNG, whose first frame is all that other readers show.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let image = obj.image()?;
         let buffer = image.buffer.to_format(PixelFormat::Rgba8)?;
-        encode_rgba8(buffer.width, buffer.height, &buffer.data, &image.meta)
+        let animation = match &image.sequence {
+            Some(Sequence::Animation(animation)) => Some(animation),
+            _ => None,
+        };
+        encode_rgba8(
+            buffer.width,
+            buffer.height,
+            &buffer.data,
+            &image.meta,
+            animation,
+        )
     }
 }
 
@@ -44,6 +57,7 @@ pub(crate) fn encode_rgba8(
     height: u32,
     data: &[u8],
     meta: &Metadata,
+    animation: Option<&Animation>,
 ) -> Result<Vec<u8>> {
     let expected = ImageBuffer::expected_len(width, height, PixelFormat::Rgba8)
         .ok_or(Error::Corrupt("png: pixel data size mismatch"))?;
@@ -51,7 +65,22 @@ pub(crate) fn encode_rgba8(
         return Err(Error::Corrupt("png: pixel data size mismatch"));
     }
 
-    let (mut colour_type, mut channels) = colour_type(data);
+    let mut frames = Vec::new();
+    if let Some(animation) = animation {
+        animation.check(width, height)?;
+        for frame in &animation.frames {
+            frames.push((frame, frame.buffer.to_format(PixelFormat::Rgba8)?));
+        }
+    }
+    let (mut colour_type, mut channels) =
+        frames.iter().fold(colour_type(data), |both, (_, buffer)| {
+            match colour_type(&buffer.data) {
+                one if one.0 | both.0 == both.0 => both,
+                one if one.0 | both.0 == one.0 => one,
+                // Grey with transparency and opaque colours.
+                _ => (6, &[0, 1, 2, 3]),
+            }
+        });
     let grey = colour_type & 2 == 0;
     let icc = match meta.icc_colour_space().as_ref() {
         Some(b"RGB ") => {
@@ -67,13 +96,19 @@ pub(crate) fn encode_rgba8(
         Some(b"GRAY") if grey => meta.icc.as_deref(),
         _ => None,
     };
-    let mut pixels = Vec::with_capacity(data.len() / 4 * channels.len());
-    for pixel in data.chunks_exact(4) {
-        pixels.extend(channels.iter().map(|&c| pixel[c]));
-    }
-    let row_len = width as usize * channels.len();
-    let filtered = filter_stream(&pixels, row_len, height as usize, channels.len());
-    let compressed = compress(&filtered);
+    let stream = |width: u32, height: u32, data: &[u8]| {
+        let mut pixels = Vec::with_capacity(data.len() / 4 * channels.len());
+        for pixel in data.chunks_exact(4) {
+            pixels.extend(channels.iter().map(|&c| pixel[c]));
+        }
+        let row_len = width as usize * channels.len();
+        compress(&filter_stream(
+            &pixels,
+            row_len,
+            height as usize,
+            channels.len(),
+        ))
+    };
 
     let mut ihdr = [0u8; 13];
     ihdr[..4].copy_from_slice(&width.to_be_bytes());
@@ -102,9 +137,43 @@ pub(crate) fn encode_rgba8(
     if let Some(exif) = meta.exif.as_deref() {
         write_chunk(&mut out, *b"eXIf", exif)?;
     }
-    write_chunk(&mut out, *b"IDAT", &compressed)?;
+    if let Some(animation) = animation {
+        let count = frames.len() as u32 + 1;
+        let control = [count.to_be_bytes(), animation.plays.to_be_bytes()].concat();
+        write_chunk(&mut out, *b"acTL", &control)?;
+        let control = frame_control(0, [width, height, 0, 0], animation.delay);
+        write_chunk(&mut out, *b"fcTL", &control)?;
+    }
+    write_chunk(&mut out, *b"IDAT", &stream(width, height, data))?;
+    // `fcTL` and `fdAT` chunks are numbered together.
+    for (number, (frame, buffer)) in (1u32..).step_by(2).zip(&frames) {
+        let &&Frame { x, y, delay, .. } = frame;
+        let control = frame_control(number, [buffer.width, buffer.height, x, y], delay);
+        write_chunk(&mut out, *b"fcTL", &control)?;
+        let mut data = (number + 1).to_be_bytes().to_vec();
+        data.extend(stream(buffer.width, buffer.height, &buffer.data));
+        write_chunk(&mut out, *b"fdAT", &data)?;
+    }
     write_chunk(&mut out, *b"IEND", &[])?;
     Ok(out)
+}
+
+/// The data of an `fcTL` chunk for a frame at `[width, height, x, y]` that replaces what is
+/// there and stays.
+fn frame_control(number: u32, place: [u32; 4], delay: u32) -> Vec<u8> {
+    // Milliseconds as a fraction of two 16-bit numbers.
+    let (mut time, mut parts) = (delay, 1000u16);
+    while time > u32::from(u16::MAX) && parts > 1 {
+        time /= 10;
+        parts /= 10;
+    }
+    let time = time.min(u32::from(u16::MAX)) as u16;
+    let mut data = number.to_be_bytes().to_vec();
+    data.extend(place.iter().flat_map(|value| value.to_be_bytes()));
+    data.extend(time.to_be_bytes());
+    data.extend(parts.to_be_bytes());
+    data.extend([0, 0]);
+    data
 }
 
 /// The PNG colour type for RGBA `data` and the RGBA channels it keeps:

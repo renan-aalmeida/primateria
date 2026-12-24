@@ -1,11 +1,21 @@
-//! TIFF decoder: validation, limits, strip and tile geometry and RGBA assembly.
+//! TIFF decoder: validation, limits, pages, strip and tile geometry and RGBA assembly.
 
-use primateria_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Object, Result};
+use std::collections::HashSet;
+
+use primateria_core::{
+    DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, Result, Sequence,
+};
 
 use crate::header;
 use crate::raster::{self, PaletteMap, Photometric, YCbCr};
 use crate::tags::{self, Ifd};
 
+/// How many times `Limits::max_pixels` the pages of one file may have together.
+const PAGES: u64 = 4;
+
+/// Decodes the first image of a file and the pages after it. Smaller copies of a page and
+/// masks (`NewSubfileType` 1 and 4) are passed over. A page that cannot be read, after the
+/// first, ends the document and sets [`Image::more`].
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TiffDecoder;
 
@@ -18,46 +28,93 @@ impl Decoder for TiffDecoder {
             return Err(Error::UnsupportedFeature("tiff: BigTIFF"));
         }
         let ifd = Ifd::parse(input, parsed.order, parsed.first_ifd)?;
-        let info = read_info(&ifd)?;
-        limits.check_dimensions(info.width, info.height)?;
-        if info.tiled {
-            limits.check_dimensions(info.chunk_width, info.chunk_height)?;
-        }
+        let mut image = decode_page(input, parsed.order, &ifd, limits)?;
 
-        let total = u64::from(info.width)
-            .checked_mul(u64::from(info.height))
-            .and_then(|pixels| pixels.checked_mul(4))
-            .ok_or(Error::Corrupt("tiff: image too large"))?;
-        let mut out = vec![0u8; raster::to_usize(total)?];
-
-        let across = chunk_count(info.width, info.chunk_width);
-        let down = chunk_count(info.height, info.chunk_height);
-        let mut position = 0usize;
-        for chunk_row in 0..down {
-            for chunk_col in 0..across {
-                // Both origins lie inside the image, so they fit a u32.
-                let x0 = (chunk_col * u64::from(info.chunk_width)) as u32;
-                let y0 = (chunk_row * u64::from(info.chunk_height)) as u32;
-                decode_chunk(input, &info, parsed.order, position, x0, y0, &mut out)?;
-                position += 1;
+        let mut pages = Vec::new();
+        let mut pixels = image.buffer.pixel_count();
+        let mut seen = HashSet::from([parsed.first_ifd]);
+        let mut next = ifd.next;
+        while next != 0 && seen.insert(next) {
+            let Ok(ifd) = Ifd::parse(input, parsed.order, next) else {
+                image.more = true;
+                break;
+            };
+            next = ifd.next;
+            if matches!(ifd.scalar_u32(tags::NEW_SUBFILE_TYPE), Ok(Some(kind)) if kind & 5 != 0) {
+                continue;
+            }
+            if ctx.stops_at_first() {
+                image.more = true;
+                break;
+            }
+            match decode_page(input, parsed.order, &ifd, limits) {
+                Ok(page) => {
+                    pixels += page.buffer.pixel_count();
+                    if pixels > limits.max_pixels.saturating_mul(PAGES) {
+                        return Err(Error::LimitExceeded("pixels"));
+                    }
+                    pages.push(page);
+                }
+                Err(error @ Error::LimitExceeded(_)) => return Err(error),
+                Err(_) => {
+                    image.more = true;
+                    break;
+                }
             }
         }
-
-        let mut image = Image::new(ImageBuffer::rgba8(info.width, info.height, out)?);
-        // Ancillary: an unreadable or out-of-range Orientation reads as 1.
-        image.meta.orientation = match ifd.scalar_u32(tags::ORIENTATION) {
-            Ok(None) => None,
-            Ok(Some(value @ 1..=8)) => Some(value as u8),
-            _ => Some(1),
-        };
-        // Also ancillary: unreadable tags read as no profile and no DPI.
-        image.meta.icc = match ifd.bytes(tags::ICC_PROFILE) {
-            Ok(Some(profile)) if !profile.is_empty() => Some(profile.to_vec()),
-            _ => None,
-        };
-        image.meta.dpi = resolution_dpi(&ifd);
+        if !pages.is_empty() {
+            image.sequence = Some(Sequence::Pages(pages));
+        }
         Ok(Object::Image(image))
     }
+}
+
+/// The image of one IFD.
+fn decode_page(
+    input: &[u8],
+    order: header::ByteOrder,
+    ifd: &Ifd<'_>,
+    limits: &Limits,
+) -> Result<Image> {
+    let info = read_info(ifd)?;
+    limits.check_dimensions(info.width, info.height)?;
+    if info.tiled {
+        limits.check_dimensions(info.chunk_width, info.chunk_height)?;
+    }
+
+    let total = u64::from(info.width)
+        .checked_mul(u64::from(info.height))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or(Error::Corrupt("tiff: image too large"))?;
+    let mut out = vec![0u8; raster::to_usize(total)?];
+
+    let across = chunk_count(info.width, info.chunk_width);
+    let down = chunk_count(info.height, info.chunk_height);
+    let mut position = 0usize;
+    for chunk_row in 0..down {
+        for chunk_col in 0..across {
+            // Both origins lie inside the image, so they fit a u32.
+            let x0 = (chunk_col * u64::from(info.chunk_width)) as u32;
+            let y0 = (chunk_row * u64::from(info.chunk_height)) as u32;
+            decode_chunk(input, &info, order, position, x0, y0, &mut out)?;
+            position += 1;
+        }
+    }
+
+    let mut image = Image::new(ImageBuffer::rgba8(info.width, info.height, out)?);
+    // Ancillary: an unreadable or out-of-range Orientation reads as 1.
+    image.meta.orientation = match ifd.scalar_u32(tags::ORIENTATION) {
+        Ok(None) => None,
+        Ok(Some(value @ 1..=8)) => Some(value as u8),
+        _ => Some(1),
+    };
+    // Also ancillary: unreadable tags read as no profile and no DPI.
+    image.meta.icc = match ifd.bytes(tags::ICC_PROFILE) {
+        Ok(Some(profile)) if !profile.is_empty() => Some(profile.to_vec()),
+        _ => None,
+    };
+    image.meta.dpi = resolution_dpi(ifd);
+    Ok(image)
 }
 
 /// `XResolution` and `YResolution` in `ResolutionUnit` 2 (inch, the default)

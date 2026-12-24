@@ -237,24 +237,24 @@ fn alph_size_mismatch_is_corrupt() {
 }
 
 #[test]
-fn animation_is_unsupported() {
-    let real = fixture("webp-animated-16x16.webp");
+fn a_still_image_flagged_as_animation_decodes() {
     let frame = fixture("webp-lossy-q50-1x1.webp");
     let flagged = riff(&[
         (b"VP8X", &vp8x(0x02, 1, 1)),
         (b"VP8 ", chunk(&frame, b"VP8 ")),
     ]);
-    let chunks_only = riff(&[
+    assert_matches_oracle(&frame, "still");
+    assert_eq!(decode(&flagged).unwrap(), decode(&frame).unwrap());
+}
+
+#[test]
+fn an_animation_without_a_whole_frame_is_corrupt() {
+    let empty = riff(&[
         (b"VP8X", &vp8x(0, 1, 1)),
         (b"ANIM", &[0; 6]),
         (b"ANMF", &[0; 24]),
     ]);
-    for file in [real, flagged, chunks_only] {
-        assert!(matches!(
-            decode(&file),
-            Err(Error::UnsupportedFeature("webp: animation"))
-        ));
-    }
+    assert!(matches!(decode(&empty), Err(Error::Corrupt(_))));
 }
 
 #[test]

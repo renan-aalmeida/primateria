@@ -454,6 +454,8 @@ fn pictures_have_the_size_their_document_says() {
         Block::Paragraph(vec![picture])
     };
     let blocks = vec![
+        // With text: pictures alone have a page each, without margins.
+        Block::Paragraph(vec![Inline::Text("Sizes".into())]),
         sized(Some(100), None),
         sized(None, Some(40)),
         sized(Some(40), Some(100)),
@@ -463,9 +465,16 @@ fn pictures_have_the_size_their_document_says() {
     for size in ["75 0 0 37.5", "60 0 0 30", "30 0 0 75", "451.28 0 0 4.51"] {
         assert!(content.contains(&format!("q {size} ")), "{size}: {content}");
     }
-    let alone = write(&document(vec![sized(Some(100), None)])).unwrap();
+    let alone = write(&document(vec![
+        sized(Some(100), None),
+        sized(Some(40), Some(100)),
+    ]))
+    .unwrap();
+    assert_eq!(pages(&alone), 2);
     let alone = String::from_utf8_lossy(&alone).into_owned();
-    assert!(alone.contains("q 75 0 0 37.5 "), "{alone}");
+    for size in ["75 0 0 37.5", "30 0 0 75"] {
+        assert!(alone.contains(&format!("q {size} ")), "{size}: {alone}");
+    }
 }
 
 #[test]

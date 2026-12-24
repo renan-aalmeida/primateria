@@ -16,12 +16,12 @@ Thirteen image formats decode into the IR and encode from it, and SVG and HEIC d
 
 | Format | Decode | Encode |
 |---|---|---|
-| PNG | every colour type at bit depth 1/2/4/8/16, `tRNS`, Adam7; 16-bit reduced to 8 | 8-bit gray, gray+alpha, RGB or RGBA, non-interlaced, per-row filters |
+| PNG | every colour type at bit depth 1/2/4/8/16, `tRNS`, Adam7; 16-bit reduced to 8; APNG | 8-bit gray, gray+alpha, RGB or RGBA, non-interlaced, per-row filters; an animation as an APNG |
 | JPEG | baseline and extended (`SOF1`) sequential, interleaved or not; progressive (`SOF2`); restart markers | baseline, chroma 4:4:4, 4:2:2 or 4:2:0 (default 4:4:4), quality 1–100 (default 90), alpha composited onto a background (default white) |
-| WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; still images | lossless `VP8L`; lossy `VP8` when a quality (1–100, on libwebp's scale) is given, alpha kept exactly in `ALPH`; a JPEG or HEIC becomes a lossy one of quality 80 unless told otherwise |
+| WebP | lossless `VP8L`, lossy `VP8`, extended `VP8X` with `ALPH`; animations | lossless `VP8L`; lossy `VP8` when a quality (1–100, on libwebp's scale) is given, alpha kept exactly in `ALPH`; a JPEG or HEIC becomes a lossy one of quality 80 unless told otherwise |
 | BMP | 1/4/8/16/24/32 bpp, RLE4/RLE8, bitfields; `BI_JPEG`/`BI_PNG` payloads | 32-bpp `BITMAPV4HEADER` |
-| GIF | GIF87a/GIF89a, first frame | one GIF89a frame, ≤ 256 colours |
-| TIFF | classic strips or tiles, chunky or planar, 8/16-bit, none/LZW/PackBits/Deflate, predictor 2, YCbCr | uncompressed baseline RGB/RGBA |
+| GIF | GIF87a/GIF89a, every frame | GIF89a, ≤ 256 colours in each frame |
+| TIFF | classic strips or tiles, chunky or planar, 8/16-bit, none/LZW/PackBits/Deflate, predictor 2, YCbCr; every page | uncompressed baseline RGB/RGBA, every page |
 | ICO / CUR | the best entry: PNG, or DIB at 1/4/8/24/32 bpp | one 32-bpp DIB entry, up to 256×256 |
 | ICNS (`.icns`) | the largest icon in the file: PNG, or 24-bit pixels with their mask (`is32` to `it32`, `ARGB`). Icons that are JPEG 2000 or have fewer than 256 colours are skipped, and `UnsupportedFeature` when there are no others | one PNG icon. The image must be square and 16, 32, 64, 128, 256, 512 or 1024 pixels a side, or it is `UnsupportedFeature` |
 | PNM | P1–P7 (PBM, PGM, PPM, PAM), maxval up to 65535 | P5/P6, or P7 (PAM) when alpha isn't all 255 |
@@ -149,13 +149,13 @@ Every document format decodes to a tree of blocks (paragraphs, headings, lists, 
 
 ## Not present yet
 
-- No animation: GIF decodes its first frame, APNG its default image, animated WebP is `UnsupportedFeature`, and nothing writes animation.
+- Animations stay animated among GIF, PNG and WebP, and the pages of a TIFF stay in TIFF and PDF. Any other output has the first picture only, and `prima` warns of it. GIF counts time in hundredths of a second, so delays are rounded to that.
 - The IR is 8 bits per channel: 16-bit PNG, TIFF and PNM input is reduced to 8 bits, and nothing encodes 16-bit.
 - No colour-space conversion: ICC profiles pass through untouched. TIFF doesn't keep EXIF, and GIF, ICO, PNM, QOI and TGA keep no metadata.
 - No BigTIFF, CMYK, or JPEG-compressed TIFF; no arithmetic-coded, 12-bit, lossless or hierarchical JPEG.
 - No AVIF or JPEG XL, and no HEIC encoding. SVG is drawn without text, filters or patterns: a file that shows any is refused. PSD gives its composite image only, never layers, and no CMYK.
 - No BMP output other than 32-bpp V4.
-- No conversion across classes but image to PDF, data to a document and the tables of a document to data: an image never becomes audio, data or another document, and the pages of a PDF never become images. One image makes one PDF; several are not joined.
+- No conversion across classes but image to PDF, data to a document and the tables of a document to data: an image never becomes audio, data or another document, and the pages of a PDF never become images. One file makes one PDF; several are not joined.
 - No Vorbis, Opus or AAC encoding, no psychoacoustic model in the MP3 encoder, and no HE-AAC or WMA. No resampling, channel remixing or bit-depth conversion. Album covers are not kept, nor are the APEv2 tags of an MP3.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8, UTF-16 with a BOM and, for CSV, TSV, plain text, SRT and HTML, Windows-1252.
 - HTML's `<meta charset>` is not followed: a page is UTF-8, UTF-16 with a BOM, or else Windows-1252; no GitHub extensions but tables (no task lists, strikethrough or autolinked URLs); raw HTML in Markdown is escaped, never passed through; no Chinese, Japanese, Korean, Arabic, Hebrew or Indic text when writing a PDF, and no lists drawn as shapes, forms' structure or OCR when reading one; no writing of DOC, XLS, PPTX, ODP, MOBI, notebooks or e-mail; the Office formats carry no formulas or styles beyond the ones above; pictures in RTF, DOC, MOBI and PDF files are not read; tables lose nesting, and the width of columns.

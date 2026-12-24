@@ -1,9 +1,10 @@
 use primateria_core::{
-    exif, DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, PixelFormat, Result,
+    exif, Canvas, DecodeContext, Decoder, Dispose, Error, Frame, Image, ImageBuffer, Limits,
+    Object, PixelFormat, Result,
 };
 
 use crate::bitreader::BitReader;
-use crate::container::{self, Bitstream};
+use crate::container::{self, Anmf, Bitstream, ChunkIter};
 use crate::huffman::{read_huffman_code, HuffmanCode};
 use crate::transforms::{accumulate_palette, ArgbImage, Transform};
 use crate::{alpha, vp8};
@@ -20,24 +21,22 @@ impl Decoder for WebpDecoder {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
         let container = container::parse(input)?;
-        let (width, height, bytes) = match container.bitstream {
-            Bitstream::Lossless(stream) => decode_lossless(stream, limits)?,
-            Bitstream::Lossy { vp8, alpha } => {
-                let frame = vp8::decode(vp8, limits)?;
-                let mut rgba = frame.to_rgba();
-                if let Some(chunk) = alpha {
-                    alpha::apply(chunk, frame.width, frame.height, limits, &mut rgba)?;
+        let mut image = match container.bitstream {
+            Bitstream::Animation { plays, frames } => {
+                let canvas = container
+                    .canvas
+                    .ok_or(Error::Corrupt("webp: animation without a canvas"))?;
+                decode_animation(canvas, plays, frames, ctx)?
+            }
+            still => {
+                let buffer = decode_still(still, limits)?;
+                let size = (buffer.width, buffer.height);
+                if container.canvas.is_some_and(|canvas| canvas != size) {
+                    return Err(Error::Corrupt("webp: canvas size mismatch"));
                 }
-                (frame.width, frame.height, rgba)
+                Image::new(buffer)
             }
         };
-        if container
-            .canvas
-            .is_some_and(|canvas| canvas != (width, height))
-        {
-            return Err(Error::Corrupt("webp: canvas size mismatch"));
-        }
-        let mut image = Image::new(ImageBuffer::rgba8(width, height, bytes)?);
         image.meta.icc = container.icc.map(<[u8]>::to_vec);
         if let Some(blob) = container.exif {
             image.meta.orientation = exif::orientation(blob);
@@ -45,6 +44,74 @@ impl Decoder for WebpDecoder {
         }
         Ok(Object::Image(image))
     }
+}
+
+fn decode_still(bitstream: Bitstream<'_>, limits: &Limits) -> Result<ImageBuffer> {
+    let (width, height, bytes) = match bitstream {
+        Bitstream::Lossless(stream) => decode_lossless(stream, limits)?,
+        Bitstream::Lossy { vp8, alpha } => {
+            let frame = vp8::decode(vp8, limits)?;
+            let mut rgba = frame.to_rgba();
+            if let Some(chunk) = alpha {
+                alpha::apply(chunk, frame.width, frame.height, limits, &mut rgba)?;
+            }
+            (frame.width, frame.height, rgba)
+        }
+        Bitstream::Animation { .. } => return Err(Error::Corrupt("webp: missing image chunk")),
+    };
+    ImageBuffer::rgba8(width, height, bytes)
+}
+
+/// The pictures of the `ANMF` chunks in `frames`. One that cannot be read, after the first,
+/// ends the animation and sets `Image::more`.
+fn decode_animation(
+    (width, height): (u32, u32),
+    plays: u32,
+    frames: &[u8],
+    ctx: &DecodeContext<'_>,
+) -> Result<Image> {
+    let limits = ctx.limits();
+    let mut canvas = Canvas::new(width, height, limits)?;
+    let mut draw = |data: &[u8]| {
+        let frame = Anmf::parse(data)?;
+        let buffer = decode_still(frame.bitstream, limits)?;
+        if (buffer.width, buffer.height) != (frame.width, frame.height) {
+            return Err(Error::Corrupt("webp: frame size mismatch"));
+        }
+        let dispose = match frame.clears {
+            true => Dispose::Clear,
+            false => Dispose::Keep,
+        };
+        let (over, picture) = (
+            frame.over,
+            Frame {
+                x: frame.x,
+                y: frame.y,
+                delay: frame.delay,
+                buffer,
+            },
+        );
+        canvas.draw(picture, over, dispose)
+    };
+    let mut more = false;
+    let chunks = ChunkIter::new(frames).map_while(Result::ok);
+    for (at, chunk) in chunks.filter(|c| c.fourcc == *b"ANMF").enumerate() {
+        if at > 0 && ctx.stops_at_first() {
+            more = true;
+            break;
+        }
+        match draw(chunk.data) {
+            Ok(()) => {}
+            Err(Error::Corrupt(_) | Error::UnsupportedFeature(_)) if at > 0 => {
+                more = true;
+                break;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    let mut image = canvas.finish(plays)?;
+    image.more = more;
+    Ok(image)
 }
 
 /// A `VP8L` chunk payload to RGBA bytes.

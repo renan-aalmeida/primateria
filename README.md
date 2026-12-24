@@ -49,7 +49,7 @@ A file converts to any format of its own class that has an encoder, and an image
 
 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md)**.
 
-**Not there yet:** animation, 16-bit output, AVIF, JPEG XL, Vorbis and Opus encoding, resampling, YAML tags and most conversions across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
+**Not there yet:** 16-bit output, AVIF, JPEG XL, Vorbis and Opus encoding, resampling, YAML tags and most conversions across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
 
 ## Quick start
 
@@ -214,7 +214,7 @@ HEIC reads as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 |---|---|
 | you embed conversion in an app, a service or a web page and want one small API for images, audio, data and documents | speed is the point for images: `image` and Pillow decode them 1.2–1.3× faster on average, JPEG about 3× |
 | the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 5–12× slower to write than with `image`, for smaller files |
-| you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, animation, 16-bit images, AVIF or JPEG XL |
+| you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, 16-bit images, AVIF or JPEG XL |
 
 ## Architecture
 
@@ -268,7 +268,7 @@ The workspace has 49 crates at version `0.2.1`, edition 2021; all but `primateri
 | **Depth** | done | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
 | **Classes** | done | Audio, data and documents next to images, each converting within its class. See the [CHANGELOG](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md) |
 | **Fidelity** | in progress | Done: ICC, EXIF and DPI passthrough (PNG, JPEG, TIFF, WebP, BMP). To do: 16-bit and interlaced PNG encode, streaming and tiled decode |
-| **Modern** | later | Animation; a decision on AVIF and JPEG XL (skip them, or use FFI) |
+| **Modern** | in progress | Done: animation (GIF, PNG, WebP). To do: a decision on AVIF and JPEG XL (skip them, or use FFI) |
 
 > Phases may move: this is a roadmap, not a promise.
 

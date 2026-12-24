@@ -4,6 +4,7 @@ use primateria_core::{Error, Result};
 
 use crate::header::{self, ByteOrder, HEADER_LEN};
 
+pub(crate) const NEW_SUBFILE_TYPE: u16 = 254;
 pub(crate) const IMAGE_WIDTH: u16 = 256;
 pub(crate) const IMAGE_LENGTH: u16 = 257;
 pub(crate) const BITS_PER_SAMPLE: u16 = 258;
@@ -60,6 +61,8 @@ pub(crate) struct Ifd<'a> {
     input: &'a [u8],
     order: ByteOrder,
     entries: Vec<Entry>,
+    /// The offset of the next IFD; 0 after the last.
+    pub(crate) next: u32,
 }
 
 impl<'a> Ifd<'a> {
@@ -119,13 +122,12 @@ impl<'a> Ifd<'a> {
             });
         }
 
-        // The trailing next-IFD pointer is read and discarded: only the first
-        // IFD is decoded and later pages are ignored.
-        let _ = header::read_u32(input, offset + 2 + count * 12, order)?;
+        let next = header::read_u32(input, offset + 2 + count * 12, order)?;
         Ok(Ifd {
             input,
             order,
             entries,
+            next,
         })
     }
 

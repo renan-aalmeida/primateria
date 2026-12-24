@@ -48,8 +48,9 @@ fn font(style: Style) -> usize {
 /// the document says, or else 96 pixels an inch, or smaller to fit; a JPEG file is
 /// not compressed again. Pictures of other kinds are only their alternative text.
 /// An image elsewhere becomes a link to its address showing its alternative text,
-/// as images are not fetched. A document that is only a picture has a page without
-/// margins, on its side if the picture is wide, with the picture in the middle.
+/// as images are not fetched. A document that is only pictures, each a paragraph, has
+/// a page without margins for each, on its side if the picture is wide, with the
+/// picture in the middle.
 ///
 /// Left out are the titles of links and images, the alternative text of the
 /// pictures shown, and the language of code.
@@ -63,8 +64,8 @@ impl Encoder for PdfEncoder {
     /// `ClassMismatch` unless a document. Options are ignored.
     fn encode(&self, obj: &Object<'_>, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let blocks = &obj.document()?.blocks;
-        if let Some((picture, size)) = only_picture(blocks) {
-            return Ok(picture_page(&picture, size));
+        if let Some(pictures) = only_pictures(blocks) {
+            return Ok(picture_pages(&pictures));
         }
         let mut set = Typesetter::default();
         set.document(blocks)?;
@@ -283,25 +284,50 @@ impl Own {
     }
 }
 
-/// The picture that is all there is in a document, and its size in pixels.
-fn only_picture(blocks: &[Block]) -> Option<(Picture, (u32, u32))> {
-    let [Block::Paragraph(content)] = blocks else {
-        return None;
-    };
-    let [Inline::Image {
-        url, width, height, ..
-    }] = content.as_slice()
-    else {
-        return None;
-    };
-    let picture = Picture::read(&picture::from_url(url)?)?;
-    let size = picture::shown(picture.size(), *width, *height);
-    Some((picture, size))
+/// The pictures that are all there is in a document, each with its size in pixels.
+fn only_pictures(blocks: &[Block]) -> Option<Vec<(Picture, (u32, u32))>> {
+    let images = blocks.iter().map(|block| match block {
+        Block::Paragraph(content) => match content.as_slice() {
+            [Inline::Image {
+                url, width, height, ..
+            }] => Some((url, *width, *height)),
+            _ => None,
+        },
+        _ => None,
+    });
+    // Before any is read, which takes longer.
+    let images: Vec<_> = images.collect::<Option<_>>()?;
+    let pictures = images.into_iter().map(|(url, width, height)| {
+        let picture = Picture::read(&picture::from_url(url)?)?;
+        let size = picture::shown(picture.size(), width, height);
+        Some((picture, size))
+    });
+    let pictures: Vec<_> = pictures.collect::<Option<_>>()?;
+    (!pictures.is_empty()).then_some(pictures)
 }
 
-/// A file with `picture` in the middle of its page, which lies on its side for a wide
-/// one.
-fn picture_page(picture: &Picture, (across, down): (u32, u32)) -> Vec<u8> {
+/// A file with a page for each of `pictures`.
+fn picture_pages(pictures: &[(Picture, (u32, u32))]) -> Vec<u8> {
+    let mut file = File::new();
+    file.object(b"<< /Type /Catalog /Pages 2 0 R >>");
+    let mut last = 2;
+    let kids = pictures.iter().map(|(picture, _)| {
+        // The picture's objects, the page and its content.
+        last += picture.objects() + 2;
+        format!("{} 0 R", last - 1)
+    });
+    let kids = kids.collect::<Vec<_>>().join(" ");
+    let count = pictures.len();
+    file.object(format!("<< /Type /Pages /Count {count} /Kids [{kids}] >>").as_bytes());
+    for (picture, size) in pictures {
+        picture_page(&mut file, picture, *size);
+    }
+    file.finish()
+}
+
+/// Writes `picture` and a page with it in the middle, shown at a size in pixels. The page
+/// lies on its side for a wide one.
+fn picture_page(file: &mut File, picture: &Picture, (across, down): (u32, u32)) {
     let (wide, high) = match across > down {
         true => (PAGE.1, PAGE.0),
         false => PAGE,
@@ -312,12 +338,9 @@ fn picture_page(picture: &Picture, (across, down): (u32, u32)) -> Vec<u8> {
     let (x, y) = ((wide - width) / 2.0, (high - height) / 2.0);
     let matrix = picture.matrix(x, y, width, height).map(number).join(" ");
 
-    let image = 2 + picture.objects();
     let (wide, high) = (number(wide), number(high));
-    let mut file = File::new();
-    file.object(b"<< /Type /Catalog /Pages 2 0 R >>");
-    file.object(format!("<< /Type /Pages /Count 1 /Kids [{} 0 R] >>", image + 1).as_bytes());
-    picture.write(&mut file);
+    picture.write(file);
+    let image = file.last();
     file.object(
         format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {wide} {high}] \
@@ -327,7 +350,6 @@ fn picture_page(picture: &Picture, (across, down): (u32, u32)) -> Vec<u8> {
         .as_bytes(),
     );
     file.stream("", format!("q {matrix} cm /I0 Do Q").as_bytes());
-    file.finish()
 }
 
 /// A row and how far its top is from the page's.
