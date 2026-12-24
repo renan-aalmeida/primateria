@@ -5,7 +5,7 @@
 use primateria_core::picture::to_url;
 use primateria_core::{
     Block, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Image, ImageBuffer,
-    Inline, Limits, Object, PixelFormat, Result, Table,
+    Inline, Limits, Object, PixelFormat, Result, Span, Table,
 };
 use primateria_format_markdown::{MarkdownDecoder, MarkdownEncoder};
 use primateria_format_pdf::{PdfDecoder, PdfEncoder};
@@ -93,6 +93,110 @@ fn table_cells_in_order() {
 ";
     let pdf = write(&parse(source)).unwrap();
     assert_eq!(letters(&read(&pdf)), letters(source));
+}
+
+/// Where text starts in the drawn page, in points from the left and the bottom.
+fn place(content: &str, text: &str) -> (f64, f64) {
+    let line = content
+        .lines()
+        .find(|l| l.contains(&format!("({text}) Tj")));
+    let line = line.unwrap_or_else(|| panic!("{text}: {content}"));
+    let place = line.split(" Td").next().unwrap().rsplit(' ');
+    let place: Vec<f64> = place.take(2).map(|n| n.parse().unwrap()).collect();
+    (place[1], place[0])
+}
+
+/// The rectangles drawn: from the left and the bottom, width and height.
+fn rectangles(content: &str) -> Vec<[f64; 4]> {
+    let numbers = |line: &str| {
+        let numbers = line.split(" re").next()?.rsplit(' ').take(4);
+        let numbers: Vec<f64> = numbers.map_while(|n| n.parse().ok()).collect();
+        let [height, width, y, x] = numbers.try_into().ok()?;
+        Some([x, y, width, height])
+    };
+    let lines = content.lines().filter(|line| line.contains(" re"));
+    lines.filter_map(numbers).collect()
+}
+
+#[test]
+fn table_columns_are_aligned() {
+    let source = "\
+| left | middle of it | right side |
+| :--- | :-: | --: |
+| a | b | c |
+";
+    let content = drawn(&write(&parse(source)).unwrap());
+    let x = |text| place(&content, text).0;
+    assert_eq!(x("a"), x("left"));
+    // Letters of the same width.
+    let middle = x("middle of it");
+    assert!(x("b") > middle + 15.0, "{content}");
+    assert!(x("c") > x("right side") + 30.0, "{content}");
+    let right = rectangles(&content)
+        .iter()
+        .map(|r| r[0])
+        .fold(0.0, f64::max);
+    // 4 points from the line, and the letter is half of its 10.
+    assert!((right - 9.0 - x("c")).abs() < 0.02, "{content}");
+}
+
+#[test]
+fn merged_table_cells_have_the_room() {
+    let cell = |text: &str| match text {
+        "" => Vec::new(),
+        text => vec![Inline::Text(text.to_owned())],
+    };
+    let rows = |rows: &[[&str; 3]]| -> Vec<Vec<Vec<Inline>>> {
+        rows.iter().map(|row| row.map(cell).to_vec()).collect()
+    };
+    let span = |row, column, rows, columns| Span {
+        row,
+        column,
+        rows,
+        columns,
+    };
+    let wide = "a title that is as wide as the three columns below it are";
+    let mut table = Table::new(
+        true,
+        rows(&[
+            [wide, "", ""],
+            ["one\ntwo\nthree\nfour", "x", "y"],
+            ["", "z", "w"],
+        ]),
+    );
+    table.spans = vec![span(0, 0, 1, 3), span(1, 0, 2, 1)];
+    let pdf = write(&document(vec![Block::Table(table)])).unwrap();
+    let content = drawn(&pdf);
+    let at = |text| place(&content, text);
+    // On one line, and the columns share what it needs.
+    let (left, _) = at(wide);
+    assert_eq!(at("one").0, left);
+    assert!(
+        at("x").0 > left + 50.0 && at("y").0 > at("x").0 + 50.0,
+        "{content}"
+    );
+    // The text of the first column goes on beside the second row.
+    assert_eq!(at("one").1, at("x").1);
+    assert_eq!(at("two").1, at("z").1);
+    assert!(at("four").1 < at("three").1);
+    assert_eq!(
+        letters(&read(&pdf)),
+        letters(&format!("{wide}onetwothreefourxyzw"))
+    );
+
+    let rectangles = rectangles(&content);
+    let (x, two) = (at("x").0 - 4.0, at("two").1);
+    // No line between columns in the title, and none across the first column.
+    let upright = |r: &&[f64; 4]| r[2] == 0.5 && r[3] > 0.5;
+    let beside_title = rectangles.iter().filter(upright);
+    let beside_title = beside_title.filter(|r| r[1] < at(wide).1 && r[1] + r[3] > at(wide).1);
+    assert_eq!(beside_title.count(), 2, "{rectangles:?}");
+    let between = |r: &&[f64; 4]| r[3] == 0.5 && r[1] > two && r[1] < at("one").1;
+    let between: Vec<_> = rectangles.iter().filter(between).collect();
+    assert!(
+        !between.is_empty() && between.iter().all(|r| r[0] > x - 1.0),
+        "{between:?}"
+    );
 }
 
 #[test]

@@ -3,8 +3,10 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::vec::IntoIter;
 
-use primateria_core::{picture, Block, Error, Inline, Result, Table};
+use primateria_core::table::{parts, Part};
+use primateria_core::{picture, Align, Block, Error, Inline, Result, Table};
 
 use crate::encoding::win_ansi;
 use crate::glyphs::{self, GLYPHS};
@@ -144,6 +146,13 @@ impl Frame {
     }
 }
 
+/// The text of a table's cell, and the lines of it that no row has yet.
+struct CellText {
+    order: usize,
+    chars: Vec<Char>,
+    lines: IntoIter<Range<usize>>,
+}
+
 #[derive(Default)]
 pub(crate) struct Typesetter {
     pub(crate) rows: Vec<Row>,
@@ -224,7 +233,7 @@ impl Typesetter {
                 items,
             } => self.list(*start, *tight, items, frame)?,
             Block::Code { text, .. } => self.code(text, frame)?,
-            Block::Table(Table { header, rows, .. }) => self.table(*header, rows, frame)?,
+            Block::Table(table) => self.table(table, frame)?,
             _ => return Err(Error::UnsupportedFeature("pdf: unknown block")),
         }
         Ok(())
@@ -298,36 +307,63 @@ impl Typesetter {
         Ok(())
     }
 
-    /// The text is smaller where the columns' longest words do not fit otherwise.
-    fn table(&mut self, header: bool, rows: &[Vec<Vec<Inline>>], frame: &Frame) -> Result<()> {
-        let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    /// The text is smaller where the columns' longest words do not fit otherwise. That
+    /// of a cell merged with others goes on in the lines of the rows below.
+    fn table(&mut self, table: &Table, frame: &Frame) -> Result<()> {
+        let columns = table.columns();
         if columns == 0 {
             return Ok(());
         }
-        let rows = || rows.iter().filter(|row| !row.is_empty()).enumerate();
+        let parts = parts(&table.grid());
+        let rows = || {
+            let rows = table.rows.iter().zip(&parts);
+            rows.filter(|(row, _)| !row.is_empty()).enumerate()
+        };
         let style = |row: usize| Style {
-            bold: header && row == 0,
+            bold: table.header && row == 0,
             ..Style::default()
         };
         let space = frame.width();
         let pad = (space / columns as f64 / 8.0).min(4.0);
         let room = space - 2.0 * pad * columns as f64;
-        let share_of_room = room / columns as f64;
+        // What is between the text of the columns that a cell is over.
+        let between = |part: &Part| 2.0 * pad * (part.columns - 1) as f64;
+        let share_of_room =
+            |part: &Part| room / columns as f64 * part.columns as f64 + between(part);
         // The cells' text is made twice rather than held for the whole table.
         let links = self.links.len();
         let (mut words, mut lines) = (vec![0.0f64; columns], vec![0.0f64; columns]);
-        for (at, row) in rows() {
-            for (column, cell) in row.iter().enumerate() {
-                let chars = self.chars(cell, style(at), SMALL, share_of_room)?;
+        let mut merged = Vec::new();
+        for (at, (row, parts)) in rows() {
+            for part in parts.iter().filter(|part| part.first) {
+                let chars = self.chars(&row[part.column], style(at), SMALL, share_of_room(part))?;
+                let (mut longest_word, mut longest) = (0.0f64, 0.0f64);
                 for line in chars.split(|c| c.code == NEW_LINE) {
-                    lines[column] = lines[column].max(width(line));
+                    longest = longest.max(width(line));
                     for word in line.split(|c| c.code == SPACE) {
-                        words[column] = words[column].max(width(word));
+                        longest_word = longest_word.max(width(word));
                     }
                 }
+                if part.columns > 1 {
+                    merged.push((part, longest_word, longest));
+                    continue;
+                }
+                words[part.column] = words[part.column].max(longest_word);
+                lines[part.column] = lines[part.column].max(longest);
             }
         }
         self.links.truncate(links);
+        // What the columns of a merged cell lack for its text, each has a part of.
+        merged.sort_by_key(|(part, ..)| part.columns);
+        for (part, word, line) in merged {
+            for (widths, needed) in [(&mut words, word), (&mut lines, line)] {
+                let widths = &mut widths[part.column..part.column + part.columns];
+                let lacks = needed - between(part) / SMALL - widths.iter().sum::<f64>();
+                for width in widths {
+                    *width += lacks.max(0.0) / part.columns as f64;
+                }
+            }
+        }
 
         let least: f64 = words.iter().sum();
         let size = if least * SMALL > room {
@@ -335,40 +371,57 @@ impl Typesetter {
         } else {
             SMALL
         };
-        let widths = share(&words, &lines, room / size);
         let mut edges = vec![frame.left];
-        for width in &widths {
+        for width in share(&words, &lines, room / size) {
             edges.push(edges[edges.len() - 1] + width * size + 2.0 * pad);
         }
+        let room = |part: &Part| edges[part.column + part.columns] - edges[part.column] - 2.0 * pad;
 
-        for (at, row) in rows() {
-            let mut cells = Vec::with_capacity(row.len());
-            for (cell, &width) in row.iter().zip(&widths) {
-                let chars = self.chars(cell, style(at), SMALL, share_of_room)?;
-                let lines = wrap(&chars, width);
-                cells.push((chars, lines));
+        // The cells that go on in the next row, by column.
+        let mut held: HashMap<usize, CellText> = HashMap::new();
+        for (at, (row, parts)) in rows() {
+            let mut cells = Vec::with_capacity(parts.len());
+            for part in parts {
+                let order = self.next_order();
+                let text = if part.first {
+                    let content = &row[part.column];
+                    let chars = self.chars(content, style(at), SMALL, share_of_room(part))?;
+                    let lines = wrap(&chars, room(part) / size).into_iter();
+                    Some(CellText {
+                        order,
+                        chars,
+                        lines,
+                    })
+                } else {
+                    held.remove(&part.column)
+                };
+                cells.extend(text.map(|text| (part, text)));
             }
-            let height = cells.iter().map(|(_, lines)| lines.len()).max();
-            let height = height.unwrap_or(1);
-            let order = self.order + 1;
-            self.order += cells.len();
+            let ends = cells.iter().filter(|(part, _)| part.last);
+            let height = ends.map(|(_, text)| text.lines.len()).max();
+            let height = height.unwrap_or(1).max(1);
             let inner = if columns > RULED { 1 } else { columns };
+            let within = |x: &usize| {
+                let over = |part: &Part| part.column < *x && *x < part.column + part.columns;
+                parts.iter().any(over)
+            };
+            let bars: Vec<usize> = (0..inner).filter(|x| !within(x)).chain([columns]).collect();
             let mut open: Vec<usize> = (0..cells.len()).collect();
             for line in 0..height {
                 let (first, last) = (line == 0, line + 1 == height);
                 let above = if first { 3.0 } else { 0.0 };
                 let below = if last { 3.0 } else { 0.0 };
                 let mut foot = size * FOOT;
-                for &column in &open {
-                    let (chars, lines) = &cells[column];
-                    if let Some(line) = lines.get(line) {
+                for &cell in &open {
+                    let CellText { chars, lines, .. } = &cells[cell].1;
+                    if let Some(line) = lines.as_slice().first() {
                         foot = foot.max(self.foot(&chars[line.clone()], size));
                     }
                 }
                 let foot = above + foot;
                 let height = foot + size * (LEADING - FOOT) + below;
                 let out = self.row(frame, height);
-                out.keep = !last || header && at == 0;
+                out.keep = !last || table.header && at == 0;
                 let line_at = |x: f64, top: f64, width: f64, height: f64| Fill {
                     x,
                     width,
@@ -376,26 +429,51 @@ impl Typesetter {
                     height,
                     gray: 0.6,
                 };
-                for x in edges[..inner].iter().chain(edges.last()) {
-                    out.fills.push(line_at(*x, 0.0, 0.5, out.height));
+                for &bar in &bars {
+                    out.fills.push(line_at(edges[bar], 0.0, 0.5, out.height));
                 }
-                let across = edges[columns] - edges[0] + 0.5;
+                // Not through a cell that is in both rows.
+                let mut across = |top: f64, goes_on: fn(&Part) -> bool| {
+                    let mut from = 0;
+                    let end = Part {
+                        column: columns,
+                        columns: 0,
+                        first: false,
+                        last: false,
+                    };
+                    for part in parts.iter().filter(|part| goes_on(part)).chain([&end]) {
+                        if part.column > from {
+                            let width = edges[part.column] - edges[from] + 0.5;
+                            out.fills.push(line_at(edges[from], top, width, 0.5));
+                        }
+                        from = part.column + part.columns;
+                    }
+                };
                 if first {
-                    out.fills.push(line_at(edges[0], 0.0, across, 0.5));
+                    across(0.0, |part| !part.first);
                 }
                 if last {
-                    out.fills.push(line_at(edges[0], out.height, across, 0.5));
+                    across(height, |part| !part.last);
                 }
-                open.retain(|&column| {
-                    let (chars, lines) = &cells[column];
-                    let Some(line) = lines.get(line) else {
+                open.retain(|&cell| {
+                    let (part, text) = &mut cells[cell];
+                    let Some(line) = text.lines.next() else {
                         return false;
                     };
-                    let x = edges[column] + pad;
-                    put(out, &chars[line.clone()], order + column, x, foot, size);
+                    let line = &text.chars[line];
+                    let free = || (room(part) - width(line) * size).max(0.0);
+                    let indent = match table.align.get(part.column).copied().flatten() {
+                        Some(Align::Center) => free() / 2.0,
+                        Some(Align::Right) => free(),
+                        _ => 0.0,
+                    };
+                    let x = edges[part.column] + pad + indent;
+                    put(out, line, text.order, x, foot, size);
                     true
                 });
             }
+            let go_on = cells.into_iter().filter(|(part, _)| !part.last);
+            held.extend(go_on.map(|(part, text)| (part.column, text)));
         }
         Ok(())
     }
