@@ -27,6 +27,7 @@ mod container;
 mod decoder;
 mod encoder;
 mod probe;
+mod tags;
 
 pub use decoder::M4aDecoder;
 pub use encoder::M4aEncoder;

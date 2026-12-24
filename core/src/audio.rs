@@ -75,10 +75,14 @@ impl Samples {
     }
 }
 
-/// Reserved for tags and the like; empty for now.
+/// What an audio file says besides its samples. Each format reads and writes what it can hold.
 #[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
-pub struct AudioMeta {}
+pub struct AudioMeta {
+    /// Text tags in the file's order: a Vorbis comment name in capitals, such as `TITLE` or
+    /// `ARTIST`, and its value. A name may repeat. See [`tags`](crate::tags).
+    pub tags: Vec<(String, String)>,
+}
 
 const I24_MIN: i32 = -(1 << 23);
 const I24_MAX: i32 = (1 << 23) - 1;

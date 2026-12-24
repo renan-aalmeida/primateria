@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use primateria_core::ogg::{demux, Packet, Stream};
 use primateria_core::{
-    Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
+    tags, Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
 
 use crate::celt::Celt;
@@ -30,8 +30,14 @@ impl Decoder for OpusDecoder {
     fn decode<'a>(&self, input: &'a [u8], ctx: &DecodeContext<'_>) -> Result<Object<'a>> {
         let limits = ctx.limits();
         limits.check_input_len(input.len())?;
-        let buffer = decode_stream(&demux(input)?, limits)?;
-        Ok(Object::Audio(Audio::new(buffer)))
+        let stream = demux(input)?;
+        let mut audio = Audio::new(decode_stream(&stream, limits)?);
+        let comment = stream
+            .packets
+            .get(1)
+            .and_then(|p| p.data.get(b"OpusTags".len()..));
+        audio.meta.tags = tags::from_vorbis(comment.unwrap_or_default());
+        Ok(Object::Audio(audio))
     }
 }
 

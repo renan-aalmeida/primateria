@@ -4,7 +4,7 @@
 use primateria_core::mdct::{overlap, Imdct};
 use primateria_core::ogg::{demux, Packet, Page, Stream};
 use primateria_core::{
-    Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
+    tags, Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
 
 use crate::bits::{ilog, BitReader};
@@ -49,7 +49,11 @@ impl Decoder for VorbisDecoder {
         let stream = demux(input)?;
         // Real setups declare far fewer codebook entries than the file has bits.
         let buffer = decode_stream(&stream, input.len() as u64 * 8, limits)?;
-        Ok(Object::Audio(Audio::new(buffer)))
+        let mut audio = Audio::new(buffer);
+        // After the type and signature that `check_comment` saw.
+        let comment = stream.packets.get(1).and_then(|p| p.data.get(7..));
+        audio.meta.tags = tags::from_vorbis(comment.unwrap_or_default());
+        Ok(Object::Audio(audio))
     }
 }
 

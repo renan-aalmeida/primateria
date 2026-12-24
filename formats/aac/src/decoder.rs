@@ -1,6 +1,8 @@
 //! A frame's elements, stereo, and the order of the channels.
 
-use primateria_core::{Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples};
+use primateria_core::{
+    tags, Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples,
+};
 
 use crate::adts::{frames, FRAME};
 use crate::bits::BitReader;
@@ -25,7 +27,8 @@ const ORDER: [&[usize]; 6] = [
 /// clipped, at the stream's sample rate, with up to 6 channels in WAV's
 /// order.
 ///
-/// An ID3v2 tag at the start and what is between frames are skipped. A frame
+/// The tags are those of an ID3v2 tag at the start. What is between frames is
+/// skipped. A frame
 /// that cannot be decoded is silent rather than dropped. Nothing is cut at
 /// the start: an encoder's delay, 1024 samples or more, is not written in
 /// ADTS.
@@ -88,7 +91,9 @@ impl Decoder for AacDecoder {
             return Err(error);
         }
         let buffer = AudioBuffer::new(RATES[header.rate], channels as u16, Samples::I16(samples))?;
-        Ok(Object::Audio(Audio::new(buffer)))
+        let mut audio = Audio::new(buffer);
+        audio.meta.tags = tags::from_id3v2(input);
+        Ok(Object::Audio(audio))
     }
 }
 

@@ -4,7 +4,7 @@ use primateria_core::{
     g711, Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples,
 };
 
-use crate::{adpcm, EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
+use crate::{adpcm, info, EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
 
 /// Decodes PCM 8/16/24/32 into `U8`/`I16`/`I24`/`I32` and IEEE float 32 into
 /// `F32`, from plain or `WAVE_FORMAT_EXTENSIBLE` headers. A-law, μ-law,
@@ -12,8 +12,8 @@ use crate::{adpcm, EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
 /// are not whole bytes keep their container: WAV left-justifies them, as it
 /// does when the extensible valid-bits field is below the container.
 ///
-/// Chunks other than `fmt ` and `data` are skipped, with their pad byte. The
-/// RIFF size, `block_align`, the channel mask and anything after `data` are
+/// The tags are those of the `LIST` chunk of type `INFO`, or else of an `id3 `
+/// chunk. Other chunks are skipped, with their pad byte. The RIFF size, `block_align`, the channel mask and anything after `data` are
 /// ignored. A `data` size of `0` or `0xFFFFFFFF` means "to the end of the
 /// file", as in ffmpeg's demuxer: ffmpeg writes `0xFFFFFFFF` when its output
 /// is not seekable, and other streaming writers leave `0`. Any other size
@@ -109,7 +109,9 @@ impl Decoder for WavDecoder {
             }
         };
         let buffer = AudioBuffer::new(sample_rate, channels, samples)?;
-        Ok(Object::Audio(Audio::new(buffer)))
+        let mut audio = Audio::new(buffer);
+        audio.meta.tags = info::read(input);
+        Ok(Object::Audio(audio))
     }
 }
 

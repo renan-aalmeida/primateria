@@ -24,12 +24,12 @@ fn u64_at(body: &[u8], at: usize) -> Result<u64> {
 
 /// The boxes in `rest`: type and content of each. A few bytes at the end that
 /// are no box are ignored, as QuickTime ends some lists with four zeros.
-struct Boxes<'a> {
-    rest: &'a [u8],
+pub(crate) struct Boxes<'a> {
+    pub(crate) rest: &'a [u8],
 }
 
 impl<'a> Boxes<'a> {
-    fn next(&mut self) -> Result<Option<([u8; 4], &'a [u8])>> {
+    pub(crate) fn next(&mut self) -> Result<Option<([u8; 4], &'a [u8])>> {
         let Some(&[a, b, c, d, kind @ ..]) = self.rest.first_chunk::<8>() else {
             return Ok(None);
         };
@@ -48,7 +48,7 @@ impl<'a> Boxes<'a> {
 }
 
 /// The first box of type `kind` in `body`.
-fn find<'a>(body: &'a [u8], kind: &[u8; 4]) -> Result<Option<&'a [u8]>> {
+pub(crate) fn find<'a>(body: &'a [u8], kind: &[u8; 4]) -> Result<Option<&'a [u8]>> {
     let mut boxes = Boxes { rest: body };
     while let Some((found, content)) = boxes.next()? {
         if found == *kind {
@@ -59,7 +59,7 @@ fn find<'a>(body: &'a [u8], kind: &[u8; 4]) -> Result<Option<&'a [u8]>> {
 }
 
 /// `find`, down a path of boxes that must be there.
-fn need<'a>(mut body: &'a [u8], path: &[&[u8; 4]]) -> Result<&'a [u8]> {
+pub(crate) fn need<'a>(mut body: &'a [u8], path: &[&[u8; 4]]) -> Result<&'a [u8]> {
     for kind in path {
         body = find(body, kind)?.ok_or(Error::Corrupt("mp4: missing box"))?;
     }

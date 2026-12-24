@@ -3,6 +3,7 @@
 use primateria_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Samples};
 
 use crate::alac_encoder::{settings, AlacEncoder, FRAMES};
+use crate::tags;
 
 /// Packets in a chunk: about a second at 44.1 kHz.
 const CHUNK: usize = 10;
@@ -25,7 +26,8 @@ impl Encoder for M4aEncoder {
     /// buffer's fields are public, the `Corrupt` errors of
     /// `AudioBuffer::new`.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let buffer = &obj.audio()?.buffer;
+        let audio = obj.audio()?;
+        let buffer = &audio.buffer;
         let channels = usize::from(buffer.channels);
         if buffer.sample_rate == 0 {
             return Err(Error::Corrupt("audio: zero sample rate"));
@@ -41,24 +43,28 @@ impl Encoder for M4aEncoder {
         }
         Limits::default().check_audio_samples(buffer.samples.len() as u64)?;
         let rate = buffer.sample_rate;
+        let tags = &tags::write(&audio.meta.tags);
         match &buffer.samples {
-            Samples::U8(s) => Ok(file(rate, channels, 16, s, |v| (i32::from(v) - 128) << 8)),
-            Samples::I16(s) => Ok(file(rate, channels, 16, s, i32::from)),
+            Samples::U8(s) => Ok(file(tags, rate, channels, 16, s, |v| {
+                (i32::from(v) - 128) << 8
+            })),
+            Samples::I16(s) => Ok(file(tags, rate, channels, 16, s, i32::from)),
             Samples::I24(s) => {
                 if s.iter().any(|v| !(-(1 << 23)..1 << 23).contains(v)) {
                     return Err(Error::Corrupt("audio: 24-bit sample out of range"));
                 }
-                Ok(file(rate, channels, 24, s, |v| v))
+                Ok(file(tags, rate, channels, 24, s, |v| v))
             }
-            Samples::I32(s) => Ok(file(rate, channels, 32, s, |v| v)),
+            Samples::I32(s) => Ok(file(tags, rate, channels, 32, s, |v| v)),
             Samples::F32(_) => Err(Error::WouldLoseData("alac: float samples")),
             _ => Err(Error::UnsupportedFeature("alac: sample format")),
         }
     }
 }
 
-/// An M4A of interleaved `samples`.
+/// An M4A of interleaved `samples`, with `tags` as `tags::write` gives them.
 fn file<T: Copy>(
+    tags: &[u8],
     rate: u32,
     channels: usize,
     bits: u32,
@@ -81,11 +87,12 @@ fn file<T: Copy>(
     // At most 2^28 samples of 4 bytes, so every number in the file fits a
     // `u32`.
     let frames = (samples.len() / channels) as u32;
-    wrap(rate, channels, bits, frames, &sizes, &data)
+    wrap(tags, rate, channels, bits, frames, &sizes, &data)
 }
 
 /// The M4A of ALAC packets of `sizes`, back to back in `data`.
 pub(crate) fn wrap(
+    tags: &[u8],
     rate: u32,
     channels: usize,
     bits: u32,
@@ -104,9 +111,9 @@ pub(crate) fn wrap(
 
     let ftyp = atom(b"ftyp", &[b"M4A \0\0\0\0M4A mp42isom"]);
     // As long wherever the packets start.
-    let len = movie(rate, frames, &entry, sizes, 0).len();
+    let len = movie(tags, rate, frames, &entry, sizes, 0).len();
     let start = (ftyp.len() + len + 8) as u32;
-    let moov = movie(rate, frames, &entry, sizes, start);
+    let moov = movie(tags, rate, frames, &entry, sizes, start);
     let mut out = [ftyp, moov].concat();
     out.reserve_exact(8 + data.len());
     out.extend((8 + data.len() as u32).to_be_bytes());
@@ -115,7 +122,7 @@ pub(crate) fn wrap(
     out
 }
 
-fn atom(kind: &[u8; 4], parts: &[&[u8]]) -> Vec<u8> {
+pub(crate) fn atom(kind: &[u8; 4], parts: &[&[u8]]) -> Vec<u8> {
     let content = parts.concat();
     let size = 8 + content.len() as u32;
     [&size.to_be_bytes()[..], kind, &content].concat()
@@ -136,7 +143,7 @@ fn sample_entry(rate: u32, channels: u16, bits: u16, settings: &[u8]) -> Vec<u8>
 
 /// The `moov` box: `frames` frames in packets of `sizes`, the first at
 /// `start`.
-fn movie(rate: u32, frames: u32, entry: &[u8], sizes: &[u32], start: u32) -> Vec<u8> {
+fn movie(tags: &[u8], rate: u32, frames: u32, entry: &[u8], sizes: &[u32], start: u32) -> Vec<u8> {
     let packets = sizes.len() as u32;
     let mut times = Vec::new();
     match frames % FRAMES as u32 {
@@ -209,5 +216,5 @@ fn movie(rate: u32, frames: u32, entry: &[u8], sizes: &[u32], start: u32) -> Vec
         // The next track's number.
         &words(&[2]),
     ];
-    atom(b"moov", &[&atom(b"mvhd", &movie_header), &track])
+    atom(b"moov", &[&atom(b"mvhd", &movie_header), &track, tags])
 }

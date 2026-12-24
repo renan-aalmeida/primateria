@@ -1,15 +1,15 @@
 //! AIFF / AIFF-C decoder: walk the FORM's chunks, read COMM and SSND.
 
 use primateria_core::{
-    g711, Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples,
+    g711, tags, text, Audio, AudioBuffer, DecodeContext, Decoder, Error, Object, Result, Samples,
 };
 
 use crate::probe::is_aifc;
 
 /// Decodes AIFF and AIFF-C (`NONE`, `twos`, `sowt`, `fl32`, `FL32`) into
 /// `Samples`, and AIFF-C `ulaw`/`alaw` (either case) into `I16`;
-/// see the crate docs for the depth mapping. Chunks other than COMM and SSND
-/// are skipped, pad bytes included, and so is anything after the FORM.
+/// see the crate docs for the depth mapping. The tags are those of the `ID3 `
+/// chunk, or else of AIFF's own text chunks. Other chunks than these are skipped, pad bytes included, and so is anything after the FORM.
 ///
 /// Errors: core's `check_input_len`, `check_audio_samples` (checked before
 /// allocating) and `AudioBuffer::new` ones;
@@ -38,6 +38,7 @@ impl Decoder for AiffDecoder {
             .get(12..form_end)
             .ok_or(Error::Corrupt("aiff: bad FORM size"))?;
         let (mut comm, mut ssnd) = (None, None);
+        let (mut id3, mut texts) = (Vec::new(), Vec::new());
         while rest.len() >= 8 {
             let (id, size) = (&rest[..4], be32(rest, 4));
             let after = &rest[8..];
@@ -48,6 +49,18 @@ impl Decoder for AiffDecoder {
             match id {
                 b"COMM" => comm = Some(&after[..size]),
                 b"SSND" => ssnd = Some(&after[..size]),
+                b"ID3 " => id3 = tags::from_id3v2(&after[..size]),
+                b"NAME" | b"AUTH" | b"(c) " | b"ANNO" => {
+                    let name = match id {
+                        b"NAME" => "TITLE",
+                        b"AUTH" => "ARTIST",
+                        b"ANNO" => "COMMENT",
+                        _ => "COPYRIGHT",
+                    };
+                    if let Ok(value) = text::decode_text_or_windows_1252(&after[..size]) {
+                        tags::push(&mut texts, name, &value);
+                    }
+                }
                 _ => {}
             }
             // Odd chunks are followed by a pad byte; the last one may lack it.
@@ -130,9 +143,9 @@ impl Decoder for AiffDecoder {
                 }
             }
         };
-        Ok(Object::Audio(Audio::new(AudioBuffer::new(
-            rate, channels, samples,
-        )?)))
+        let mut audio = Audio::new(AudioBuffer::new(rate, channels, samples)?);
+        audio.meta.tags = if id3.is_empty() { texts } else { id3 };
+        Ok(Object::Audio(audio))
     }
 }
 

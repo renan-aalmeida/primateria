@@ -51,7 +51,7 @@ The profile is passed through, never applied, and is written only where it descr
 
 ## Audio
 
-Sample rate and channel count are kept as they are: there is no resampling or remixing. Integer samples keep their bit depth, so WAV, AIFF, FLAC and M4A convert among themselves losslessly; depths other than 8, 16, 24 and 32 bits are left-justified into the next of those. Tags and other metadata chunks are skipped, not kept.
+Sample rate and channel count are kept as they are: there is no resampling or remixing. Integer samples keep their bit depth, so WAV, AIFF, FLAC and M4A convert among themselves losslessly; depths other than 8, 16, 24 and 32 bits are left-justified into the next of those.
 
 | Format | Decode | Encode |
 |---|---|---|
@@ -64,6 +64,20 @@ Sample rate and channel count are kept as they are: there is no resampling or re
 | AAC (`.aac`) | AAC-LC in ADTS frames, 7.35 to 96 kHz, mono, stereo and 3 to 6 channels in WAV order; a damaged frame becomes silence of the same length. An encoder's delay is not written in ADTS, so it stays at the start (in an M4A the edit list cuts it). HE-AAC (the AAC of most low-bitrate streams), the Main, SSR and LTP profiles, 7.1 channels and a sample rate or channel count change mid-stream are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's `pcm_s16le` | none: decode only |
 | Ogg Vorbis | Vorbis I in Ogg with floor 1, channels in WAV order, the end trim from the last granule as ffmpeg applies it; floor 0 and chained streams are `UnsupportedFeature`; output is 16-bit PCM like ffmpeg's default | none: decode only |
 | Ogg Opus (`.opus`, `.ogg`) | every mode, bandwidth and frame size of RFC 6716, mono and stereo, at 48 kHz whatever the source's rate was, as Opus plays. The pre-skip, the output gain and the trim at the end are applied. A frame left out (some encoders write none while nobody speaks) is silence, and a change between speech and music without the frame that bridges it is a short fade: the reference decoder makes up sound in both places. More than 2 channels and chained streams are `UnsupportedFeature`; output is 16-bit PCM, with peaks past the range clipped | none: decode only |
+
+**Tags.** Title, artist, album, album artist, track, disc, date, genre, composer, comment, lyrics and the other text tags go with the sound, under the names that Vorbis comments have for them:
+
+| Format | Read | Written |
+|---|---|---|
+| FLAC | Vorbis comments | Vorbis comments |
+| Ogg Vorbis, Ogg Opus | Vorbis comments | – |
+| MP3 | ID3v2.2, 2.3 and 2.4 at the start, or else ID3v1 | ID3v2.4 |
+| M4A, MP4 and QuickTime | iTunes' `ilst` | `ilst` |
+| WAV | `LIST` `INFO`, or else an `id3 ` chunk | `INFO`: title, artist, album, track, date, genre, comment and copyright, as it has no place for others |
+| AIFF | an `ID3 ` chunk, or else `NAME`, `AUTH`, `(c) ` and `ANNO` | an `ID3 ` chunk |
+| AAC | ID3v2 at the start | – |
+
+A tag that the target has no place for is left out, as EXIF is for images, and a damaged one never stops the sound from converting. Album covers and other pictures are not kept, nor are tags that tell of the file and not of the music: the encoder's name, and the loudness that an Opus file gives for its own packets. Without tags, WAV and AIFF files are ffmpeg's bytes, as the table above says.
 
 ## Data
 
@@ -135,6 +149,6 @@ Every document format decodes to a tree of blocks (paragraphs, headings, lists, 
 - No AVIF or JPEG XL, and no HEIC encoding. SVG is drawn without text, filters or patterns: a file that shows any is refused. PSD gives its composite image only, never layers, and no CMYK.
 - No BMP output other than 32-bpp V4.
 - No conversion across classes but image to PDF: an image never becomes audio, data or another document, and the pages of a PDF never become images. One image makes one PDF; several are not joined.
-- No Vorbis, Opus or AAC encoding, no psychoacoustic model in the MP3 encoder, and no HE-AAC or WMA. No resampling, channel remixing or bit-depth conversion. Audio tags are not kept.
+- No Vorbis, Opus or AAC encoding, no psychoacoustic model in the MP3 encoder, and no HE-AAC or WMA. No resampling, channel remixing or bit-depth conversion. Album covers are not kept, nor are the APEv2 tags of an MP3.
 - No YAML tags, multiple documents or complex keys; no XML DTDs or namespace resolution; no text encoding other than UTF-8, UTF-16 with a BOM and, for CSV, TSV, plain text, SRT and HTML, Windows-1252.
 - HTML's `<meta charset>` is not followed: a page is UTF-8, UTF-16 with a BOM, or else Windows-1252; no GitHub extensions but tables (no task lists, strikethrough or autolinked URLs); raw HTML in Markdown is escaped, never passed through; no Chinese, Japanese, Korean, Arabic, Hebrew or Indic text when writing a PDF, and no tables, lists drawn as shapes, forms' structure or OCR when reading one; no writing of DOC, XLS, PPTX, ODP, MOBI, notebooks or e-mail; the Office formats carry no formulas or styles beyond the ones above; pictures in RTF, DOC, MOBI and PDF files are not read; tables lose spans, alignment and nesting.

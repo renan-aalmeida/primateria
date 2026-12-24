@@ -1,6 +1,6 @@
 //! AIFF encoder: integers as plain AIFF PCM, `F32` as AIFF-C `fl32`.
 
-use primateria_core::{EncodeOptions, Encoder, Error, Limits, Object, Result, Samples};
+use primateria_core::{tags, EncodeOptions, Encoder, Error, Limits, Object, Result, Samples};
 
 /// FVER timestamp of AIFF-C Version 1 (May 23, 1990, 2:40 pm).
 const AIFC_VERSION_1: u32 = 0xA280_5140;
@@ -11,8 +11,8 @@ pub struct AiffEncoder;
 impl Encoder for AiffEncoder {
     /// `U8` is written as signed 8-bit (minus 128), `I16`/`I24`/`I32` as 16-,
     /// 24- and 32-bit big-endian PCM, `F32` as AIFF-C `fl32`, in ffmpeg's
-    /// chunk layout. The output is the same bytes as `ffmpeg -bitexact` for
-    /// one or two channels.
+    /// chunk layout, then the tags in an `ID3 ` chunk. Without tags, the output
+    /// is the same bytes as `ffmpeg -bitexact` for one or two channels.
     ///
     /// Errors: `ClassMismatch` for a non-audio `Object`; the
     /// `check_audio_samples` error of `Limits::default()`, so every file
@@ -20,7 +20,8 @@ impl Encoder for AiffEncoder {
     /// AIFF's 4 GiB); the `Corrupt` errors of `AudioBuffer::new` for a buffer
     /// that breaks its invariants (its fields are public).
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let buffer = &obj.audio()?.buffer;
+        let audio = obj.audio()?;
+        let buffer = &audio.buffer;
         let samples = &buffer.samples;
         let channels = usize::from(buffer.channels);
         if buffer.sample_rate == 0 {
@@ -41,7 +42,18 @@ impl Encoder for AiffEncoder {
         let comm_len: u32 = if aifc { 24 } else { 18 };
         let fver_len: u32 = if aifc { 12 } else { 0 };
         let pad = data_len & 1;
-        let form_len = 4 + fver_len + 8 + comm_len + 16 + data_len + pad;
+        // Under 2^28 bytes.
+        let mut id3 = tags::to_id3v2(&audio.meta.tags);
+        let id3_len = id3.len() as u32;
+        if id3_len % 2 == 1 {
+            id3.push(0);
+        }
+        let id3_chunk = if id3.is_empty() {
+            0
+        } else {
+            8 + id3.len() as u32
+        };
+        let form_len = 4 + fver_len + 8 + comm_len + 16 + data_len + pad + id3_chunk;
 
         let mut out = Vec::with_capacity(8 + form_len as usize);
         out.extend_from_slice(b"FORM");
@@ -90,6 +102,11 @@ impl Encoder for AiffEncoder {
         }
         if pad == 1 {
             out.push(0);
+        }
+        if !id3.is_empty() {
+            out.extend_from_slice(b"ID3 ");
+            out.extend_from_slice(&id3_len.to_be_bytes());
+            out.extend_from_slice(&id3);
         }
         Ok(out)
     }

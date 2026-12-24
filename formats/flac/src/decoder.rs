@@ -1,7 +1,7 @@
 //! FLAC decoder (RFC 9639): STREAMINFO, then frames read back to back.
 
 use primateria_core::{
-    Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
+    tags, Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
 
 use crate::bits::{crc16, crc8, BitReader};
@@ -37,7 +37,7 @@ const TRUNCATED_METADATA: Error = Error::Corrupt("flac: truncated metadata");
 /// left-justified into the next container: up to 8 bits gives `U8` (shifted,
 /// then offset by 128), 9 to 16 `I16`, 17 to 24 `I24` and 25 to 32 `I32`.
 ///
-/// Metadata blocks after STREAMINFO are skipped. A non-zero STREAMINFO
+/// Of the metadata blocks after STREAMINFO, only the tags are kept. A non-zero STREAMINFO
 /// total stops decoding there and ignores what follows; a zero total means
 /// unknown, and every byte up to the end must then be a frame.
 ///
@@ -55,6 +55,8 @@ struct StreamInfo {
     bits: u32,
     /// Samples per channel; 0 means unknown.
     total: u64,
+    /// From the metadata blocks after it.
+    tags: Vec<(String, String)>,
 }
 
 impl Decoder for FlacDecoder {
@@ -87,31 +89,37 @@ impl Decoder for FlacDecoder {
             _ => Samples::I32(Stream::new(frames, &info, limits).decode(|v: i64| v as i32)?),
         };
         let buffer = AudioBuffer::new(info.sample_rate, info.channels, samples)?;
-        Ok(Object::Audio(Audio::new(buffer)))
+        let mut audio = Audio::new(buffer);
+        audio.meta.tags = info.tags;
+        Ok(Object::Audio(audio))
     }
 }
 
-/// STREAMINFO and the offset of the first frame.
+/// STREAMINFO with the tags, and the offset of the first frame.
 fn parse_metadata(input: &[u8]) -> Result<(StreamInfo, usize)> {
     if !input.starts_with(MAGIC) {
         return Err(Error::Corrupt("flac: missing fLaC marker"));
     }
     let mut at = MAGIC.len();
-    let mut info = None;
+    let mut info: Option<StreamInfo> = None;
     loop {
         let header = input.get(at..at + 4).ok_or(TRUNCATED_METADATA)?;
         let last = header[0] & 0x80 != 0;
         let kind = header[0] & 0x7F;
         let len = u32::from_be_bytes([0, header[1], header[2], header[3]]) as usize;
         let body = input.get(at + 4..at + 4 + len).ok_or(TRUNCATED_METADATA)?;
-        if info.is_none() {
-            if kind != 0 {
-                return Err(Error::Corrupt("flac: STREAMINFO is not the first block"));
+        match &mut info {
+            None => {
+                if kind != 0 {
+                    return Err(Error::Corrupt("flac: STREAMINFO is not the first block"));
+                }
+                if len != STREAMINFO_LEN {
+                    return Err(Error::Corrupt("flac: STREAMINFO length is not 34"));
+                }
+                info = Some(parse_streaminfo(body)?);
             }
-            if len != STREAMINFO_LEN {
-                return Err(Error::Corrupt("flac: STREAMINFO length is not 34"));
-            }
-            info = Some(parse_streaminfo(body)?);
+            Some(info) if kind == 4 => info.tags = tags::from_vorbis(body),
+            Some(_) => {}
         }
         at += 4 + len;
         if last {
@@ -133,6 +141,7 @@ fn parse_streaminfo(body: &[u8]) -> Result<StreamInfo> {
         channels,
         bits,
         total,
+        tags: Vec::new(),
     })
 }
 

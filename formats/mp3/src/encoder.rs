@@ -13,7 +13,7 @@
 //! delay and the end padding, so gapless decoders (ffmpeg and this crate's)
 //! give back exactly the input's sample count.
 
-use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
+use primateria_core::{tags, EncodeOptions, Encoder, Error, Object, Result, Samples};
 
 use crate::analysis::Analysis;
 use crate::bits::BitWriter;
@@ -56,7 +56,8 @@ impl Encoder for Mp3Encoder {
     /// than two channels, which would need resampling or a downmix. Float samples beyond full scale
     /// are clipped, as decoding them would be.
     fn encode(&self, obj: &Object, opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let buffer = &obj.audio()?.buffer;
+        let source = obj.audio()?;
+        let buffer = &source.buffer;
         let rate = SAMPLE_RATES
             .iter()
             .position(|&r| r == buffer.sample_rate)
@@ -121,7 +122,8 @@ impl Encoder for Mp3Encoder {
         let delay = lead + ENCODER_DELAY;
         let padding = frames * per_frame - len - delay;
         let delays = (delay << 12 | padding) as u32;
-        let mut out = stream.info_frame(frames as u32, audio.len(), kbps, delays);
+        let mut out = tags::to_id3v2(&source.meta.tags);
+        out.extend(stream.info_frame(frames as u32, audio.len(), kbps, delays));
         out.extend_from_slice(&audio);
         Ok(out)
     }

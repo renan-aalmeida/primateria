@@ -1,6 +1,6 @@
 //! FLAC encoder: fixed predictors, Rice partitions, the best stereo mode.
 
-use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
+use primateria_core::{tags, EncodeOptions, Encoder, Error, Object, Result, Samples};
 
 use crate::bits::{crc16, crc8, BitWriter};
 use crate::decoder::{block_size_of, DEPTHS, FIXED, MAGIC, RATES};
@@ -26,7 +26,8 @@ impl Encoder for FlacEncoder {
     /// variant; and, since the buffer's fields are public, the
     /// `AudioBuffer::new` `Corrupt` errors for an invalid buffer.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let buffer = &obj.audio()?.buffer;
+        let audio = obj.audio()?;
+        let buffer = &audio.buffer;
         let channels = usize::from(buffer.channels);
         if buffer.sample_rate == 0 {
             return Err(Error::Corrupt("audio: zero sample rate"));
@@ -46,21 +47,28 @@ impl Encoder for FlacEncoder {
             ));
         }
         let (rate, frames) = (buffer.sample_rate, buffer.samples.len() / channels);
-        match &buffer.samples {
-            Samples::U8(s) => Ok(encode_pcm(rate, channels, 8, frames, |i| {
-                i64::from(s[i]) - 128
-            })),
-            Samples::I16(s) => Ok(encode_pcm(rate, channels, 16, frames, |i| i64::from(s[i]))),
+        let mut out = match &buffer.samples {
+            Samples::U8(s) => encode_pcm(rate, channels, 8, frames, |i| i64::from(s[i]) - 128),
+            Samples::I16(s) => encode_pcm(rate, channels, 16, frames, |i| i64::from(s[i])),
             Samples::I24(s) => {
                 if s.iter().any(|v| !(-(1 << 23)..1 << 23).contains(v)) {
                     return Err(Error::Corrupt("audio: 24-bit sample out of range"));
                 }
-                Ok(encode_pcm(rate, channels, 24, frames, |i| i64::from(s[i])))
+                encode_pcm(rate, channels, 24, frames, |i| i64::from(s[i]))
             }
-            Samples::I32(s) => Ok(encode_pcm(rate, channels, 32, frames, |i| i64::from(s[i]))),
-            Samples::F32(_) => Err(Error::WouldLoseData("flac: float samples")),
-            _ => Err(Error::UnsupportedFeature("flac: sample format")),
+            Samples::I32(s) => encode_pcm(rate, channels, 32, frames, |i| i64::from(s[i])),
+            Samples::F32(_) => return Err(Error::WouldLoseData("flac: float samples")),
+            _ => return Err(Error::UnsupportedFeature("flac: sample format")),
+        };
+        if !audio.meta.tags.is_empty() {
+            let comments = tags::to_vorbis(&audio.meta.tags);
+            // The last metadata block, type 4, after STREAMINFO, which is not the last now.
+            let header = (0x84 << 24 | comments.len() as u32).to_be_bytes();
+            out[MAGIC.len()] = 0;
+            let at = MAGIC.len() + 4 + 34;
+            out.splice(at..at, header.into_iter().chain(comments));
         }
+        Ok(out)
     }
 }
 

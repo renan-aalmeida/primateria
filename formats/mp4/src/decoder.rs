@@ -5,6 +5,7 @@ use primateria_core::{
 use crate::aac;
 use crate::alac::{AlacDecoder, Config};
 use crate::container::{cut, Track};
+use crate::tags;
 
 /// Decodes the first sound track of an MP4, M4A or QuickTime file.
 ///
@@ -26,7 +27,11 @@ impl Decoder for M4aDecoder {
         let track = Track::open(input)?;
         match &track.codec {
             b"alac" => {}
-            b"mp4a" => return aac::decode(&track, ctx).map(Object::Audio),
+            b"mp4a" => {
+                let mut audio = aac::decode(&track, ctx)?;
+                audio.meta.tags = tags::read(input);
+                return Ok(Object::Audio(audio));
+            }
             b"enca" | b"drms" => return Err(Error::UnsupportedFeature("mp4: encrypted audio")),
             _ => return Err(Error::UnsupportedFeature("mp4: audio codec")),
         }
@@ -41,7 +46,9 @@ impl Decoder for M4aDecoder {
             _ => Samples::I32(decode(&track, config, limits, |v| v)?),
         };
         let buffer = AudioBuffer::new(rate, channels, samples)?;
-        Ok(Object::Audio(Audio::new(buffer)))
+        let mut audio = Audio::new(buffer);
+        audio.meta.tags = tags::read(input);
+        Ok(Object::Audio(audio))
     }
 }
 

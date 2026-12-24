@@ -2,7 +2,7 @@
 
 use primateria_core::{EncodeOptions, Encoder, Error, Object, Result, Samples};
 
-use crate::{EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
+use crate::{info, EXTENSIBLE, FLOAT, GUID_TAIL, PCM};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WavEncoder;
@@ -10,7 +10,8 @@ pub struct WavEncoder;
 impl Encoder for WavEncoder {
     /// Writes each `Samples` variant in its native form: `U8` as 8-bit PCM,
     /// `I16`/`I24`/`I32` as 16/24/32-bit PCM, `F32` as IEEE float with a
-    /// `fact` chunk. Chunks are `fmt `, `fact` (float only) and `data`, with
+    /// `fact` chunk. Chunks are `fmt `, the tags that have a place in `INFO`
+    /// (`LIST`, when there are any), `fact` (float only) and `data`, with
     /// the pad byte after odd data. The header is `WAVE_FORMAT_EXTENSIBLE`
     /// when ffmpeg's is: above 16 bits, above 48 kHz, or above 2 channels
     /// with an ffmpeg default layout; else a 16-byte `PCMWAVEFORMAT`.
@@ -22,7 +23,8 @@ impl Encoder for WavEncoder {
     /// over 65535"`, `"wav: byte rate over 4 GiB/s"` or `"wav: file over 4
     /// GiB"` when a header field can't hold the value.
     fn encode(&self, obj: &Object, _opts: &EncodeOptions) -> Result<Vec<u8>> {
-        let buffer = &obj.audio()?.buffer;
+        let audio = obj.audio()?;
+        let buffer = &audio.buffer;
         let (rate, channels, samples) = (buffer.sample_rate, buffer.channels, &buffer.samples);
         if rate == 0 || channels == 0 || samples.len() % usize::from(channels) != 0 {
             return Err(Error::Corrupt("wav: invalid audio buffer"));
@@ -39,8 +41,10 @@ impl Encoder for WavEncoder {
         let fmt_len = if extensible { 40 } else { 16 };
         let fact_len = if float { 12 } else { 0 };
         let data_len = samples.len() * usize::from(bits / 8);
-        let riff_size = u32::try_from(4 + 8 + fmt_len + fact_len + 8 + data_len + (data_len & 1))
-            .map_err(|_| Error::WouldLoseData("wav: file over 4 GiB"))?;
+        let info = info::write(&audio.meta.tags);
+        let chunks = 8 + fmt_len + info.len() + fact_len + 8 + data_len + (data_len & 1);
+        let riff_size =
+            u32::try_from(4 + chunks).map_err(|_| Error::WouldLoseData("wav: file over 4 GiB"))?;
         let tag = if float { FLOAT } else { PCM };
 
         let mut out = Vec::with_capacity(riff_size as usize + 8);
@@ -61,6 +65,7 @@ impl Encoder for WavEncoder {
             out.extend_from_slice(&u32::from(tag).to_le_bytes());
             out.extend_from_slice(&GUID_TAIL);
         }
+        out.extend_from_slice(&info);
         if float {
             out.extend_from_slice(b"fact\x04\0\0\0");
             let frames = samples.len() / usize::from(channels);

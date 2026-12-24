@@ -8,7 +8,7 @@ Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
-| `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the Ogg pages that Vorbis and Opus share, the inverse MDCT that both share with AAC |
+| `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the Ogg pages that Vorbis and Opus share, the text tags of audio files (Vorbis comments and ID3), the inverse MDCT that both share with AAC |
 | `primateria-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
 | `primateria-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L and VP8 + `ALPH` encode |
 | `primateria-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
@@ -81,7 +81,7 @@ Object::Document(Document)
 | `Metadata` | `{ icc, exif, dpi, orientation }` |
 | `AudioBuffer` | `{ sample_rate, channels, samples }`, interleaved in WAV channel order (L R C LFE Ls Rs…); `AudioBuffer::new` rejects a zero rate or channel count, a partial frame and 24-bit values out of range; `frames()` is samples per channel |
 | `Samples` | `U8`, `I16`, `I24` (in an `i32`), `I32`, `F32` |
-| `AudioMeta` | empty for now |
+| `AudioMeta` | `{ tags }`: names, as Vorbis comments have them, and values |
 | `Value<'a>` | `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `String`, `DateTime` (RFC 3339 text), `Array`, `Map` (a `Vec` of pairs, in source order), `Bytes`; text and keys are `Cow<'a, str>`, borrowed from the input where the decoder can (CSV, XML), and `into_owned()` makes a `Value<'static>` |
 | `Document` | `blocks`: a `Vec<Block>`; paragraphs, headings, lists, quotes, code and tables holding `Inline`s |
 | `Class` | `Image`, `Audio`, `Data`, `Document`; `FormatId::class()` and `Object::class()` |

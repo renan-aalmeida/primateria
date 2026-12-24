@@ -57,8 +57,8 @@ pub(crate) fn parse_ident(packet: &[u8]) -> Result<Ident> {
     })
 }
 
-/// The comment header is only checked for its type and signature: tags are
-/// not kept. `Corrupt("vorbis: missing comment header")`.
+/// The comment header is only checked for its type and signature: the tags
+/// after them may be damaged. `Corrupt("vorbis: missing comment header")`.
 pub(crate) fn check_comment(packet: &[u8]) -> Result<()> {
     if packet.starts_with(b"\x03vorbis") {
         Ok(())

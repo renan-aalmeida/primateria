@@ -434,7 +434,7 @@ mod tests {
         for count in [1, 2] {
             let channels = synthetic(count);
             let packet = predicted_twice(&channels, 20);
-            let file = wrap(8000, count, 20, 1500, &[packet.len() as u32], &packet);
+            let file = wrap(&[], 8000, count, 20, 1500, &[packet.len() as u32], &packet);
             let samples = (0..1500).flat_map(|i| channels.iter().map(move |c| c[i] << 12));
             let raw: Vec<u8> = samples.flat_map(i32::to_le_bytes).collect();
             std::fs::write(format!("{dir}/twice-{count}.m4a"), file).unwrap();

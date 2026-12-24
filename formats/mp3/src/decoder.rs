@@ -1,7 +1,7 @@
 //! The MP3 decoder: tags, frames, gapless trim and 16-bit output.
 
 use primateria_core::{
-    Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
+    tags, Audio, AudioBuffer, DecodeContext, Decoder, Error, Limits, Object, Result, Samples,
 };
 
 use crate::layer3::Layer3;
@@ -12,8 +12,8 @@ use crate::tags::{audio_end, audio_start, vbr_info, Trim};
 /// `Samples::I16`, rounded half away from zero and clipped, at the stream's
 /// sample rate and channel count (1, or 2 for stereo, joint and dual).
 ///
-/// ID3v2 tags at the start and APEv2/ID3v1 tags at the end are skipped,
-/// junk between frames is skipped by resynchronising, a Xing/Info/VBRI
+/// The tags are those of the first ID3v2 tag at the start, or else of the
+/// ID3v1 tag at the end; other ID3v2 tags and APEv2 ones are skipped, junk between frames is skipped by resynchronising, a Xing/Info/VBRI
 /// header frame is not decoded, and a LAME tag's delay and padding are
 /// trimmed the way ffmpeg trims them (see `tags::Trim`), so the output has
 /// as many samples as `ffmpeg -i x.mp3 -f s16le`. Frames that cannot be
@@ -74,7 +74,12 @@ impl Decoder for Mp3Decoder {
         }
         let buffer =
             AudioBuffer::new(header.sample_rate(), channels as u16, Samples::I16(samples))?;
-        Ok(Object::Audio(Audio::new(buffer)))
+        let mut audio = Audio::new(buffer);
+        audio.meta.tags = tags::from_id3v2(input);
+        if let (true, Some(last)) = (audio.meta.tags.is_empty(), input.last_chunk()) {
+            audio.meta.tags = tags::from_id3v1(last);
+        }
+        Ok(Object::Audio(audio))
     }
 }
 

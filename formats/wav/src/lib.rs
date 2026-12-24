@@ -16,6 +16,7 @@
 mod adpcm;
 mod decoder;
 mod encoder;
+mod info;
 mod probe;
 
 pub use decoder::WavDecoder;
