@@ -1,6 +1,6 @@
 //! EPUB 3 books from the document IR.
 
-use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
+use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table};
 use primateria_format_html::{body, plain_text};
 
 use crate::media::{is_data, Media};
@@ -162,14 +162,14 @@ fn block(block: &Block, media: &mut Media) -> Block {
             tight: *tight,
             items: items.iter().map(|item| blocks(item, media)).collect(),
         },
-        Block::Table { header, rows } => {
+        Block::Table(table) => {
             let mut cells = |row: &Vec<Vec<Inline>>| {
                 row.iter().map(|cell| inlines(cell, false, media)).collect()
             };
-            Block::Table {
-                header: *header,
-                rows: rows.iter().map(&mut cells).collect(),
-            }
+            let mut out = Table::new(table.header, table.rows.iter().map(&mut cells).collect());
+            out.align.clone_from(&table.align);
+            out.spans.clone_from(&table.spans);
+            Block::Table(out)
         }
         other => other.clone(),
     }

@@ -6,8 +6,8 @@
 //! `docx-libreoffice.docx` is LibreOffice's DOCX of `odt-pandoc.odt`.
 
 use primateria_core::{
-    Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
-    Limits, Object, Probe, Value,
+    Align, Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error,
+    Inline, Limits, Object, Probe, Span, Table, Value,
 };
 use primateria_format_office::{
     DocxDecoder, DocxProbe, OdsDecoder, OdsEncoder, OdsProbe, OdtDecoder, OdtEncoder, OdtProbe,
@@ -88,9 +88,7 @@ fn a_libreoffice_spreadsheet_keeps_its_types() {
 fn merged_cells_keep_the_columns() {
     let input = include_bytes!("fixtures/odt-merged-libreoffice.odt");
     let blocks = document(&OdtDecoder, input).blocks;
-    let table = blocks
-        .iter()
-        .find(|block| matches!(block, Block::Table { .. }));
+    let table = blocks.iter().find(|block| matches!(block, Block::Table(_)));
     let row = |cells: [&str; 4]| -> Vec<Vec<Inline>> {
         cells
             .into_iter()
@@ -100,16 +98,30 @@ fn merged_cells_keep_the_columns() {
             })
             .collect()
     };
-    let expected = Block::Table {
-        header: true,
-        rows: vec![
+    let mut expected = Table::new(
+        true,
+        vec![
             row(["Item", "Jan", "Fev", "Total"]),
             row(["A", "sem venda", "", "0"]),
             row(["B", "1", "2", "3"]),
             row(["", "4", "5", "9"]),
         ],
-    };
-    assert_eq!(table, Some(&expected));
+    );
+    expected.spans = vec![
+        Span {
+            row: 1,
+            column: 1,
+            rows: 1,
+            columns: 2,
+        },
+        Span {
+            row: 2,
+            column: 0,
+            rows: 2,
+            columns: 1,
+        },
+    ];
+    assert_eq!(table, Some(&Block::Table(expected)));
 }
 
 #[test]
@@ -182,13 +194,13 @@ fn text_documents_round_trip() {
         },
         Block::Quote(vec![Block::Paragraph(vec![text("quoted")])]),
         Block::ThematicBreak,
-        Block::Table {
-            header: true,
-            rows: vec![
+        Block::Table(Table::new(
+            true,
+            vec![
                 vec![vec![text("a")], vec![Inline::Strong(vec![text("b")])]],
                 vec![vec![text("1"), Inline::HardBreak, text("2")]],
             ],
-        },
+        )),
         Block::Heading {
             level: 2,
             content: vec![text("End")],
@@ -204,10 +216,10 @@ fn a_table_in_a_list_item_is_lifted_out() {
     // ODF has no table inside a list item (LibreOffice drops one): the
     // lists close around it and the numbering goes on after it.
     let text = |t: &str| Inline::Text(t.to_owned());
-    let table = Block::Table {
-        header: false,
-        rows: vec![vec![vec![text("t1")], vec![text("t2")]]],
-    };
+    let table = Block::Table(Table::new(
+        false,
+        vec![vec![vec![text("t1")], vec![text("t2")]]],
+    ));
     let list = |start: u64, items: Vec<Vec<Block>>| Block::List {
         start: Some(start),
         tight: true,
@@ -247,15 +259,47 @@ fn text_document_refusals() {
 }
 
 #[test]
+fn tables_round_trip_with_merged_cells_and_alignment() {
+    let cell = |t: &str| match t {
+        "" => Vec::new(),
+        t => vec![Inline::Text(t.to_owned())],
+    };
+    let mut table = Table::new(
+        true,
+        [
+            &["a", "", "b"][..],
+            &["c", "d", "e"],
+            &["", "f", ""],
+            &["", "", ""],
+            &["g", "h"],
+        ]
+        .map(|row| row.iter().map(|t| cell(t)).collect())
+        .to_vec(),
+    );
+    table.align = vec![Some(Align::Left), Some(Align::Center), Some(Align::Right)];
+    table.spans = [[0, 0, 1, 2], [1, 0, 3, 1], [2, 1, 2, 2]]
+        .map(|[row, column, rows, columns]| Span {
+            row,
+            column,
+            rows,
+            columns,
+        })
+        .to_vec();
+    let bytes = odt(vec![Block::Table(table.clone())]).unwrap();
+    assert_eq!(document(&OdtDecoder, &bytes).blocks, [Block::Table(table)]);
+}
+
+#[test]
 fn libreoffice_keeps_what_our_docx_holds() {
     // Lists continued across a paragraph and restarted at 3, the rule as a
     // bordered paragraph, quotes and code by style.
     let mut expected = document(&OdtDecoder, ODT_PANDOC);
     // LibreOffice writes the DOCX table style's bold header as bold text.
-    let Some(Block::Table { rows, .. }) = expected.blocks.get_mut(10) else {
+    let Some(Block::Table(table)) = expected.blocks.get_mut(10) else {
         panic!("block 10 is the table");
     };
-    for cell in &mut rows[0] {
+    table.align = vec![Some(Align::Left); 2];
+    for cell in &mut table.rows[0] {
         *cell = vec![Inline::Strong(std::mem::take(cell))];
     }
     assert_eq!(document(&OdtDecoder, ODT_LIBREOFFICE), expected);
@@ -263,12 +307,15 @@ fn libreoffice_keeps_what_our_docx_holds() {
 
 /// Made with LibreOffice in Brazilian Portuguese, so its quote and code
 /// styles are `Bloco de citação` and `Texto préformatado`; inline code keeps
-/// pandoc's `Source_Text`.
+/// pandoc's `Source_Text`. It says that each paragraph is on the left.
 #[test]
 fn a_libreoffice_docx_keeps_quotes_and_code() {
     let docx = include_bytes!("fixtures/docx-libreoffice.docx");
     let docx = document(&DocxDecoder, docx).blocks;
-    let odt = document(&OdtDecoder, ODT_PANDOC).blocks;
+    let mut odt = document(&OdtDecoder, ODT_PANDOC).blocks;
+    if let Some(Block::Table(table)) = odt.get_mut(10) {
+        table.align = vec![Some(Align::Left); 2];
+    }
     assert_eq!(docx.len(), odt.len());
     for (i, (docx, odt)) in docx.iter().zip(&odt).enumerate() {
         // LibreOffice gives each sub-item a numbering that overrides level 0

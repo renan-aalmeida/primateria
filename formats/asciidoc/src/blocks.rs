@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use primateria_core::{Block, Error, Inline, Limits, Result};
+use primateria_core::{Block, Error, Inline, Limits, Result, Table};
 
 /// How much text attributes and copied cells may add to a document: a few
 /// that repeat each other could fill the memory.
@@ -960,7 +960,7 @@ impl Parser<'_> {
         if !row.is_empty() {
             rows.push(row);
         }
-        Ok(Block::Table { header, rows })
+        Ok(Block::Table(Table::new(header, rows)))
     }
 
     /// Puts an empty cell where one from a row above goes on.

@@ -185,8 +185,8 @@ pub fn each_image(
                     each_image(item, change)?;
                 }
             }
-            Block::Table { rows, .. } => {
-                for cell in rows.iter_mut().flatten() {
+            Block::Table(table) => {
+                for cell in table.rows.iter_mut().flatten() {
                     inlines(cell, change)?;
                 }
             }

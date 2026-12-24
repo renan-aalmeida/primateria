@@ -1,7 +1,9 @@
 //! The document IR to an OpenDocument text package LibreOffice and pandoc
 //! open.
 
-use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
+use primateria_core::{
+    Align, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Slot, Table,
+};
 
 use crate::media::{inches, is_data, plain_text, Media, KINDS};
 use crate::xml::escape;
@@ -15,7 +17,8 @@ use crate::zip;
 /// list style, numbered from its start or bulleted, so each restarts; a
 /// link's title becomes its `office:title`. A table has its header in
 /// `table:table-header-rows`, in the bold `Table Heading` style, and keeps
-/// rows of different lengths as they are. Spaces ODF would collapse (runs,
+/// merged cells, the alignment of columns, and rows of different lengths as they
+/// are. Spaces ODF would collapse (runs,
 /// a leading space) are written as `text:s`. A picture in a `data:` URL is
 /// kept as it is if it is PNG, JPEG, GIF, EMF or WMF, at 96 pixels an inch or
 /// smaller to fit the page, and is only its alt text otherwise. An image
@@ -52,6 +55,18 @@ const TEXT_STYLES: &str = "<style:style style:name=\"T1\" style:family=\"text\">
 <style:style style:name=\"T2\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style>\
 <style:style style:name=\"T3\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\" fo:font-style=\"italic\"/></style:style>";
 
+/// The styles of the cells in a column with an alignment, `Contents_left` say.
+fn cell_styles(out: &mut String) {
+    for name in ["Contents", "Heading"] {
+        for side in ["left", "center", "right"] {
+            out.push_str(&format!(
+                "<style:style style:name=\"{name}_{side}\" style:family=\"paragraph\" \
+style:parent-style-name=\"Table_20_{name}\"><style:paragraph-properties fo:text-align=\"{side}\"/></style:style>"
+            ));
+        }
+    }
+}
+
 impl Encoder for OdtEncoder {
     fn encode(&self, obj: &Object<'_>, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let mut writer = Writer {
@@ -64,6 +79,7 @@ impl Encoder for OdtEncoder {
         }
         let mut content =
             format!("{DECL}<office:document-content {NS}><office:automatic-styles>{TEXT_STYLES}");
+        cell_styles(&mut content);
         for (i, start) in writer.lists.iter().enumerate() {
             list_style(&mut content, i + 1, *start);
         }
@@ -258,11 +274,11 @@ impl Writer {
                 self.body.push_str("</text:list>");
                 Ok(())
             }
-            Block::Table { header, rows } => {
-                let rows: Vec<_> = rows.iter().filter(|row| !row.is_empty()).collect();
-                let Some(columns) = rows.iter().map(|row| row.len()).max() else {
+            Block::Table(table) => {
+                let columns = table.columns();
+                if columns == 0 {
                     return Ok(());
-                };
+                }
                 // ODF has no table inside a list item, and LibreOffice drops
                 // one: close the lists, and carry the item on past the table
                 // in an unnumbered `text:list-header`, numbering continued.
@@ -276,33 +292,11 @@ impl Writer {
                     });
                 }
                 self.tables += 1;
-                self.columns = columns;
                 self.body.push_str(&format!(
                     "<table:table table:name=\"Table{}\"><table:table-column table:number-columns-repeated=\"{columns}\"/>",
                     self.tables
                 ));
-                for (at, row) in rows.iter().enumerate() {
-                    let head = *header && at == 0;
-                    if head {
-                        self.body.push_str("<table:table-header-rows>");
-                    }
-                    self.body.push_str("<table:table-row>");
-                    let style = if head {
-                        "Table_20_Heading"
-                    } else {
-                        "Table_20_Contents"
-                    };
-                    for cell in row.iter() {
-                        self.body
-                            .push_str("<table:table-cell office:value-type=\"string\">");
-                        self.paragraph("p", Some(style), cell)?;
-                        self.body.push_str("</table:table-cell>");
-                    }
-                    self.body.push_str("</table:table-row>");
-                    if head {
-                        self.body.push_str("</table:table-header-rows>");
-                    }
-                }
+                self.rows(table, columns)?;
                 self.body.push_str("</table:table>");
                 self.columns = 1;
                 for (style, header) in &mut self.open {
@@ -315,6 +309,51 @@ impl Writer {
             }
             _ => Err(Error::UnsupportedFeature("odt: unknown block")),
         }
+    }
+
+    fn rows(&mut self, table: &Table, columns: usize) -> Result<()> {
+        let grid = table.grid();
+        let rows = table.rows.iter().zip(&grid);
+        for (at, (row, slots)) in rows.filter(|(row, _)| !row.is_empty()).enumerate() {
+            let head = table.header && at == 0;
+            if head {
+                self.body.push_str("<table:table-header-rows>");
+            }
+            self.body.push_str("<table:table-row>");
+            let name = if head { "Heading" } else { "Contents" };
+            for (column, (cell, slot)) in row.iter().zip(slots).enumerate() {
+                let Slot::Cell {
+                    rows,
+                    columns: across,
+                } = *slot
+                else {
+                    self.body.push_str("<table:covered-table-cell/>");
+                    continue;
+                };
+                self.body
+                    .push_str("<table:table-cell office:value-type=\"string\"");
+                if rows > 1 || across > 1 {
+                    self.body.push_str(&format!(
+                        " table:number-columns-spanned=\"{across}\" table:number-rows-spanned=\"{rows}\""
+                    ));
+                }
+                self.body.push('>');
+                let style = match table.align.get(column).copied().flatten() {
+                    Some(Align::Center) => format!("{name}_center"),
+                    Some(Align::Right) => format!("{name}_right"),
+                    Some(_) => format!("{name}_left"),
+                    None => format!("Table_20_{name}"),
+                };
+                self.columns = columns.div_ceil(across);
+                self.paragraph("p", Some(&style), cell)?;
+                self.body.push_str("</table:table-cell>");
+            }
+            self.body.push_str("</table:table-row>");
+            if head {
+                self.body.push_str("</table:table-header-rows>");
+            }
+        }
+        Ok(())
     }
 
     fn paragraph(&mut self, tag: &str, style: Option<&str>, content: &[Inline]) -> Result<()> {

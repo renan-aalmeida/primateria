@@ -3,7 +3,9 @@
 
 use std::collections::HashSet;
 
-use primateria_core::{entities, Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
+use primateria_core::{
+    entities, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table,
+};
 
 use crate::blocks::{directive, LABELS};
 use crate::inlines::{address, plain, SCHEMES};
@@ -134,7 +136,7 @@ fn block_text(block: &Block, place: Place) -> Result<String> {
         Block::Quote(content) => fenced("_".repeat(4 + place.fences), &blocks(content, inner)?),
         Block::Code { info, text } => code(info, text),
         Block::List { start, items, .. } => list(*start, items, place)?,
-        Block::Table { header, rows } => table(*header, rows)?,
+        Block::Table(Table { header, rows, .. }) => table(*header, rows)?,
         _ => return Err(Error::UnsupportedFeature("adoc: unknown block")),
     })
 }

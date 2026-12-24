@@ -583,7 +583,7 @@ impl Reader<'_> {
                 drop_look(&mut pieces, true);
             }
             self.open_cell |= !pieces.is_empty();
-            self.table.paragraph(pieces);
+            self.table.paragraph(pieces, None);
             return;
         }
         self.end_table();

@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use primateria_core::table::Columns;
+use primateria_core::table::TableBuilder;
 use primateria_core::{
-    Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
+    Align, Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
 };
 
 use crate::pptx::{Package, Relationships};
@@ -24,9 +24,9 @@ use crate::xml::{attr, Token, Tokens};
 /// a bottom border, or a VML `hr` rule) as a thematic break; tables, a cell's
 /// paragraphs joined by line breaks, the first row a header when it repeats
 /// (`w:tblHeader`) or the table's look formats it (`w:tblLook` first row, as
-/// pandoc reads it). The columns a merged cell covers (`w:gridSpan`) are empty
-/// cells, so the next ones stay in their column; a nested table's text runs
-/// into its cell. A picture is a `data:` URL with its description. Left out:
+/// pandoc reads it), with merged cells (`w:gridSpan`, `w:vMerge`) and the
+/// alignment that all the paragraphs of a column have; a nested table's text
+/// runs into its cell. A picture is a `data:` URL with its description. Left out:
 /// headers, footers, footnotes, comments, text boxes, shapes and charts,
 /// deleted text and field codes (their displayed results stay).
 ///
@@ -123,6 +123,33 @@ pub(crate) fn is_code_style(name: &str) -> bool {
 struct Styles {
     paragraphs: HashMap<String, Kind>,
     code_runs: Vec<String>,
+    /// The alignment (`None` for justified) that a style sets, and the style it is
+    /// based on.
+    sides: HashMap<String, (Option<Option<Align>>, Option<String>)>,
+}
+
+impl Styles {
+    /// The alignment a style gives its paragraphs.
+    fn side(&self, style: &str) -> Option<Align> {
+        let mut style = self.sides.get(style)?;
+        for _ in 0..16 {
+            match style {
+                (Some(side), _) => return *side,
+                (None, parent) => style = self.sides.get(parent.as_ref()?)?,
+            }
+        }
+        None
+    }
+}
+
+/// The alignment of a `w:jc`.
+fn side(attrs: &str) -> Option<Align> {
+    match attr(attrs, "w:val")?.as_ref() {
+        "left" | "start" => Some(Align::Left),
+        "center" => Some(Align::Center),
+        "right" | "end" => Some(Align::Right),
+        _ => None,
+    }
 }
 
 fn styles(bytes: &[u8]) -> Result<Styles> {
@@ -147,6 +174,19 @@ fn styles(bytes: &[u8]) -> Result<Styles> {
                     styles.code_runs.push(id.clone());
                 } else if let Some(kind) = Kind::of_style(&name) {
                     styles.paragraphs.insert(id.clone(), kind);
+                }
+            }
+            Token::Start {
+                name: name @ ("w:basedOn" | "w:jc"),
+                attrs,
+                ..
+            } => {
+                let Some(id) = &current else { continue };
+                let style = styles.sides.entry(id.clone()).or_default();
+                if name == "w:jc" {
+                    style.0 = Some(side(attrs));
+                } else {
+                    style.1 = attr(attrs, "w:val").map(|parent| parent.into_owned());
                 }
             }
             _ => {}
@@ -311,6 +351,8 @@ pub(crate) fn pictured(pieces: &[Piece]) -> bool {
 #[derive(Default)]
 struct Paragraph {
     style: Option<String>,
+    /// The alignment it sets itself; `None` for justified.
+    side: Option<Option<Align>>,
     /// A bottom border or a VML horizontal rule: a thematic break if empty.
     rule: bool,
     num: Option<String>,
@@ -341,15 +383,34 @@ pub(crate) struct TableReader {
     /// Table nesting; only depth 1 makes rows and cells.
     pub(crate) depth: u32,
     header: bool,
-    rows: Vec<Vec<Vec<Inline>>>,
-    row: Vec<Vec<Inline>>,
-    cell: Vec<Piece>,
-    /// Which columns hold cells of their own, to join those that no row keeps
-    /// apart.
-    columns: Columns,
-    /// Cells covered by merged ones, over every table of the file: a small
-    /// file can ask for many, so they count as nodes.
-    covered: u64,
+    table: TableBuilder,
+    cell: Cell,
+    /// Cells that the file only counts, as those covered by merged ones, over all
+    /// its tables: a small file can ask for many, so they count as nodes.
+    counted: u64,
+}
+
+/// A cell being read: its paragraphs, a line break between them, and the alignment
+/// they all have.
+#[derive(Default)]
+pub(crate) struct Cell {
+    pub(crate) pieces: Vec<Piece>,
+    align: Option<Align>,
+}
+
+impl Cell {
+    pub(crate) fn paragraph(&mut self, pieces: Vec<Piece>, align: Option<Align>) {
+        if pieces.is_empty() {
+            return;
+        }
+        if self.pieces.is_empty() {
+            self.align = align;
+        } else {
+            self.pieces.push(Piece::Break { link: None });
+            self.align = self.align.filter(|before| Some(*before) == align);
+        }
+        self.pieces.extend(pieces);
+    }
 }
 
 impl TableReader {
@@ -359,59 +420,80 @@ impl TableReader {
 
     /// Marks the first row as a header, if no row has ended yet.
     pub(crate) fn header(&mut self) {
-        if self.depth == 1 && self.rows.is_empty() {
+        if self.depth == 1 && self.table.is_empty() {
             self.header = true;
         }
     }
 
     /// A paragraph in the current cell, after a line break.
-    pub(crate) fn paragraph(&mut self, pieces: Vec<Piece>) {
-        if !self.cell.is_empty() && !pieces.is_empty() {
-            self.cell.push(Piece::Break { link: None });
-        }
-        self.cell.extend(pieces);
+    pub(crate) fn paragraph(&mut self, pieces: Vec<Piece>, align: Option<Align>) {
+        self.cell.paragraph(pieces, align);
     }
 
     pub(crate) fn end_cell(&mut self) {
         if self.depth == 1 {
-            self.row.push(inlines(std::mem::take(&mut self.cell)));
-            self.columns.cell();
+            let Cell { pieces, align } = std::mem::take(&mut self.cell);
+            self.table.cell(inlines(pieces), align);
         }
     }
 
-    /// Adds the cells that merged ones cover: `across` by the cell before them
-    /// in the row, then `below` by those of a row above. Text in the first, which
-    /// no program shows, stays in its column.
-    pub(crate) fn cover(&mut self, across: usize, below: usize, limits: &Limits) -> Result<()> {
+    /// Ends a cell that the file says stands for `times`. The text of each copy counts
+    /// too.
+    pub(crate) fn end_cells(&mut self, times: usize, limits: &Limits) -> Result<()> {
         if self.depth != 1 {
             return Ok(());
         }
-        let cells = across + below;
-        let text = cells > 0 && !self.cell.is_empty();
+        let link = |link: &Option<Link>| {
+            link.as_ref()
+                .map_or(0, |(url, title)| url.len() + title.len())
+        };
+        let size = |piece: &Piece| match piece {
+            Piece::Text { text, link: to, .. } => text.len() + link(to),
+            Piece::Break { link: to } => link(to),
+            Piece::Picture { url, alt, link: to } => url.len() + alt.len() + link(to),
+        };
+        let Cell { pieces, align } = std::mem::take(&mut self.cell);
+        let size = 1 + pieces.iter().map(size).sum::<usize>() as u64;
+        let content = inlines(pieces);
+        for _ in 1..times {
+            self.counted = self.counted.saturating_add(size);
+            limits.check_data_nodes(self.counted)?;
+            self.table.cell(content.clone(), align);
+        }
+        self.table.cell(content, align);
+        Ok(())
+    }
+
+    /// Adds `cells` that are none of their own, each noted by `note`: as covered,
+    /// say. Text in the first, which no program shows, stays in its column.
+    pub(crate) fn cover(
+        &mut self,
+        note: fn(&mut TableBuilder),
+        cells: usize,
+        limits: &Limits,
+    ) -> Result<()> {
+        if self.depth != 1 {
+            return Ok(());
+        }
+        let text = cells > 0 && !self.cell.pieces.is_empty();
         if text {
             self.end_cell();
         }
-        for cell in usize::from(text)..cells {
-            if cell < across {
-                self.columns.covered();
-            } else {
-                self.columns.below();
-            }
-            self.row.push(Vec::new());
-            self.covered += 1;
-            limits.check_data_nodes(self.covered)?;
+        for _ in usize::from(text)..cells {
+            self.counted += 1;
+            limits.check_data_nodes(self.counted)?;
+            note(&mut self.table);
         }
         Ok(())
     }
 
     pub(crate) fn end_row(&mut self) {
-        if self.depth == 1 && !self.row.is_empty() {
-            self.rows.push(std::mem::take(&mut self.row));
-            self.columns.end_row();
+        if self.depth == 1 {
+            self.table.end_row();
         }
     }
 
-    /// The table once its outermost element ends; `None` without a row.
+    /// The table once its outermost element ends; `None` without a cell.
     pub(crate) fn end(&mut self) -> Option<Block> {
         // A damaged file may end a table inside a row.
         self.end_row();
@@ -420,11 +502,7 @@ impl TableReader {
             return None;
         }
         let header = std::mem::take(&mut self.header);
-        let mut rows = std::mem::take(&mut self.rows);
-        // Rows of covered cells alone have nothing in them.
-        let empty = self.columns.is_empty();
-        self.columns.join(&mut rows);
-        (!empty).then_some(Block::Table { header, rows })
+        self.table.end(header).map(Block::Table)
     }
 }
 
@@ -613,7 +691,7 @@ impl Builder {
 }
 
 /// Elements whose content is not body text.
-const SKIP: [&str; 10] = [
+const SKIP: [&str; 12] = [
     "w:instrText",
     "w:delText",
     "w:drawing",
@@ -623,7 +701,9 @@ const SKIP: [&str; 10] = [
     "w:footnoteReference",
     "w:commentReference",
     "w:rPrChange",
+    "w:pPrChange",
     "w:tcPrChange",
+    "w:trPrChange",
 ];
 
 fn walk(
@@ -644,8 +724,9 @@ fn walk(
     // drawing, and the link that it is itself.
     let (mut fallback, mut alt, mut own_link) = (false, String::new(), None);
     let mut table = TableReader::default();
-    // Columns the current cell of the outer table is wide.
-    let mut span = 1usize;
+    // Columns the current cell of the outer table is wide, and whether it goes on
+    // from the row above.
+    let (mut span, mut below) = (1usize, false);
     while let Some(token) = tokens.next_token()? {
         if skip_depth > 0 {
             match token {
@@ -726,10 +807,31 @@ fn walk(
                 let columns = attr(attrs, "w:val").and_then(|v| v.parse().ok());
                 span = columns.unwrap_or(1).min(1000);
             }
+            Token::Start {
+                name: "w:vMerge",
+                attrs,
+                ..
+            } if table.depth == 1 => {
+                below = attr(attrs, "w:val").is_none_or(|v| v == "continue");
+            }
+            Token::Start {
+                name: "w:gridBefore",
+                attrs,
+                ..
+            } => {
+                let columns = attr(attrs, "w:val").and_then(|v| v.parse().ok());
+                let columns = columns.unwrap_or(0usize).min(1000);
+                table.cover(TableBuilder::gap, columns, package.limits)?;
+            }
             Token::End("w:tc") if table.depth == 1 => {
-                table.end_cell();
-                table.cover(span.saturating_sub(1), 0, package.limits)?;
-                span = 1;
+                if below {
+                    table.cover(TableBuilder::below, 1, package.limits)?;
+                } else {
+                    table.end_cell();
+                }
+                let covered = span.saturating_sub(1);
+                table.cover(TableBuilder::covered, covered, package.limits)?;
+                (span, below) = (1, false);
             }
             Token::End("w:tr") => table.end_row(),
             Token::Start {
@@ -768,7 +870,8 @@ fn walk(
             Token::End("w:p") => {
                 let Some(p) = paragraph.take() else { continue };
                 if table.depth > 0 {
-                    table.paragraph(p.pieces);
+                    let style = || p.style.as_deref().and_then(|style| styles.side(style));
+                    table.paragraph(p.pieces, p.side.unwrap_or_else(style));
                     continue;
                 }
                 let kind = p
@@ -790,6 +893,15 @@ fn walk(
             } => {
                 if let Some(p) = &mut paragraph {
                     p.style = attr(attrs, "w:val").map(|v| v.into_owned());
+                }
+            }
+            Token::Start {
+                name: "w:jc",
+                attrs,
+                ..
+            } => {
+                if let Some(p) = &mut paragraph {
+                    p.side = Some(side(attrs));
                 }
             }
             Token::Start {
@@ -1050,10 +1162,16 @@ fn innermost_text(inline: &mut Inline) -> Option<&mut String> {
 
 #[cfg(test)]
 mod tests {
+    use primateria_core::{Span, Table};
+
     use super::*;
 
     /// `walk` over a body, with a `max_data_nodes` of `nodes`.
     fn read(body: &str, nodes: u64) -> Result<Vec<Block>> {
+        read_styled(body, nodes, &Styles::default())
+    }
+
+    fn read_styled(body: &str, nodes: u64, styles: &Styles) -> Result<Vec<Block>> {
         let xml = format!("<w:document><w:body>{body}</w:body></w:document>");
         let empty = crate::zip::write::<&str>(&[]).unwrap();
         let limits = Limits {
@@ -1066,7 +1184,7 @@ mod tests {
             xml.as_bytes(),
             &Relationships::default(),
             &mut package,
-            &Styles::default(),
+            styles,
             &Numbering::default(),
             &mut out,
         )?;
@@ -1084,7 +1202,7 @@ mod tests {
             .unwrap()
             .iter()
             .map(|block| match block {
-                Block::Table { rows, .. } => rows
+                Block::Table(Table { rows, .. }) => rows
                     .iter()
                     .map(|row| row.iter().map(text).collect())
                     .collect(),
@@ -1107,6 +1225,125 @@ mod tests {
         format!(
             r#"<w:tc><w:tcPr><w:gridSpan w:val="{span}"/></w:tcPr><w:p><w:r><w:t>{content}</w:t></w:r></w:p></w:tc>"#
         )
+    }
+
+    /// A cell with these properties.
+    fn with(props: &str, text: &str) -> String {
+        format!("<w:tc><w:tcPr>{props}</w:tcPr><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>")
+    }
+
+    /// Row, column, rows and columns of each merged cell of the table `body` is.
+    fn merged(body: &str) -> Vec<[usize; 4]> {
+        match read(body, u64::MAX).unwrap().as_slice() {
+            [Block::Table(table)] => table
+                .spans
+                .iter()
+                .map(
+                    |&Span {
+                         row,
+                         column,
+                         rows,
+                         columns,
+                     }| [row, column, rows, columns],
+                )
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn cells_merge_both_ways() {
+        let start = r#"<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>"#;
+        let rows = |goes_on: &str| {
+            table(&[
+                &(cell("1") + &cell("2") + &cell("3")),
+                &(with(start, "a") + &cell("b")),
+                &(with(goes_on, "") + &cell("c")),
+                &(with(start, "d") + &cell("e")),
+            ])
+        };
+        let read = [
+            ["1", "2", "3"],
+            ["a", "", "b"],
+            ["", "", "c"],
+            ["d", "", "e"],
+        ];
+        for goes_on in ["<w:vMerge/>", r#"<w:vMerge w:val="continue"/>"#] {
+            let body = rows(&format!(r#"<w:gridSpan w:val="2"/>{goes_on}"#));
+            assert_eq!(tables(&body), [read]);
+            assert_eq!(merged(&body), [[1, 0, 2, 2], [3, 0, 1, 2]]);
+        }
+        // The text in a covered cell is not lost.
+        let hidden = table(&[
+            &with(start, "a"),
+            &with("<w:vMerge/>", "t"),
+            &cell("z").repeat(2),
+        ]);
+        assert_eq!(
+            tables(&hidden),
+            [[vec!["a", ""], vec!["t"], vec!["z", "z"]]]
+        );
+        assert_eq!(merged(&hidden), [[0, 0, 1, 2]]);
+        // A merge inside a cell is not that of the cell.
+        let inner = table(&[&with("<w:vMerge/>", "in")]);
+        let nested = table(&[&cell("x"), &format!("<w:tc>{inner}</w:tc>")]);
+        assert_eq!(merged(&nested), [[0; 4]; 0]);
+    }
+
+    #[test]
+    fn a_row_that_starts_late_keeps_its_columns() {
+        let late = |props: &str| format!("<w:trPr>{props}</w:trPr>{}", cell("c"));
+        let rows = |props: &str| {
+            let first = cell("a") + &cell("b") + &cell("c");
+            tables(&table(&[&first, &late(props)])).remove(0)
+        };
+        let two = r#"<w:gridBefore w:val="2"/>"#;
+        assert_eq!(rows(two)[1], ["", "", "c"]);
+        // Before a tracked change, and with no more columns than a cell may cover.
+        let before = format!("{two}<w:trPrChange><w:trPr>{two}</w:trPr></w:trPrChange>");
+        assert_eq!(rows(&before)[1], ["", "", "c"]);
+        assert_eq!(rows(&two.replace('2', "99999"))[1], ["", "", "c"]);
+        // A row that ends early has fewer cells.
+        assert_eq!(rows(r#"<w:gridAfter w:val="2"/>"#)[1], ["c"]);
+    }
+
+    #[test]
+    fn columns_keep_their_alignment() {
+        let styles = styles(
+            br#"<w:styles><w:style w:styleId="Base"><w:pPr><w:jc w:val="center"/></w:pPr></w:style>
+            <w:style w:styleId="Child"><w:basedOn w:val="Base"/></w:style>
+            <w:style w:styleId="Loop"><w:basedOn w:val="Loop"/></w:style></w:styles>"#,
+        )
+        .unwrap();
+        let cell = |props: &str| {
+            format!("<w:tc><w:p><w:pPr>{props}</w:pPr><w:r><w:t>x</w:t></w:r></w:p></w:tc>")
+        };
+        let align = |cells: &[&str]| {
+            let cells: String = cells.iter().map(|props| cell(props)).collect();
+            // The row's own is where the table goes on the page.
+            let row = format!(r#"<w:trPr><w:jc w:val="right"/></w:trPr>{cells}"#);
+            match read_styled(&table(&[&row]), 100, &styles)
+                .unwrap()
+                .as_slice()
+            {
+                [Block::Table(table)] => table.align.clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let (left, right) = (r#"<w:jc w:val="start"/>"#, r#"<w:jc w:val="right"/>"#);
+        let (base, child) = (
+            r#"<w:pStyle w:val="Base"/>"#,
+            r#"<w:pStyle w:val="Child"/>"#,
+        );
+        let (l, c, r) = (Some(Align::Left), Some(Align::Center), Some(Align::Right));
+        assert_eq!(align(&[left, right, base, child]), [l, r, c, c]);
+        // Justified, over a style, is none; and what a tracked change replaced is not it.
+        let both = format!(r#"{child}<w:jc w:val="both"/>"#);
+        let changed = format!("{right}<w:pPrChange><w:pPr>{left}</w:pPr></w:pPrChange>");
+        assert_eq!(
+            align(&[&both, r#"<w:pStyle w:val="Loop"/>"#, &changed]),
+            [None, None, r]
+        );
     }
 
     #[test]
@@ -1200,23 +1437,16 @@ mod tests {
         let limits = Limits::default();
         let mut reader = TableReader::default();
         reader.start();
-        reader.paragraph(vec![text("hidden")]);
-        reader.cover(2, 0, &limits).unwrap();
+        reader.paragraph(vec![text("hidden")], None);
+        reader.cover(TableBuilder::covered, 2, &limits).unwrap();
         reader.end_row();
         // Inside a nested table nothing is covered.
         reader.start();
-        reader.cover(1, 0, &limits).unwrap();
+        reader.cover(TableBuilder::covered, 1, &limits).unwrap();
         reader.end();
         let rows = vec![vec![vec![Inline::Text("hidden".into())]]];
-        assert!(reader.row.is_empty());
-        assert_eq!(reader.covered, 1);
-        assert_eq!(
-            reader.end(),
-            Some(Block::Table {
-                header: false,
-                rows
-            })
-        );
+        assert_eq!(reader.counted, 1);
+        assert_eq!(reader.end(), Some(Block::Table(Table::new(false, rows))));
     }
 
     fn text(text: &str) -> Piece {

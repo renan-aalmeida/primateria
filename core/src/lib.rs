@@ -31,7 +31,7 @@ mod transform;
 pub use audio::{Audio, AudioBuffer, AudioMeta, Samples};
 pub use context::DecodeContext;
 pub use data::Value;
-pub use document::{Block, Document, Inline};
+pub use document::{Align, Block, Document, Inline, Slot, Span, Table};
 pub use error::{Error, Result};
 pub use format::{Class, FormatId};
 pub use ir::{ColorSpace, Image, ImageBuffer, Metadata, Object, PixelFormat};

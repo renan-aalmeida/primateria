@@ -3,7 +3,10 @@
 
 use std::collections::HashMap;
 
-use primateria_core::{Block, DecodeContext, Decoder, Document, Error, Limits, Object, Result};
+use primateria_core::table::TableBuilder;
+use primateria_core::{
+    Align, Block, DecodeContext, Decoder, Document, Error, Limits, Object, Result,
+};
 
 use crate::docx::{
     code_line, image, inlines, pictured, Builder, Kind, Link, Piece, TableReader, MONOSPACE,
@@ -20,9 +23,9 @@ use crate::xml::{attr, Token, Tokens};
 /// Text` style or a monospace font) from styles, links, line breaks and
 /// tabs; tables as for DOCX, the first row a header when it is in
 /// `table:table-header-rows` (its paragraph style's bold is the header's
-/// look, as a heading's is). The cells a merged one covers
-/// (`table:covered-table-cell`) are empty ones. A picture is a `data:` URL with
-/// its description. Left out: footnotes, comments, text boxes, tables of
+/// look, as a heading's is), with merged cells (`table:covered-table-cell`) and
+/// the alignment that all the paragraphs of a column have. A picture is a
+/// `data:` URL with its description. Left out: footnotes, comments, text boxes, tables of
 /// contents, tracked deletions.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
@@ -87,6 +90,8 @@ struct Style {
     kind: Option<Named>,
     /// Draws a line under the paragraph: an empty one is a rule.
     border: Option<bool>,
+    /// The alignment it sets; `None` for justified.
+    side: Option<Option<Align>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -163,6 +168,7 @@ impl Styles {
                         props,
                         kind,
                         border: None,
+                        side: None,
                     };
                     self.styles.insert(name.clone(), style);
                     current = (!self_closing).then_some(name);
@@ -180,6 +186,14 @@ impl Styles {
                         attr(attrs, "fo:border-bottom").or_else(|| attr(attrs, "fo:border"))
                     {
                         style.border = Some(line != "none");
+                    }
+                    if let Some(side) = attr(attrs, "fo:text-align") {
+                        style.side = Some(match side.as_ref() {
+                            "start" | "left" => Some(Align::Left),
+                            "center" => Some(Align::Center),
+                            "end" | "right" => Some(Align::Right),
+                            _ => None,
+                        });
                     }
                 }
                 Token::Start {
@@ -265,6 +279,18 @@ impl Styles {
             next = style.parent.as_deref();
         }
         false
+    }
+
+    /// The alignment that a paragraph style, or the parent it inherits from, sets.
+    fn side(&self, name: &str) -> Option<Align> {
+        let mut style = self.styles.get(name)?;
+        for _ in 0..16 {
+            if let Some(side) = style.side {
+                return side;
+            }
+            style = self.styles.get(style.parent.as_ref()?)?;
+        }
+        None
     }
 
     /// What the nearest named style in a paragraph style's chain makes of it.
@@ -411,6 +437,8 @@ fn walk(
     // Columns that the last cell of the outer table has yet to cover; and of the
     // covered cell being read, the repeats in those and the ones past them.
     let (mut span, mut covered) = (0, (0, 1));
+    // How many equal cells the one being read stands for.
+    let mut times = 1;
     while let Some(token) = tokens.next_token()? {
         if !in_body {
             in_body = matches!(
@@ -509,33 +537,30 @@ fn walk(
                         .and_then(|n| n.parse().ok())
                         .unwrap_or(1usize);
                     span = columns.saturating_sub(1);
+                    times = repeated(attrs);
                 }
                 if self_closing {
-                    table.end_cell();
+                    table.end_cells(times, limits)?;
                 }
             }
-            Token::End("table:table-cell") => table.end_cell(),
+            Token::End("table:table-cell") => table.end_cells(times, limits)?,
             Token::Start {
                 name: "table:covered-table-cell",
                 attrs,
                 self_closing,
             } => {
                 if table.depth == 1 {
-                    // At least one, or its text would run into the next cell.
-                    let cells = attr(attrs, "table:number-columns-repeated")
-                        .and_then(|n| n.parse().ok())
-                        .unwrap_or(1usize)
-                        .clamp(1, 1000);
+                    let cells = repeated(attrs);
                     let across = cells.min(span);
                     span -= across;
                     covered = (across, cells - across);
                 }
                 if self_closing {
-                    table.cover(covered.0, covered.1, limits)?;
+                    cover(&mut table, covered, limits)?;
                 }
             }
             Token::End("table:covered-table-cell") => {
-                table.cover(covered.0, covered.1, limits)?;
+                cover(&mut table, covered, limits)?;
             }
             // A span that found too few covered cells ends with its row.
             Token::Start {
@@ -755,6 +780,19 @@ fn text(text: &str, format: Format, link: Option<Link>) -> Piece {
     }
 }
 
+/// How many equal cells one of a table is: at least one, or its text would run into
+/// the next.
+fn repeated(attrs: &str) -> usize {
+    let cells = attr(attrs, "table:number-columns-repeated").and_then(|n| n.parse().ok());
+    cells.unwrap_or(1usize).clamp(1, 1000)
+}
+
+/// Covered cells: how many of them by the one before, and how many by one above.
+fn cover(table: &mut TableReader, cells: (usize, usize), limits: &Limits) -> Result<()> {
+    table.cover(TableBuilder::covered, cells.0, limits)?;
+    table.cover(TableBuilder::below, cells.1, limits)
+}
+
 fn end_paragraph(
     p: Paragraph,
     styles: &Styles,
@@ -764,7 +802,8 @@ fn end_paragraph(
     out: &mut Builder,
 ) {
     if table.depth > 0 {
-        table.paragraph(p.pieces);
+        let side = p.style.as_deref().and_then(|style| styles.side(style));
+        table.paragraph(p.pieces, side);
         return;
     }
     if let (Some(slide_lists), true) = (&mut *slide_lists, lists.is_empty()) {
@@ -818,24 +857,20 @@ fn end_paragraph(
 
 #[cfg(test)]
 mod tests {
-    use primateria_core::{Inline, Limits};
+    use primateria_core::{Inline, Limits, Table};
 
     use super::*;
 
     /// The blocks of a text document whose body is `body`.
     fn read(body: &str) -> Vec<Block> {
+        read_with(body, &Styles::default(), &Limits::default()).unwrap()
+    }
+
+    fn read_with(body: &str, styles: &Styles, limits: &Limits) -> Result<Vec<Block>> {
         let xml = format!("<office:body><office:text>{body}</office:text></office:body>");
         let empty = crate::zip::write::<&str>(&[]).unwrap();
-        let limits = Limits::default();
-        let mut package = Package::open(&empty, &limits).unwrap();
-        walk(
-            xml.as_bytes(),
-            &Styles::default(),
-            "office:text",
-            &limits,
-            &mut package,
-        )
-        .unwrap()
+        let mut package = Package::open(&empty, limits).unwrap();
+        walk(xml.as_bytes(), styles, "office:text", limits, &mut package)
     }
 
     /// The text of the cells of a table with these rows.
@@ -850,7 +885,7 @@ mod tests {
             other => panic!("{other:?}"),
         };
         match read(&format!("<table:table>{rows}</table:table>")).as_slice() {
-            [Block::Table { rows, .. }] => rows
+            [Block::Table(Table { rows, .. })] => rows
                 .iter()
                 .map(|row| row.iter().map(text).collect())
                 .collect(),
@@ -887,6 +922,90 @@ mod tests {
             ]),
             [["a", "", "", "b"], ["c", "hidden", "d", "e"]]
         );
+    }
+
+    #[test]
+    fn a_repeated_cell_is_as_many() {
+        let times = |n: &str, cell: &str| {
+            let repeated = format!(r#"<table:table-cell table:number-columns-repeated="{n}""#);
+            cell.replacen("<table:table-cell", &repeated, 1)
+        };
+        let (a, b) = (cell("a"), cell("b"));
+        let first = a.clone() + &times("2", "<table:table-cell/>") + &b;
+        let second = a.clone() + &times("2", &cell("same")) + &b;
+        assert_eq!(
+            rows(&[&first, &second]),
+            [["a", "", "", "b"], ["a", "same", "same", "b"]]
+        );
+        for (n, cells) in [("0", 2), ("x", 2), ("5000", 1001)] {
+            assert_eq!(rows(&[&(times(n, &a) + &b)])[0].len(), cells, "{n}");
+        }
+        // The cells of a table inside do not repeat it.
+        let row = |cell: &str| {
+            format!("<table:table><table:table-row>{cell}</table:table-row></table:table>")
+        };
+        let nested = format!(
+            "<table:table-cell>{}</table:table-cell>",
+            row(&times("3", &a))
+        );
+        assert_eq!(rows(&[&(nested + &b)]), [["a", "b"]]);
+        // What it says counts, or a small file could fill the memory.
+        let long = row(&times("1000", &cell(&"x".repeat(50))));
+        let limits = Limits {
+            max_data_nodes: 40_000,
+            ..Limits::default()
+        };
+        let read = |body: &str| read_with(body, &Styles::default(), &limits);
+        assert!(matches!(
+            read(&long),
+            Err(Error::LimitExceeded("data nodes"))
+        ));
+        assert!(read(&row(&times("1000", &cell("x")))).is_ok());
+    }
+
+    #[test]
+    fn columns_keep_their_alignment() {
+        let mut styles = Styles::default();
+        let style = |name: &str, parent: &str, props: &str| {
+            format!(
+                r#"<style:style style:name="{name}" style:parent-style-name="{parent}">
+                <style:paragraph-properties {props}/></style:style>"#
+            )
+        };
+        let xml = [
+            style("C", "", r#"fo:text-align="center""#),
+            style("Child", "C", ""),
+            style("Both", "C", r#"fo:text-align="justify""#),
+            style("End", "", r#"fo:text-align="end""#),
+            style("Loop", "Loop", ""),
+        ];
+        styles
+            .read(format!("<x>{}</x>", xml.concat()).as_bytes())
+            .unwrap();
+        let names = ["End", "Child", "Both", "Loop", "C"];
+        let cell = |style| {
+            format!(
+                r#"<table:table-cell><text:p text:style-name="{style}">x</text:p></table:table-cell>"#
+            )
+        };
+        let row = names.map(cell).concat();
+        let body = format!("<table:table><table:table-row>{row}</table:table-row></table:table>");
+        match read_with(&body, &styles, &Limits::default())
+            .unwrap()
+            .as_slice()
+        {
+            [Block::Table(table)] => assert_eq!(
+                table.align,
+                [
+                    Some(Align::Right),
+                    Some(Align::Center),
+                    None,
+                    None,
+                    Some(Align::Center)
+                ]
+            ),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

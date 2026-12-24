@@ -20,7 +20,7 @@ use primateria_core::text::{
 };
 use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
-    Object, Probe, Result,
+    Object, Probe, Result, Table,
 };
 
 /// How much of the input the probe looks at.
@@ -136,7 +136,7 @@ fn block_lines(block: &Block) -> Result<Vec<String>> {
             lines
         }
         Block::ThematicBreak => vec!["* * *".to_owned()],
-        Block::Table { header, rows } => {
+        Block::Table(Table { header, rows, .. }) => {
             let rows = rows
                 .iter()
                 .map(|row| {
@@ -298,9 +298,9 @@ mod tests {
     #[test]
     fn tables_are_one_line_per_row() {
         let cell = |s: &str| vec![text(s)];
-        let table = Block::Table {
-            header: true,
-            rows: vec![
+        let table = Block::Table(Table::new(
+            true,
+            vec![
                 vec![cell("Nome"), cell("Cidade")],
                 vec![
                     cell("Ana"),
@@ -308,7 +308,7 @@ mod tests {
                 ],
                 vec![cell("Bruno"), vec![]],
             ],
-        };
+        ));
         assert_eq!(
             encode(vec![table]),
             "Nome | Cidade\n--- | ---\nAna | São Paulo\nBruno |\n"

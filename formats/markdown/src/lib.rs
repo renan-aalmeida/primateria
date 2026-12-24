@@ -62,7 +62,7 @@ impl Probe for MarkdownProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use primateria_core::{Block, Document, Encoder, Inline, Limits};
+    use primateria_core::{Block, Document, Encoder, Inline, Limits, Table};
 
     fn decode(input: &str) -> Document {
         match MarkdownDecoder.decode(input.as_bytes(), &DecodeContext::new(&Limits::default())) {
@@ -109,9 +109,9 @@ mod tests {
             document.blocks,
             vec![
                 Block::Paragraph(vec![text("Intro")]),
-                Block::Table {
-                    header: true,
-                    rows: vec![
+                Block::Table(Table::new(
+                    true,
+                    vec![
                         vec![vec![text("a")], vec![text("b")]],
                         vec![
                             vec![Inline::Code("x|y".into())],
@@ -119,8 +119,8 @@ mod tests {
                         ],
                         vec![vec![text("c")]],
                         vec![vec![text("d")], vec![text("e")]],
-                    ],
-                },
+                    ]
+                )),
                 Block::Quote(vec![Block::Paragraph(vec![text("q")])]),
             ]
         );
@@ -138,14 +138,8 @@ mod tests {
     #[test]
     fn tables_round_trip_through_the_encoder() {
         let blocks = vec![
-            Block::Table {
-                header: true,
-                rows: cells(&[&["Nome", "a|b"], &["Ana", ""]]),
-            },
-            Block::Table {
-                header: false,
-                rows: cells(&[&["1", "2"]]),
-            },
+            Block::Table(Table::new(true, cells(&[&["Nome", "a|b"], &["Ana", ""]]))),
+            Block::Table(Table::new(false, cells(&[&["1", "2"]]))),
             // A paragraph that looks like a delimiter row stays a paragraph.
             Block::Paragraph(vec![
                 text("x | y"),
@@ -160,10 +154,10 @@ mod tests {
         );
         assert_eq!(decode(&written).blocks, blocks);
         // A cell's line break becomes a space: a row is one line.
-        let broken = vec![Block::Table {
-            header: true,
-            rows: vec![vec![vec![text("a"), Inline::HardBreak, text("b")]]],
-        }];
+        let broken = vec![Block::Table(Table::new(
+            true,
+            vec![vec![vec![text("a"), Inline::HardBreak, text("b")]]],
+        ))];
         assert_eq!(encode(broken), "| a b |\n| --- |\n");
     }
 

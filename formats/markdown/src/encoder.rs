@@ -3,7 +3,7 @@
 //! markup; formatting uses `*`, `**`, ATX headings, `-`/`1.` lists, `>`
 //! quotes, fenced code and GitHub's pipe tables.
 
-use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
+use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table};
 
 use crate::blocks::delimiter_row;
 
@@ -134,7 +134,7 @@ fn block_lines(block: &Block, alternate: bool) -> Result<Vec<String>> {
             lines.push(fence);
             lines
         }
-        Block::Table { header, rows } => {
+        Block::Table(Table { header, rows, .. }) => {
             let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
             if columns == 0 {
                 return Ok(Vec::new());

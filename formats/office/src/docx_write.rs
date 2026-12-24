@@ -1,6 +1,6 @@
 //! The document IR to a DOCX package Word, LibreOffice and pandoc open.
 
-use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
+use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table};
 
 use crate::media::{inches, is_data, plain_text, Media, KINDS};
 use crate::xml::escape;
@@ -320,7 +320,7 @@ impl Writer {
                 }
                 Ok(())
             }
-            Block::Table { header, rows } => {
+            Block::Table(Table { header, rows, .. }) => {
                 let rows: Vec<_> = rows.iter().filter(|row| !row.is_empty()).collect();
                 let Some(columns) = rows.iter().map(|row| row.len()).max() else {
                     return Ok(());

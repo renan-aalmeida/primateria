@@ -2,7 +2,7 @@
 //! Jupyter saves a notebook. pandoc 3.4 reads the same words from it.
 
 use primateria_core::{
-    Block, Confidence, DecodeContext, Decoder, Error, Inline, Limits, Object, Probe, Result,
+    Block, Confidence, DecodeContext, Decoder, Error, Inline, Limits, Object, Probe, Result, Table,
 };
 use primateria_format_jupyter::{IpynbDecoder, IpynbProbe};
 
@@ -50,10 +50,10 @@ fn every_kind_of_cell_and_output() {
             code("", "olá\nmundo\n"),
             code("", "42\n"),
             code("python", "df\n"),
-            Block::Table {
-                header: true,
-                rows: vec![vec![vec![], text("loja")], vec![text("0"), text("Centro")]],
-            },
+            Block::Table(Table::new(
+                true,
+                vec![vec![vec![], text("loja")], vec![text("0"), text("Centro")]]
+            )),
             picture("<Figure size 640x480 with 1 Axes>"),
             code("python", "1/0\n"),
             code(

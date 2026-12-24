@@ -8,7 +8,7 @@
 //! start a table, which takes every line up to a blank one or the start of
 //! another block.
 
-use primateria_core::{Block, Document, Error, Limits, Result};
+use primateria_core::{Block, Document, Error, Limits, Result, Table};
 
 use crate::inlines::{self, RefMap};
 
@@ -813,7 +813,7 @@ impl<'a> Parser<'a> {
         if !header {
             rows.remove(0);
         }
-        Ok(Block::Table { header, rows })
+        Ok(Block::Table(Table::new(header, rows)))
     }
 
     /// The children of `id` as IR.

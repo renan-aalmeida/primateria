@@ -5,6 +5,7 @@
 use primateria_core::picture::{from_url, kind, size, to_url};
 use primateria_core::{
     Block, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline, Limits, Object,
+    Table,
 };
 use primateria_format_office::{
     DocxDecoder, DocxEncoder, EpubDecoder, EpubEncoder, OdpDecoder, OdtDecoder, OdtEncoder,
@@ -167,13 +168,13 @@ fn everywhere() -> Vec<Block> {
             items: vec![vec![Block::Paragraph(vec![image(&large, "in a list")])]],
         },
         Block::Quote(vec![Block::Paragraph(vec![image(&large, "in a quote")])]),
-        Block::Table {
-            header: true,
-            rows: vec![
+        Block::Table(Table::new(
+            true,
+            vec![
                 vec![vec![text("a")], vec![text("b")]],
                 vec![vec![image(&large, "in a cell")], vec![text("c")]],
             ],
-        },
+        )),
     ]
 }
 

@@ -5,7 +5,7 @@
 use primateria_core::picture::to_url;
 use primateria_core::{
     Block, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Image, ImageBuffer,
-    Inline, Limits, Object, PixelFormat, Result,
+    Inline, Limits, Object, PixelFormat, Result, Table,
 };
 use primateria_format_markdown::{MarkdownDecoder, MarkdownEncoder};
 use primateria_format_pdf::{PdfDecoder, PdfEncoder};
@@ -255,7 +255,7 @@ fn extreme_shapes() {
             },
         };
     }
-    let table = |rows| Block::Table { header: true, rows };
+    let table = |rows| Block::Table(Table::new(true, rows));
     let hyphens = paragraph(&"-".repeat(100_000));
     for block in [table(vec![wide]), table(vec![vec![]]), nested, hyphens] {
         write(&document(vec![block])).unwrap();
@@ -320,10 +320,10 @@ fn large_pictures_fit() {
         Block::Paragraph(vec![picture(4000, 1000)]),
         Block::Paragraph(vec![picture(100, 4000)]),
         Block::Quote(vec![Block::Paragraph(vec![picture(4000, 1000)])]),
-        Block::Table {
-            header: false,
-            rows: vec![vec![cell(picture(4000, 1000)), cell(picture(10, 10))]],
-        },
+        Block::Table(Table::new(
+            false,
+            vec![vec![cell(picture(4000, 1000)), cell(picture(10, 10))]],
+        )),
     ];
     let pdf = write(&document(blocks)).unwrap();
     assert_eq!(pages(&pdf), 3);

@@ -4,8 +4,8 @@
 //! also converted to Markdown, HTML and text when this crate was written.
 
 use primateria_core::{
-    Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Probe,
-    Value,
+    Align, Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Limits, Object,
+    Probe, Span, Table, Value,
 };
 use primateria_core::{EncodeOptions, Encoder};
 use primateria_format_office::{
@@ -169,16 +169,16 @@ fn a_word_document_reads_as_blocks() {
     // A cell's two paragraphs join with a line break; no look or repeat: no header.
     assert_eq!(
         blocks[6],
-        Block::Table {
-            header: false,
-            rows: vec![
+        Block::Table(Table::new(
+            false,
+            vec![
                 vec![
                     vec![text("A")],
                     vec![text("B"), Inline::HardBreak, text("b2")]
                 ],
                 vec![vec![text("1")], vec![text("2")]],
             ]
-        }
+        ))
     );
     // The text box is left out, so the next block is the heading.
     assert_eq!(
@@ -250,13 +250,13 @@ fn a_pandoc_document_keeps_quotes_code_and_rules() {
     let cell = |t: &str| vec![text(t)];
     assert_eq!(
         blocks[10],
-        Block::Table {
-            header: true,
-            rows: vec![
+        Block::Table(Table::new(
+            true,
+            vec![
                 vec![cell("Col A"), cell("Col B")],
                 vec![cell("1"), cell("2")]
             ]
-        }
+        ))
     );
     assert_eq!(
         blocks[11],
@@ -272,9 +272,7 @@ fn a_pandoc_document_keeps_quotes_code_and_rules() {
 #[test]
 fn merged_cells_keep_the_columns() {
     let blocks = document(include_bytes!("fixtures/docx-merged-libreoffice.docx")).blocks;
-    let table = blocks
-        .iter()
-        .find(|block| matches!(block, Block::Table { .. }));
+    let table = blocks.iter().find(|block| matches!(block, Block::Table(_)));
     let row = |cells: [&str; 4]| -> Vec<Vec<Inline>> {
         cells
             .into_iter()
@@ -284,16 +282,32 @@ fn merged_cells_keep_the_columns() {
             })
             .collect()
     };
-    let expected = Block::Table {
-        header: true,
-        rows: vec![
+    let mut expected = Table::new(
+        true,
+        vec![
             row(["Item", "Jan", "Fev", "Total"]),
             row(["A", "sem venda", "", "0"]),
             row(["B", "1", "2", "3"]),
             row(["", "4", "5", "9"]),
         ],
-    };
-    assert_eq!(table, Some(&expected));
+    );
+    // The "0" of the last column is on the right, and the rest of it on the left.
+    expected.align = vec![Some(Align::Left); 3];
+    expected.spans = vec![
+        Span {
+            row: 1,
+            column: 1,
+            rows: 1,
+            columns: 2,
+        },
+        Span {
+            row: 2,
+            column: 0,
+            rows: 2,
+            columns: 1,
+        },
+    ];
+    assert_eq!(table, Some(&Block::Table(expected)));
 }
 
 /// `xlsx-libreoffice.xlsx` is LibreOffice Calc 24.2's import of

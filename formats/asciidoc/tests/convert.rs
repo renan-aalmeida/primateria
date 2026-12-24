@@ -1,5 +1,5 @@
 use primateria_core::{
-    Block, DecodeContext, Decoder, Document, Encoder, Error, Inline, Limits, Object,
+    Block, DecodeContext, Decoder, Document, Encoder, Error, Inline, Limits, Object, Table,
 };
 use primateria_format_asciidoc::{AdocDecoder, AdocEncoder};
 
@@ -152,16 +152,16 @@ fn every_feature_reads_and_is_written_back() {
     let tables = after("Tables");
     assert_eq!(
         tables[1],
-        Block::Table {
-            header: true,
-            rows: cells(&[
+        Block::Table(Table::new(
+            true,
+            cells(&[
                 &["Name", "Price"],
                 &["Tea", "1 | 2"],
                 &["Both", ""],
                 &["Tall", "x"],
                 &["", "y"],
-            ]),
-        }
+            ])
+        ))
     );
     // `ifdef` holds and `ifndef` does not.
     assert_eq!(tables[3..5], [paragraph("Shown."), Block::ThematicBreak]);
@@ -232,9 +232,11 @@ fn a_link_in_a_link_and_marks_side_by_side() {
     assert!(decode("  a\n\u{a0}b").is_ok());
     assert_eq!(decode("a [[[b]]").unwrap().blocks, [paragraph("a [")]);
 
-    let table = |cell| Block::Table {
-        header: false,
-        rows: vec![vec![vec![text(cell)]], vec![vec![text("b")]]],
+    let table = |cell| {
+        Block::Table(Table::new(
+            false,
+            vec![vec![vec![text(cell)]], vec![vec![text("b")]]],
+        ))
     };
     let code = Block::Code {
         info: String::new(),
@@ -319,10 +321,7 @@ fn text_that_looks_like_marks_is_written_as_text() {
                 true,
                 vec![vec![paragraph(line)], vec![paragraph(line)]],
             ),
-            Block::Table {
-                header: false,
-                rows: vec![vec![vec![text(line)]]; 2],
-            },
+            Block::Table(Table::new(false, vec![vec![vec![text(line)]]; 2])),
         ];
         for block in blocks {
             let written = encode(vec![block.clone(), paragraph("z")]);
@@ -361,14 +360,8 @@ fn blocks_are_written_so_that_they_stay_apart() {
             ]],
         ),
         paragraph("i"),
-        Block::Table {
-            header: true,
-            rows: cells(&[&["j"], &["k"]]),
-        },
-        Block::Table {
-            header: false,
-            rows: cells(&[&["l"], &["m"]]),
-        },
+        Block::Table(Table::new(true, cells(&[&["j"], &["k"]]))),
+        Block::Table(Table::new(false, cells(&[&["l"], &["m"]]))),
     ];
     let written = encode(blocks.clone());
     assert_eq!(decode(&written).unwrap().blocks, blocks, "{written}");

@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use primateria_core::table::TableBuilder;
 use primateria_core::{
-    picture, Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
+    picture, Align, Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
 };
 
 use crate::docx::{drop_look, inlines, linked, Builder, Link, Piece, TableReader, MONOSPACE};
@@ -17,8 +18,8 @@ use crate::zip::Archive;
 /// the slide, its layout and its master say; other text is paragraphs, and code
 /// where all of it is in a monospace font. Bold, italic and code text,
 /// hyperlinks to external targets and line breaks are kept. The first row of a
-/// table is a header when the table's look says so, and the cells a merged one
-/// covers are empty ones. Text comes in the order of
+/// table is a header when the table's look says so; merged cells, and the
+/// alignment that all the paragraphs of a column have, are kept. Text comes in the order of
 /// the slide's shapes, which is what a screen reader says. A picture is a
 /// paragraph of its own, a `data:` URL with its description. Left out: speaker
 /// notes, slide numbers, dates and footers, charts, SmartArt, and the pictures of
@@ -401,6 +402,7 @@ fn sheet(bytes: &[u8]) -> Result<Sheet> {
 #[derive(Default)]
 struct Paragraph {
     level: usize,
+    side: Option<Align>,
     marker: Option<Marker>,
     pieces: Vec<Piece>,
 }
@@ -412,6 +414,21 @@ struct Format {
     italic: bool,
     code: bool,
     link: Option<Link>,
+}
+
+/// Ends a cell of a table, `covered` by another or not.
+fn end_cell(
+    table: &mut TableReader,
+    covered: Option<fn(&mut TableBuilder)>,
+    limits: &Limits,
+) -> Result<()> {
+    match covered {
+        Some(covered) => table.cover(covered, 1, limits),
+        None => {
+            table.end_cell();
+            Ok(())
+        }
+    }
 }
 
 /// The title and the content of a slide.
@@ -433,7 +450,8 @@ fn walk(
     let mut paragraph: Option<Paragraph> = None;
     let mut format = Format::default();
     let mut table = TableReader::default();
-    let mut merged = false;
+    // What covers the current cell.
+    let mut merged: Option<fn(&mut TableBuilder)> = None;
     // The description of the picture being read.
     let mut described: Option<String> = None;
     while let Some(token) = tokens.next_token()? {
@@ -526,15 +544,17 @@ fn walk(
                 attrs,
                 self_closing,
             } => {
-                merged = attr(attrs, "hMerge").is_some_and(|on| on == "1" || on == "true");
-                if self_closing && merged {
-                    table.cover(1, 0, package.limits)?;
-                } else if self_closing {
-                    table.end_cell();
+                let on = |name| attr(attrs, name).is_some_and(|on| on == "1" || on == "true");
+                merged = match (on("hMerge"), on("vMerge")) {
+                    (true, _) => Some(TableBuilder::covered),
+                    (_, true) => Some(TableBuilder::below),
+                    _ => None,
+                };
+                if self_closing {
+                    end_cell(&mut table, merged, package.limits)?;
                 }
             }
-            Token::End("a:tc") if merged => table.cover(1, 0, package.limits)?,
-            Token::End("a:tc") => table.end_cell(),
+            Token::End("a:tc") => end_cell(&mut table, merged, package.limits)?,
             Token::End("a:tr") => table.end_row(),
             Token::Start {
                 name: "a:p",
@@ -544,7 +564,7 @@ fn walk(
             Token::End("a:p") => {
                 let Some(p) = paragraph.take() else { continue };
                 if table.depth > 0 {
-                    table.paragraph(p.pieces);
+                    table.paragraph(p.pieces, p.side);
                     continue;
                 }
                 if place.is_title() {
@@ -582,6 +602,12 @@ fn walk(
                 if let Some(p) = &mut paragraph {
                     let level = attr(attrs, "lvl").and_then(|level| level.parse().ok());
                     p.level = level.unwrap_or(0usize).min(8);
+                    p.side = match attr(attrs, "algn").as_deref() {
+                        Some("l") => Some(Align::Left),
+                        Some("ctr") => Some(Align::Center),
+                        Some("r") => Some(Align::Right),
+                        _ => None,
+                    };
                 }
             }
             Token::End("a:pPr") => in_props = false,
@@ -645,6 +671,8 @@ fn walk(
 
 #[cfg(test)]
 mod tests {
+    use primateria_core::{Span, Table};
+
     use super::*;
 
     /// The table of a slide whose table holds `rows`.
@@ -668,18 +696,22 @@ mod tests {
         format!("<a:tc{attrs}><a:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></a:txBody></a:tc>")
     }
 
-    fn expected(rows: &[&[&str]]) -> Block {
+    /// With the row, column, rows and columns of each merged cell.
+    fn expected(rows: &[&[&str]], spans: &[[usize; 4]]) -> Block {
         let inline = |text: &&str| match *text {
             "" => Vec::new(),
             text => vec![Inline::Text(text.into())],
         };
-        Block::Table {
-            header: true,
-            rows: rows
-                .iter()
-                .map(|row| row.iter().map(inline).collect())
-                .collect(),
-        }
+        let row = |row: &&[&str]| row.iter().map(inline).collect();
+        let mut table = Table::new(true, rows.iter().map(row).collect());
+        let span = |&[row, column, rows, columns]: &[usize; 4]| Span {
+            row,
+            column,
+            rows,
+            columns,
+        };
+        table.spans = spans.iter().map(span).collect();
+        Block::Table(table)
     }
 
     #[test]
@@ -700,32 +732,68 @@ mod tests {
             ];
             assert_eq!(
                 table(&rows.each_ref().map(String::as_str)),
-                expected(&[
-                    &["Item", "Jan", "Fev", "Total"],
-                    &["A", "sem venda", "", "0"],
-                    &["B", "1", "2", "3"],
-                    &["", "4", "5", "9"],
-                ])
+                expected(
+                    &[
+                        &["Item", "Jan", "Fev", "Total"],
+                        &["A", "sem venda", "", "0"],
+                        &["B", "1", "2", "3"],
+                        &["", "4", "5", "9"],
+                    ],
+                    &[[1, 1, 1, 2], [2, 0, 2, 1]]
+                )
             );
             // The border between two columns is a little off in the first row.
             let wide = |text| cell(r#" gridSpan="2""#, text) + &across;
             let rows = [plain("Item") + &wide("Value"), wide("Bolt") + &plain("4")];
             assert_eq!(
                 table(&rows.each_ref().map(String::as_str)),
-                expected(&[&["Item", "Value"], &["Bolt", "4"]])
+                expected(&[&["Item", "Value"], &["Bolt", "4"]], &[])
             );
+        }
+    }
+
+    #[test]
+    fn a_cell_merged_both_ways() {
+        let start = cell(r#" rowSpan="2" gridSpan="2""#, "a") + r#"<a:tc rowSpan="2" hMerge="1"/>"#;
+        let goes_on = r#"<a:tc gridSpan="2" vMerge="1"/><a:tc hMerge="1" vMerge="1"/>"#;
+        let plain = |text| cell("", text);
+        assert_eq!(
+            table(&[
+                &(start + &plain("b")),
+                &(goes_on.to_owned() + &plain("c")),
+                &(plain("d") + &plain("e") + &plain("f")),
+            ]),
+            expected(
+                &[&["a", "", "b"], &["", "", "c"], &["d", "e", "f"]],
+                &[[0, 0, 2, 2]]
+            )
+        );
+    }
+
+    #[test]
+    fn columns_keep_their_alignment() {
+        let row: String = ["ctr", "r", "just", "l"]
+            .map(|side| {
+                let align = format!(r#"<a:p><a:pPr algn="{side}"/>"#);
+                cell("", "x").replace("<a:p>", &align)
+            })
+            .concat();
+        let (l, c, r) = (Align::Left, Align::Center, Align::Right);
+        match table(&[&row]) {
+            Block::Table(table) => assert_eq!(table.align, [Some(c), Some(r), None, Some(l)]),
+            other => panic!("{other:?}"),
         }
     }
 
     #[test]
     fn a_self_closing_cell_is_a_cell() {
         let row = cell("", "a") + "<a:tc/>" + &cell("", "b");
-        assert_eq!(table(&[&row]), expected(&[&["a", "", "b"]]));
+        assert_eq!(table(&[&row]), expected(&[&["a", "", "b"]], &[]));
     }
 
     #[test]
     fn a_covered_cell_with_text_keeps_it_in_its_column() {
         let row = cell("", "a") + &cell(r#" hMerge="1""#, "hidden") + &cell("", "b");
-        assert_eq!(table(&[&row]), expected(&[&["a", "hidden", "b"]]));
+        assert_eq!(table(&[&row]), expected(&[&["a", "hidden", "b"]], &[]));
     }
 }

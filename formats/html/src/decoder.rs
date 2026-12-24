@@ -3,11 +3,11 @@
 
 use std::borrow::Cow;
 
-use primateria_core::table::Columns;
+use primateria_core::table::TableBuilder;
 use primateria_core::text::{decode_text, decode_text_head, decode_windows_1252, InvalidText};
 use primateria_core::{
-    Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Probe,
-    Result,
+    Align, Block, Confidence, DecodeContext, Decoder, Document, Error, Inline, Limits, Object,
+    Probe, Result,
 };
 
 use crate::tree::{self, Element, Node, BLOCKS};
@@ -21,9 +21,10 @@ const HEAD: usize = 1024;
 /// `pre` (a `language-*` class on its `code` is the info string), `hr`,
 /// `em`/`i`, `strong`/`b`, `code`/`kbd`/`samp`, links, images, `br` and
 /// tables: a first row in `thead`, or of `th` cells only, is the header. A cell
-/// with `colspan` or `rowspan` leaves an empty cell at each other position it
-/// covers, and columns that no row keeps apart, with a cell that starts in
-/// each, are one: a title with `colspan="100"` over three columns gives three.
+/// with `colspan` or `rowspan` is a merged one, and columns that no row keeps
+/// apart, with a cell that starts in each, are one: a title with `colspan="100"`
+/// over three columns gives three. A column has the alignment (`text-align` in a
+/// `style`, or `align`) that all its cells have, the header's aside.
 /// Other elements (`div`, `span`, `section`, ...) pass their content through.
 /// Dropped with their content: `head`, `script`, `style`, `template`,
 /// `noscript`, `iframe`, `svg`, `math`, `canvas`, `audio`, `video`, `object`,
@@ -308,71 +309,65 @@ fn text_content(children: &[Node], out: &mut String) {
 /// Every position a merged cell covers gets an empty cell, so the cells after
 /// it stay in their columns; then those that no row keeps apart are joined.
 fn table(element: &Element, out: &mut Vec<Block>, covered: &mut Covered<'_>) -> Result<()> {
-    let mut rows: Vec<Vec<Vec<Inline>>> = Vec::new();
+    let mut table = TableBuilder::default();
     let mut header = false;
-    let mut columns = Columns::default();
     // For each column, how many more rows a cell above covers.
     let mut held: Vec<usize> = Vec::new();
     let mut add = |tr: &Element, in_head: bool, held: &mut Vec<usize>| -> Result<()> {
         let mut all_th = true;
-        let mut cells = Vec::new();
         for child in &tr.children {
             if let Node::Element(cell) = child {
                 if matches!(cell.name.as_str(), "td" | "th") {
                     all_th &= cell.name == "th";
-                    while held.get(cells.len()).is_some_and(|&left| left > 0) {
-                        held[cells.len()] -= 1;
+                    while held.get(table.width()).is_some_and(|&left| left > 0) {
+                        held[table.width()] -= 1;
                         covered.add()?;
-                        columns.below();
-                        cells.push(Vec::new());
+                        table.below();
                     }
                     let below = match span(cell, "rowspan", 65_534) {
                         0 => 65_534,
                         rows => rows,
                     } - 1;
-                    let mut content = Some(tidy(inlines(&cell.children)));
-                    for _ in 0..span(cell, "colspan", 1000).max(1) {
-                        let column = cells.len();
+                    let first = table.width();
+                    let paragraph = cell.children.iter().find_map(|child| match child {
+                        Node::Element(child) if is_block(child) => text_align(child),
+                        _ => None,
+                    });
+                    let align = paragraph
+                        .or_else(|| text_align(cell))
+                        .or_else(|| text_align(tr));
+                    table.cell(tidy(inlines(&cell.children)), align.and_then(side));
+                    for column in first..first + span(cell, "colspan", 1000).max(1) {
                         if column == held.len() {
                             held.push(0);
                         }
                         held[column] = held[column].saturating_sub(1).max(below);
-                        if content.is_none() {
+                        if column > first {
                             covered.add()?;
-                            columns.covered();
-                        } else {
-                            columns.cell();
+                            table.covered();
                         }
-                        cells.push(content.take().unwrap_or_default());
                     }
                 }
             }
         }
         // Columns past the last cell that one above still covers.
-        while cells.len() < held.len() {
-            let left = &mut held[cells.len()];
+        while let Some(left) = held.get_mut(table.width()) {
+            covered.add()?;
             if *left > 0 {
                 *left -= 1;
-                columns.below();
+                table.below();
             } else {
-                // A gap before one of them: the row has nothing here.
-                columns.covered();
+                table.gap();
             }
-            covered.add()?;
-            cells.push(Vec::new());
         }
-        columns.end_row();
         // So that later rows do not walk columns nothing covers.
         while held.last() == Some(&0) {
             held.pop();
         }
-        if cells.is_empty() {
-            return Ok(());
-        }
-        if rows.is_empty() {
+        if table.is_empty() && table.width() > 0 {
             header = in_head || all_th;
         }
-        rows.push(cells);
+        table.end_row();
         Ok(())
     };
     for child in &element.children {
@@ -400,12 +395,35 @@ fn table(element: &Element, out: &mut Vec<Block>, covered: &mut Covered<'_>) -> 
             _ => {}
         }
     }
-    if !rows.is_empty() {
-        // A title with `colspan="100"` must not make a table 100 columns wide.
-        columns.join(&mut rows);
-        out.push(Block::Table { header, rows });
-    }
+    // A title with `colspan="100"` does not make a table 100 columns wide.
+    out.extend(table.end(header).map(Block::Table));
     Ok(())
+}
+
+/// Where an element's `style`, or else its `align`, puts its text.
+fn text_align(element: &Element) -> Option<&str> {
+    style(element, "text-align").or_else(|| element.attr("align"))
+}
+
+/// What an element's `style` sets `property` to.
+fn style<'a>(element: &'a Element, property: &str) -> Option<&'a str> {
+    let rules = element.attr("style")?.split(';');
+    let mut values = rules.filter_map(|rule| {
+        let (name, value) = rule.split_once(':')?;
+        let value = value.split('!').next()?.trim();
+        name.trim().eq_ignore_ascii_case(property).then_some(value)
+    });
+    values.next_back()
+}
+
+/// The alignment a value of `text-align` or `align` names. Justified text has none.
+fn side(value: &str) -> Option<Align> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "left" | "start" => Some(Align::Left),
+        "center" => Some(Align::Center),
+        "right" | "end" => Some(Align::Right),
+        _ => None,
+    }
 }
 
 /// The whole number an attribute starts with, at most `most`; 1 without one.
@@ -648,7 +666,7 @@ fn split_breaks(content: Vec<Inline>) -> Vec<Inline> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use primateria_core::Limits;
+    use primateria_core::{Limits, Span, Table};
 
     fn decode(html: &str) -> Vec<Block> {
         let object = HtmlDecoder
@@ -666,22 +684,25 @@ mod tests {
     }
 
     fn table(header: bool, rows: &[&[&str]]) -> Block {
-        Block::Table {
-            header,
-            rows: rows
-                .iter()
-                .map(|row| {
-                    let cell = |s: &&str| {
-                        if s.is_empty() {
-                            Vec::new()
-                        } else {
-                            vec![text(s)]
-                        }
-                    };
-                    row.iter().map(cell).collect()
-                })
-                .collect(),
-        }
+        merged(header, rows, &[])
+    }
+
+    /// With the row, column, rows and columns of each merged cell.
+    fn merged(header: bool, rows: &[&[&str]], spans: &[[usize; 4]]) -> Block {
+        let cell = |s: &&str| match *s {
+            "" => Vec::new(),
+            s => vec![text(s)],
+        };
+        let row = |row: &&[&str]| row.iter().map(cell).collect();
+        let mut table = Table::new(header, rows.iter().map(row).collect());
+        let span = |&[row, column, rows, columns]: &[usize; 4]| Span {
+            row,
+            column,
+            rows,
+            columns,
+        };
+        table.spans = spans.iter().map(span).collect();
+        Block::Table(table)
     }
 
     #[test]
@@ -698,13 +719,13 @@ mod tests {
             decode(page),
             vec![
                 paragraph("Prices"),
-                Block::Table {
-                    header: false,
-                    rows: vec![
+                Block::Table(Table::new(
+                    false,
+                    vec![
                         vec![vec![text("a")], vec![Inline::Strong(vec![text("b")])]],
                         vec![vec![text("c")]],
-                    ],
-                },
+                    ]
+                )),
             ]
         );
         assert!(decode("<table><tr></tr></table>").is_empty());
@@ -718,14 +739,15 @@ mod tests {
     fn merged_cells_keep_the_columns() {
         assert_eq!(
             decode(MERGED),
-            [table(
+            [merged(
                 true,
                 &[
                     &["Item", "Jan", "Fev", "Total"],
                     &["A", "sem venda", "", "0"],
                     &["B", "1", "2", "3"],
                     &["", "4", "5", "9"],
-                ]
+                ],
+                &[[1, 1, 1, 2], [2, 0, 2, 1]]
             )]
         );
     }
@@ -749,7 +771,11 @@ mod tests {
             // 0 is every row left in the section.
             (
                 "<table><tr><td rowspan=0>a<td>1<tr><td>2<tr><td>3</table>",
-                table(false, &[&["a", "1"], &["", "2"], &["", "3"]]),
+                merged(
+                    false,
+                    &[&["a", "1"], &["", "2"], &["", "3"]],
+                    &[[0, 0, 3, 1]],
+                ),
             ),
             // No number, or none that counts.
             (
@@ -759,17 +785,25 @@ mod tests {
             // A row of covered cells only.
             (
                 "<table><tr><td rowspan=2>a<td rowspan=2>b<tr></tr><tr><td>c<td>d</table>",
-                table(false, &[&["a", "b"], &["", ""], &["c", "d"]]),
+                merged(
+                    false,
+                    &[&["a", "b"], &["", ""], &["c", "d"]],
+                    &[[0, 0, 2, 1], [0, 1, 2, 1]],
+                ),
             ),
             // Wider than the table.
             (
                 "<table><tr><th colspan=100>t<tr><td>a<td>b<td>c</table>",
-                table(true, &[&["t", "", ""], &["a", "b", "c"]]),
+                merged(true, &[&["t", "", ""], &["a", "b", "c"]], &[[0, 0, 1, 3]]),
             ),
             // Over a column still covered from above, which keeps counting down.
             (
                 "<table><tr><td>a<td rowspan=3>b<tr><td colspan=2>c<tr><td>d</table>",
-                table(false, &[&["a", "b"], &["c", ""], &["d", ""]]),
+                merged(
+                    false,
+                    &[&["a", "b"], &["c", ""], &["d", ""]],
+                    &[[1, 0, 1, 2]],
+                ),
             ),
             // Another table's cells, inside one of this.
             (
@@ -787,20 +821,68 @@ mod tests {
             // The merged cell is the only one of its column.
             (
                 "<table><tr><td rowspan=3>Colors</tr><tr><td>red</tr><tr><td>blue</table>",
-                table(false, &[&["Colors"], &["", "red"], &["", "blue"]]),
+                merged(
+                    false,
+                    &[&["Colors"], &["", "red"], &["", "blue"]],
+                    &[[0, 0, 3, 1]],
+                ),
             ),
             // `C` is not under `D`, which the second row still has.
             (
                 "<table><tr><td colspan=2>x<td rowspan=2>D<tr><td>w<td>C</table>",
-                table(false, &[&["x", "", "D"], &["w", "C", ""]]),
+                merged(
+                    false,
+                    &[&["x", "", "D"], &["w", "C", ""]],
+                    &[[0, 0, 1, 2], [0, 2, 2, 1]],
+                ),
             ),
             // The second row has nothing under `y`.
             (
                 "<table><tr><td colspan=2>x<td>y<td rowspan=2>D<tr><td>w<td>C</table>",
-                table(false, &[&["x", "y", "D"], &["w", "C", ""]]),
+                merged(false, &[&["x", "y", "D"], &["w", "C", ""]], &[[0, 2, 2, 1]]),
             ),
         ] {
             assert_eq!(decode(page), [rows], "{page}");
+        }
+    }
+
+    #[test]
+    fn columns_keep_their_alignment() {
+        use Align::{Center, Left, Right};
+        let rows = |cells: &str| format!("<table><tr><th align=center>h</tr>{cells}</table>");
+        for (cells, align) in [
+            // As cmark-gfm, pandoc, and Word and LibreOffice write it.
+            ("<tr><td align=right>1<td align=LEFT>2", [Right, Left]),
+            (
+                "<tr><td style='color: red; text-align: right;'>1<td style=TEXT-ALIGN:center>2",
+                [Right, Center],
+            ),
+            (
+                "<tr><td><p align=center>1</p><td align=center><p style='text-align:end'>2</p>",
+                [Center, Right],
+            ),
+            // The row's, unless the cell has its own; and `style` over `align`.
+            (
+                "<tr align=right><td>1<td align=right style=text-align:start!important>2",
+                [Right, Left],
+            ),
+        ] {
+            let Block::Table(table) = &decode(&rows(cells))[0] else {
+                panic!("{cells}");
+            };
+            assert_eq!(table.align, align.map(Some), "{cells}");
+        }
+        // None that every cell has, or justified.
+        for cells in [
+            "<tr><td align=right>1<tr><td>2",
+            "<tr align=right><td align=justify>1",
+            "<tr><td align=char>1<td style=text-align>2",
+        ] {
+            assert_eq!(decode(&rows(cells)).len(), 1);
+            let Block::Table(table) = &decode(&rows(cells))[0] else {
+                panic!("{cells}");
+            };
+            assert_eq!(table.align, [], "{cells}");
         }
     }
 

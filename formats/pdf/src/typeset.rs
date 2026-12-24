@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use primateria_core::{picture, Block, Error, Inline, Result};
+use primateria_core::{picture, Block, Error, Inline, Result, Table};
 
 use crate::encoding::win_ansi;
 use crate::glyphs::{self, GLYPHS};
@@ -224,7 +224,7 @@ impl Typesetter {
                 items,
             } => self.list(*start, *tight, items, frame)?,
             Block::Code { text, .. } => self.code(text, frame)?,
-            Block::Table { header, rows } => self.table(*header, rows, frame)?,
+            Block::Table(Table { header, rows, .. }) => self.table(*header, rows, frame)?,
             _ => return Err(Error::UnsupportedFeature("pdf: unknown block")),
         }
         Ok(())

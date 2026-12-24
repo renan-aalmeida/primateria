@@ -3,7 +3,7 @@
 //! saves of it. LibreOffice does not mark the header row of the table.
 
 use primateria_core::{
-    Block, Confidence, DecodeContext, Decoder, Error, Inline, Limits, Object, Probe,
+    Align, Block, Confidence, DecodeContext, Decoder, Error, Inline, Limits, Object, Probe, Table,
 };
 use primateria_format_office::{
     DocxProbe, OdpDecoder, OdpProbe, OdtDecoder, OdtProbe, PptxDecoder, PptxProbe,
@@ -32,6 +32,15 @@ fn slides_read_as_a_document() {
     };
     let line = |t: &str| vec![Block::Paragraph(vec![text(t)])];
     let row = |cells: [&str; 3]| cells.map(|cell| vec![text(cell)]).to_vec();
+    let mut table = Table::new(
+        true,
+        vec![
+            row(["Item", "Quantidade", "Preço"]),
+            row(["Tinta", "12", "R$ 840,00"]),
+            row(["Pregos", "500", "R$ 95,90"]),
+        ],
+    );
+    table.align = vec![None, Some(Align::Right), Some(Align::Right)];
     let mut expected = vec![
         title("Oficina de março"),
         Block::Paragraph(vec![Inline::HardBreak, Inline::HardBreak, text("Equipe")]),
@@ -74,14 +83,7 @@ fn slides_read_as_a_document() {
             ],
         },
         title("Tabela"),
-        Block::Table {
-            header: true,
-            rows: vec![
-                row(["Item", "Quantidade", "Preço"]),
-                row(["Tinta", "12", "R$ 840,00"]),
-                row(["Pregos", "500", "R$ 95,90"]),
-            ],
-        },
+        Block::Table(table),
         title("Código"),
         Block::Code {
             info: String::new(),
@@ -94,11 +96,17 @@ fn slides_read_as_a_document() {
         ]),
     ];
     assert_eq!(blocks(&PptxDecoder, PPTX), expected);
-    let Some(Block::Table { header, .. }) = expected.get_mut(8) else {
-        panic!()
+    let mut change = |change: fn(&mut Table)| match expected.get_mut(8) {
+        Some(Block::Table(table)) => {
+            change(table);
+            expected.clone()
+        }
+        other => panic!("{other:?}"),
     };
-    *header = false;
+    let expected = change(|table| table.header = false);
     assert_eq!(blocks(&PptxDecoder, PPTX_LIBREOFFICE), expected);
+    // LibreOffice says in its own format that the first column is on the left.
+    let expected = change(|table| table.align[0] = Some(Align::Left));
     assert_eq!(blocks(&OdpDecoder, ODP), expected);
 }
 

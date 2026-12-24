@@ -7,7 +7,7 @@
 
 use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
-    Limits, Object, Probe, Result, Value,
+    Limits, Object, Probe, Result, Table, Value,
 };
 use primateria_format_office::{
     DocDecoder, DocProbe, DocxDecoder, RtfDecoder, RtfEncoder, RtfProbe, XlsDecoder, XlsProbe,
@@ -47,7 +47,7 @@ fn paragraph(content: &str) -> Block {
 /// the header among the others. `bold` is whether RTF's bold header went in.
 fn without_header(mut blocks: Vec<Block>, bold: bool) -> Vec<Block> {
     for block in &mut blocks {
-        if let Block::Table { header, rows } = block {
+        if let Block::Table(Table { header, rows, .. }) = block {
             *header = false;
             for cell in rows[0].iter_mut().filter(|_| bold) {
                 *cell = vec![Inline::Strong(std::mem::take(cell))];
@@ -243,10 +243,10 @@ fn rtf_keeps_what_it_can_and_refuses_the_rest() {
             text: "if x {\n\ty();\n}".into(),
         },
         Block::Quote(vec![paragraph("citação")]),
-        Block::Table {
-            header: true,
-            rows: vec![vec![vec![text("a")], vec![]], vec![vec![], vec![text("b")]]],
-        },
+        Block::Table(Table::new(
+            true,
+            vec![vec![vec![text("a")], vec![]], vec![vec![], vec![text("b")]]],
+        )),
     ];
     let written = rtf(kept.clone()).unwrap();
     assert_eq!(blocks(&RtfDecoder, &written), kept);

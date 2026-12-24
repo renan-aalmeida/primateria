@@ -1,6 +1,8 @@
 //! The document IR to RTF that Word, WordPad, LibreOffice and pandoc open.
 
-use primateria_core::{picture, Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
+use primateria_core::{
+    picture, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table,
+};
 
 use crate::docx_write::{Context, LEVELS};
 use crate::media::{inches, is_data, plain_text};
@@ -189,7 +191,7 @@ impl Writer {
                 }
                 Ok(())
             }
-            Block::Table { header, rows } => self.table(*header, rows),
+            Block::Table(Table { header, rows, .. }) => self.table(*header, rows),
             _ => Err(Error::UnsupportedFeature("rtf: unknown block")),
         }
     }

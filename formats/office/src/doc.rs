@@ -549,7 +549,7 @@ impl<'a> Reader<'a> {
             if paragraph.header {
                 crate::docx::drop_look(&mut cell, true);
             }
-            self.table.paragraph(cell);
+            self.table.paragraph(cell, None);
             self.table.end_cell();
         }
         self.table.end_row();
