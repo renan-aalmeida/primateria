@@ -62,7 +62,7 @@ impl Probe for MarkdownProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use primateria_core::{Block, Document, Encoder, Inline, Limits, Table};
+    use primateria_core::{Align, Block, Document, Encoder, Inline, Limits, Table};
 
     fn decode(input: &str) -> Document {
         match MarkdownDecoder.decode(input.as_bytes(), &DecodeContext::new(&Limits::default())) {
@@ -105,22 +105,24 @@ mod tests {
         // rows, a table ended by a quote, a paragraph line before the header.
         let document =
             decode("Intro\n| a | b |\n|:-|-:|\n| `x\\|y` | **z** |\nc\n| d | e | f |\n> q\n");
+        let mut table = Table::new(
+            true,
+            vec![
+                vec![vec![text("a")], vec![text("b")]],
+                vec![
+                    vec![Inline::Code("x|y".into())],
+                    vec![Inline::Strong(vec![text("z")])],
+                ],
+                vec![vec![text("c")]],
+                vec![vec![text("d")], vec![text("e")]],
+            ],
+        );
+        table.align = vec![Some(Align::Left), Some(Align::Right)];
         assert_eq!(
             document.blocks,
             vec![
                 Block::Paragraph(vec![text("Intro")]),
-                Block::Table(Table::new(
-                    true,
-                    vec![
-                        vec![vec![text("a")], vec![text("b")]],
-                        vec![
-                            vec![Inline::Code("x|y".into())],
-                            vec![Inline::Strong(vec![text("z")])]
-                        ],
-                        vec![vec![text("c")]],
-                        vec![vec![text("d")], vec![text("e")]],
-                    ]
-                )),
+                Block::Table(table),
                 Block::Quote(vec![Block::Paragraph(vec![text("q")])]),
             ]
         );
@@ -153,6 +155,12 @@ mod tests {
             "| Nome | a\\|b |\n| --- | --- |\n| Ana |  |\n\n|  |  |\n| --- | --- |\n| 1 | 2 |\n\nx | y\n\\| --- | --- |\n"
         );
         assert_eq!(decode(&written).blocks, blocks);
+        let mut aligned = Table::new(false, cells(&[&["1", "2", "3"], &["4", "5", "6", "7"]]));
+        aligned.align = vec![Some(Align::Center), None, Some(Align::Right)];
+        let written = encode(vec![Block::Table(aligned.clone())]);
+        let delimiters = "\n| :-: | --- | --: | --- |\n";
+        assert!(written.contains(delimiters), "{written}");
+        assert_eq!(decode(&written).blocks, [Block::Table(aligned)]);
         // A cell's line break becomes a space: a row is one line.
         let broken = vec![Block::Table(Table::new(
             true,

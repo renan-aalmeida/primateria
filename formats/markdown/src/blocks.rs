@@ -8,7 +8,7 @@
 //! start a table, which takes every line up to a blank one or the start of
 //! another block.
 
-use primateria_core::{Block, Document, Error, Limits, Result, Table};
+use primateria_core::{Align, Block, Document, Error, Limits, Result, Table};
 
 use crate::inlines::{self, RefMap};
 
@@ -56,6 +56,7 @@ struct Node {
     children: Vec<usize>,
     open: bool,
     content: String,
+    /// The text after an opening fence, or a table's delimiter row.
     info: String,
     start_line: usize,
     end_line: usize,
@@ -255,21 +256,28 @@ fn cells(line: &str) -> Vec<String> {
     out.into_iter().map(|cell| cell.trim().to_owned()).collect()
 }
 
-/// A table's delimiter row (`| --- | :-: |`): its cell count. It needs a pipe,
-/// so `---` under a paragraph stays a setext heading.
-pub(crate) fn delimiter_row(s: &str) -> Option<usize> {
+/// A table's delimiter row (`| --- | :-: |`): each column's alignment. It needs a
+/// pipe, so `---` under a paragraph stays a setext heading.
+pub(crate) fn delimiter_row(s: &str) -> Option<Vec<Option<Align>>> {
     if !s.contains('|') {
         return None;
     }
-    let cells = cells(s);
-    cells
-        .iter()
-        .all(|cell| {
-            let dashes = cell.strip_prefix(':').unwrap_or(cell);
-            let dashes = dashes.strip_suffix(':').unwrap_or(dashes);
-            !dashes.is_empty() && dashes.bytes().all(|b| b == b'-')
+    let align = |cell: String| {
+        let left = cell.strip_prefix(':');
+        let dashes = left.unwrap_or(&cell);
+        let right = dashes.strip_suffix(':');
+        let dashes = right.unwrap_or(dashes);
+        if dashes.is_empty() || !dashes.bytes().all(|b| b == b'-') {
+            return None;
+        }
+        Some(match (left, right) {
+            (Some(_), Some(_)) => Some(Align::Center),
+            (Some(_), None) => Some(Align::Left),
+            (None, Some(_)) => Some(Align::Right),
+            (None, None) => None,
         })
-        .then_some(cells.len())
+    };
+    cells(s).into_iter().map(align).collect()
 }
 
 /// Three or more of one of `*`, `-`, `_`, with only spaces or tabs between.
@@ -667,7 +675,7 @@ impl<'a> Parser<'a> {
                 return Started::Leaf;
             }
             if matches!(self.nodes[container].kind, Kind::Paragraph) {
-                if let Some(columns) = delimiter_row(rest) {
+                if let Some(columns) = delimiter_row(rest).map(|align| align.len()) {
                     self.take_references(container);
                     let content = &self.nodes[container].content;
                     let lines = content.strip_suffix('\n').unwrap_or(content);
@@ -687,6 +695,7 @@ impl<'a> Parser<'a> {
                             self.tip = container;
                         }
                         self.nodes[self.tip].content = header;
+                        self.nodes[self.tip].info = rest.to_owned();
                         self.offset = line.len();
                         return Started::Leaf;
                     }
@@ -799,9 +808,9 @@ impl<'a> Parser<'a> {
     /// A table's lines as IR: rows cut to `columns`, short rows kept short;
     /// a header of empty cells only means no header, which is how a table
     /// without one is written.
-    fn table(&self, content: &str, columns: usize, depth: u32, limits: &Limits) -> Result<Block> {
+    fn table(&self, node: &Node, columns: usize, depth: u32, limits: &Limits) -> Result<Block> {
         let mut rows = Vec::new();
-        for line in content.lines() {
+        for line in node.content.lines() {
             let row = cells(line)
                 .into_iter()
                 .take(columns)
@@ -813,7 +822,12 @@ impl<'a> Parser<'a> {
         if !header {
             rows.remove(0);
         }
-        Ok(Block::Table(Table::new(header, rows)))
+        let mut table = Table::new(header, rows);
+        table.align = delimiter_row(&node.info).unwrap_or_default();
+        while table.align.last() == Some(&None) {
+            table.align.pop();
+        }
+        Ok(Block::Table(table))
     }
 
     /// The children of `id` as IR.
@@ -830,7 +844,7 @@ impl<'a> Parser<'a> {
                     content: inlines::parse(&node.content, &self.refs, depth, limits)?,
                 },
                 Kind::ThematicBreak => Block::ThematicBreak,
-                Kind::Table(columns) => self.table(&node.content, columns, depth, limits)?,
+                Kind::Table(columns) => self.table(node, columns, depth, limits)?,
                 Kind::Code(_) => Block::Code {
                     info: node.info.clone(),
                     text: node.content.clone(),

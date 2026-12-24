@@ -3,7 +3,7 @@
 //! markup; formatting uses `*`, `**`, ATX headings, `-`/`1.` lists, `>`
 //! quotes, fenced code and GitHub's pipe tables.
 
-use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table};
+use primateria_core::{Align, Block, EncodeOptions, Encoder, Error, Inline, Object, Result};
 
 use crate::blocks::delimiter_row;
 
@@ -17,7 +17,8 @@ use crate::blocks::delimiter_row;
 /// line breaks become spaces, and an empty code span `` ` ` ``: CommonMark
 /// has no way to write those. A table is a pipe table whose header row is as
 /// wide as its widest row; a table without a header gets an empty one, which
-/// the decoder drops again. Short rows stay short.
+/// the decoder drops again. Short rows stay short, columns keep their
+/// alignment, and what a merged cell covers is empty cells.
 /// A cell's `|` is escaped and its line breaks become spaces, since a row is
 /// one line. A paragraph line that would read as a table's delimiter row is
 /// escaped.
@@ -134,16 +135,25 @@ fn block_lines(block: &Block, alternate: bool) -> Result<Vec<String>> {
             lines.push(fence);
             lines
         }
-        Block::Table(Table { header, rows, .. }) => {
-            let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+        Block::Table(table) => {
+            let columns = table.columns();
             if columns == 0 {
                 return Ok(Vec::new());
             }
-            let mut rows = rows.iter();
-            let first = if *header { rows.next() } else { None };
+            let mut rows = table.rows.iter();
+            let first = if table.header { rows.next() } else { None };
+            let mut delimiters = String::from("|");
+            for column in 0..columns {
+                delimiters.push_str(match table.align.get(column).copied().flatten() {
+                    Some(Align::Left) => " :-- |",
+                    Some(Align::Center) => " :-: |",
+                    Some(Align::Right) => " --: |",
+                    _ => " --- |",
+                });
+            }
             let mut lines = vec![
                 table_row(first.map_or(&[][..], Vec::as_slice), columns)?,
-                format!("|{}", " --- |".repeat(columns)),
+                delimiters,
             ];
             for row in rows {
                 lines.push(table_row(row, row.len())?);
