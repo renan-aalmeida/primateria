@@ -378,6 +378,7 @@ dependencies = [
  "primateria-format-aiff",
  "primateria-format-asciidoc",
  "primateria-format-au",
+ "primateria-format-avif",
  "primateria-format-bmp",
  "primateria-format-bson",
  "primateria-format-cbor",

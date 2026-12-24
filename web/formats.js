@@ -7,6 +7,7 @@ export const FORMATS = {
     gif: 'M7.5 8H21v12H7.5zM4 16V4h13M12.5 11l4.5 3-4.5 3z',
     svg: 'M4.5 17C7 5 17 19 19.5 7M3 17h3v3H3zM18 4h3v3h-3z',
     heic: 'M7 3h10v18H7zM11 18h2',
+    avif: 'M4 5h16v14H4zM10 9l5 3-5 3z',
     psd: 'M12 4l8.5 4.5L12 13 3.5 8.5zM3.5 12.5L12 17l8.5-4.5M3.5 16l8.5 4.5 8.5-4.5',
     tiff: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z',
     ico: 'M3.5 5h17v14h-17zM3.5 9h17M6.5 7h.01M9.5 7h.01',

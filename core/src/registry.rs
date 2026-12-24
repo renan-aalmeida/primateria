@@ -163,8 +163,9 @@ impl Registry {
     ///    another class, an image is a page with each picture, data goes through
     ///    `Document::from_data`, and a document through `Document::to_data`
     /// 4. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
-    /// 5. `encoder.encode(&obj, opts)`; a JPEG or HEIC becomes a lossy WebP of quality 80
-    ///    when `opts` has none, as keeping its pixels exactly takes several times its size
+    /// 5. `encoder.encode(&obj, opts)`; a JPEG, HEIC or AVIF becomes a lossy WebP of
+    ///    quality 80 when `opts` has none, as keeping its pixels exactly takes several times
+    ///    its size
     pub fn convert_from(
         &self,
         input: &[u8],
@@ -222,7 +223,7 @@ impl Registry {
         };
         let encoder = self.encoder(to).ok_or(Error::UnsupportedFormat)?;
         let mut opts = *opts;
-        let is_lossy = matches!(from, FormatId::Jpeg | FormatId::Heic);
+        let is_lossy = matches!(from, FormatId::Jpeg | FormatId::Heic | FormatId::Avif);
         if is_lossy && to == FormatId::Webp && opts.quality().is_none() {
             opts = opts.with_quality(80);
         }
@@ -308,8 +309,8 @@ impl Registry {
     }
 
     /// A paragraph of one picture: the file itself where a PDF can hold it, or else a PNG
-    /// file of `image`, which was read from it. For a HEIC photo it is a JPEG file, as a
-    /// PNG would take several times the size.
+    /// file of `image`, which was read from it. For a HEIC or AVIF photo it is a JPEG file,
+    /// as a PNG would take several times the size.
     fn page(&self, input: &[u8], from: FormatId, image: Image) -> Result<Block> {
         let stored = (image.buffer.width, image.buffer.height);
         let jpeg = || picture::Jpeg::read(input).is_some_and(|j| (j.width, j.height) == stored);
@@ -324,7 +325,7 @@ impl Registry {
         } else {
             let is_opaque = matches!(image.buffer.format, PixelFormat::Rgb8 | PixelFormat::Gray8);
             let (id, options) = match from {
-                FormatId::Heic if is_opaque => {
+                FormatId::Heic | FormatId::Avif if is_opaque => {
                     (FormatId::Jpeg, EncodeOptions::default().with_quality(95))
                 }
                 _ => (FormatId::Png, EncodeOptions::default()),

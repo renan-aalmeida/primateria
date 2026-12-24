@@ -73,6 +73,8 @@ function answer(data) {
   begin(body.dataset.class);
   trouble(/\.hei[cf]$/i.test(reading.name)
     ? 'HEIC photos are off in this page, because their codec is patented. The library reads them with the heic feature.'
+    : /\.avif$/i.test(reading.name)
+    ? 'AVIF images are off in this page, because some companies claim patents on their codec. The library reads them with the avif feature.'
     : 'Primateria does not know this kind of file.');
 }
 
@@ -101,7 +103,7 @@ let cycle;
 function idle(kind) {
   body.dataset.class = kind;
   $('word').textContent = WORD[kind];
-  draw({ star: STAR[kind], seed: 11 + KINDS.indexOf(kind), formats: Object.keys(FORMATS[kind]).filter((format) => format !== 'heic') });
+  draw({ star: STAR[kind], seed: 11 + KINDS.indexOf(kind), formats: Object.keys(FORMATS[kind]).filter((format) => !['heic', 'avif'].includes(format)) });
 }
 const busyWith = (id) => $(id).matches(':hover') || $(id).querySelector(':focus-visible');
 

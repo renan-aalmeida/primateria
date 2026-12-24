@@ -39,18 +39,18 @@ A file converts to any format of its own class that has an encoder, and an image
 
 | Class | Decode and encode | Decode only |
 |---|---|---|
-| <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/image.svg" width="20" height="20"> **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · ICNS · PNM · QOI · TGA · PCX · PSD | SVG (drawn as pixels, no text yet) · HEIC ([off by default](#heic)) |
+| <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/image.svg" width="20" height="20"> **Image** | PNG · JPEG · WebP · BMP · GIF · TIFF · ICO/CUR · ICNS · PNM · QOI · TGA · PCX · PSD | SVG (drawn as pixels, no text yet) · HEIC and AVIF ([off by default](#heic)) |
 | <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/audio.svg" width="20" height="20"> **Audio** | WAV · AIFF · AU · FLAC · MP3 · M4A (Apple Lossless) | Ogg Vorbis · Ogg Opus · AAC (`.aac`, and in M4A and MP4) · the sound of WebM and MKV |
 | <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/data.svg" width="20" height="20"> **Data** | JSON · JSON Lines · JSON5 · YAML · TOML · INI · CSV · TSV · XML · MessagePack · CBOR · BSON · plist · XLSX · ODS · SRT · WebVTT · ASS/SSA · vCard · iCalendar | XLS |
 | <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/document.svg" width="20" height="20"> **Document** | Markdown · AsciiDoc · HTML · Plain text · DOCX · ODT · RTF · EPUB · PDF (its text and tables) | DOC · PPTX · ODP · MOBI · Jupyter notebooks · EML |
 | <img alt="" src="https://raw.githubusercontent.com/renan-aalmeida/primateria/master/docs/images/font.svg" width="20" height="20"> **Font** | TTF/OTF · WOFF · WOFF2 | |
 
 <a id="heic"></a>
-**HEIC is off by default.** Its codec, HEVC, is patented, and the licences of this project give no rights to those patents ([what that means](https://github.com/renan-aalmeida/primateria/blob/master/formats/heic/README.md)). To turn it on: `cargo install primateria-cli --features heic`, or `cargo add primateria --features heic`.
+**HEIC and AVIF are off by default.** HEVC, the codec of HEIC, is patented, and some companies claim patents on AV1, the codec of AVIF. The licences of this project give no rights to any of them (what that means for [HEIC](https://github.com/renan-aalmeida/primateria/blob/master/formats/heic/README.md) and for [AVIF](https://github.com/renan-aalmeida/primateria/blob/master/formats/avif/README.md)). To turn them on: `cargo install primateria-cli --features heic,avif`, or `cargo add primateria --features heic,avif`.
 
 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md)**.
 
-**Not there yet:** 16-bit output, AVIF, JPEG XL, Vorbis and Opus encoding, resampling, YAML tags and most conversions across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
+**Not there yet:** 16-bit output, AVIF encoding, JPEG XL, Vorbis and Opus encoding, resampling, YAML tags and most conversions across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
 
 ## Quick start
 
@@ -216,7 +216,7 @@ HEIC reads as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 |---|---|
 | you embed conversion in an app, a service or a web page and want one small API for images, audio, data, documents and fonts | speed is the point for images: `image` and Pillow decode them 1.2–1.3× faster on average, JPEG about 3× |
 | the input is untrusted: no `unsafe` code anywhere in the dependency tree, allocation bounded by `Limits` | you write PNG or WebP in bulk: both are 5–12× slower to write than with `image`, for smaller files |
-| you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, 16-bit images, AVIF or JPEG XL |
+| you need strict TOML 1.0, or YAML that is faster and leaner than `serde_yaml` | you need full YAML, 16-bit images, JPEG XL or to write AVIF |
 
 ## Architecture
 
@@ -260,7 +260,7 @@ cargo fmt    --check
 - **Fuzzing:** every format has a `cargo-fuzz` target in `fuzz/`.
 - **Benchmarks:** `compare/` measures Primateria against popular libraries by hand, outside the workspace and CI: [docs/benchmarks.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/benchmarks.md).
 
-The workspace has 51 crates at version `0.2.1`, edition 2021; all but `primateria-wasm`, which goes to npm as `primateria`, and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
+The workspace has 52 crates at version `0.2.1`, edition 2021; all but `primateria-wasm`, which goes to npm as `primateria`, and `primateria-benches` go to crates.io. Runtime dependencies are `miniz_oxide` and `thiserror`, plus `wasm-bindgen` in `primateria-wasm`; `image` is a dev-dependency, used as a differential oracle.
 
 ## Roadmap
 
@@ -270,7 +270,7 @@ The workspace has 51 crates at version `0.2.1`, edition 2021; all but `primateri
 | **Depth** | done | ICO/CUR, PNM, QOI and TGA; deeper PNG, JPEG, TIFF and WebP decoding; EXIF orientation; encode quality and background |
 | **Classes** | done | Audio, data, documents and fonts next to images, each converting within its class. See the [CHANGELOG](https://github.com/renan-aalmeida/primateria/blob/master/CHANGELOG.md) |
 | **Fidelity** | in progress | Done: ICC, EXIF and DPI passthrough (PNG, JPEG, TIFF, WebP, BMP). To do: 16-bit and interlaced PNG encode, streaming and tiled decode |
-| **Modern** | in progress | Done: animation (GIF, PNG, WebP). To do: a decision on AVIF and JPEG XL (skip them, or use FFI) |
+| **Modern** | in progress | Done: animation (GIF, PNG, WebP), reading AVIF. To do: a decision on JPEG XL (skip it, or use FFI) |
 
 > Phases may move: this is a roadmap, not a promise.
 

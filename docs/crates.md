@@ -8,7 +8,7 @@ Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
-| `primateria-core` | `core/` | ✅ now | image, audio, data, document and font IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the Ogg pages that Vorbis and Opus share, the ADTS headers that AAC packets of MP4 and Matroska files need, the text tags of audio files (Vorbis comments and ID3), the inverse MDCT that Vorbis and Opus share with AAC |
+| `primateria-core` | `core/` | ✅ now | image, audio, data, document and font IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the container that HEIC and AVIF share, the Ogg pages that Vorbis and Opus share, the ADTS headers that AAC packets of MP4 and Matroska files need, the text tags of audio files (Vorbis comments and ID3), the inverse MDCT that Vorbis and Opus share with AAC |
 | `primateria-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
 | `primateria-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L and VP8 + `ALPH` encode |
 | `primateria-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
@@ -24,6 +24,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-icns` | `formats/icns/` | ✅ now | ICNS (macOS icons), the largest icon in, one icon out; uses `primateria-format-png` for the PNGs inside |
 | `primateria-format-svg` | `formats/svg/` | ✅ now | SVG decode, drawn as RGBA pixels by its own rasterizer; no text, filters or patterns |
 | `primateria-format-heic` | `formats/heic/` | ✅ now, off by default | HEIC photo decode with an HEVC decoder of its own, for pictures predicted from themselves only; no encode |
+| `primateria-format-avif` | `formats/avif/` | ✅ now, off by default | AVIF image decode with an AV1 decoder of its own, for pictures predicted from themselves only; no encode |
 | `primateria-format-wav` | `formats/wav/` | ✅ now | PCM and 32-bit float WAV, plain or extensible, decode and encode |
 | `primateria-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
 | `primateria-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
@@ -56,7 +57,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-pdf` | `formats/pdf/` | ✅ now | the text and tables of a PDF as a document; documents as PDF pages, with glyphs of Liberation and Noto fonts (OFL 1.1) for what is outside Windows-1252; uses `primateria-format-png` for pictures with transparency |
 | `primateria-format-font` | `formats/font/` | ✅ now | TTF and OTF, WOFF and WOFF2 decode and encode, with a Brotli decoder and encoder of its own |
 | `primateria-cli` | `cli/` | ✅ now | `convert` (`--from`, `--to`, `--quality`, `--subsampling`, `--background`, `--bitrate`, `--sheet`, `--tables`), `probe`, `info`, `formats`, `help`, `--version` |
-| `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default but `heic`, whose codec is patented) |
+| `primateria` | `primateria/` | ✅ now | facade: `registry()` + re-exports (every format feature on by default but `heic` and `avif`, for the patents on their codecs) |
 | `primateria-wasm` | `wasm/` | ✅ now | `wasm-bindgen` `convert` (options: quality, background and source format), `probe` (optional extension), `formats`, `targets`; `web/` is the demo page made with it, and `wasm/npm/` the npm package |
 | `primateria-benches` | `benches/` | ✅ now | criterion decode/encode throughput for PNG, WebP, JPEG, BMP, GIF and TIFF |
 

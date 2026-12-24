@@ -344,14 +344,17 @@ fn convert_corrupt_lossy_webp_exits_1() {
 fn formats_lists_compiled_formats() {
     let output = run(&["formats"]);
     assert_eq!(code(&output), 0);
-    // HEIC is there only for those who ask for it.
-    let heic = if cfg!(feature = "heic") {
-        "heic\timage\n"
-    } else {
-        ""
-    };
+    // HEIC and AVIF are there only for those who ask for them.
+    let mut listed = stdout(&output);
+    for (name, is_on) in [
+        ("heic", cfg!(feature = "heic")),
+        ("avif", cfg!(feature = "avif")),
+    ] {
+        assert_eq!(listed.contains(name), is_on);
+        listed = listed.replace(&format!("{name}\timage\n"), "");
+    }
     assert_eq!(
-        stdout(&output).replace(heic, ""),
+        listed,
         "png\timage\nwebp\timage\njpeg\timage\nbmp\timage\ngif\timage\n\
          tiff\timage\nico\timage\nicns\timage\npnm\timage\nqoi\timage\ntga\timage\npcx\timage\npsd\timage\nsvg\timage\n\
          wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\nau\taudio\nm4a\taudio\naac\taudio\nopus\taudio\nmka\taudio\n\
@@ -362,16 +365,21 @@ fn formats_lists_compiled_formats() {
     );
 }
 
-/// By default there is no HEIC, and the message says how to get it.
+/// By default there is no HEIC and no AVIF, and the message says how to get them.
 #[test]
-fn heic_converts_or_says_how_to_get_it() {
-    let input = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../formats/heic/tests/fixtures/heic-grid.heic"
+fn heic_and_avif_convert_or_say_how_to_get_them() {
+    converts_or_says_how("heic", cfg!(feature = "heic"));
+    converts_or_says_how("avif", cfg!(feature = "avif"));
+}
+
+fn converts_or_says_how(name: &str, is_on: bool) {
+    let input = format!(
+        "{}/../formats/{name}/tests/fixtures/{name}-grid.{name}",
+        env!("CARGO_MANIFEST_DIR")
     );
-    let target = std::env::temp_dir().join(format!("prima-heic-{}.jpg", std::process::id()));
-    let output = run(&["convert", input, target.to_str().unwrap()]);
-    if cfg!(feature = "heic") {
+    let target = std::env::temp_dir().join(format!("prima-{name}-{}.jpg", std::process::id()));
+    let output = run(&["convert", &input, target.to_str().unwrap()]);
+    if is_on {
         assert_eq!(code(&output), 0, "{}", stderr(&output));
         let info = run(&["info", target.to_str().unwrap()]);
         // Stored as 149 by 99 and turned.
@@ -379,7 +387,7 @@ fn heic_converts_or_says_how_to_get_it() {
         std::fs::remove_file(target).unwrap();
     } else {
         assert_eq!(code(&output), 1);
-        assert!(stderr(&output).contains("--features heic"));
+        assert!(stderr(&output).contains(&format!("--features {name}")));
         assert!(!target.exists());
     }
 }

@@ -24,7 +24,7 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
                 .ok_or(Error::UnsupportedFormat)?;
             let bytes = std::fs::read(&input)?;
             let source = from.or_else(|| registry.detect(&bytes, extension_format(&input)));
-            if lacks_heic(registry, source, &input) {
+            if lacks_patented(registry, source, &input) {
                 return Ok(1);
             }
             let source = source.ok_or(Error::UnsupportedFormat)?;
@@ -67,7 +67,7 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
         Command::Info { input } => {
             let bytes = std::fs::read(&input)?;
             let source = registry.detect(&bytes, extension_format(&input));
-            if lacks_heic(registry, source, &input) {
+            if lacks_patented(registry, source, &input) {
                 return Ok(1);
             }
             let Some(format) = source else {
@@ -87,15 +87,22 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
     }
 }
 
-/// Whether `input` is a HEIC photo and this build does not read them, as by
-/// default. Says how to get one that does.
-fn lacks_heic(registry: &Registry, source: Option<FormatId>, input: &Path) -> bool {
-    let heic = Some(FormatId::Heic);
-    let is_heic = source == heic || source.is_none() && extension_format(input) == heic;
-    let lacks = is_heic && registry.decoder(FormatId::Heic).is_none();
+/// Whether `input` is of a format that this build does not read because of
+/// patents, as by default. Says how to get one that does.
+fn lacks_patented(registry: &Registry, source: Option<FormatId>, input: &Path) -> bool {
+    let format = source.or_else(|| extension_format(input));
+    let (format, why) = match format {
+        Some(FormatId::Heic) => (FormatId::Heic, "HEIC, whose codec is patented"),
+        Some(FormatId::Avif) => (
+            FormatId::Avif,
+            "AVIF, on whose codec some companies claim patents",
+        ),
+        _ => return false,
+    };
+    let lacks = registry.decoder(format).is_none();
     if lacks {
-        eprintln!("error: this prima was built without HEIC, whose codec is patented");
-        eprintln!("hint: cargo install primateria-cli --features heic");
+        eprintln!("error: this prima was built without {why}");
+        eprintln!("hint: cargo install primateria-cli --features {format}");
     }
     lacks
 }

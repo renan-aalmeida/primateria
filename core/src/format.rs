@@ -32,6 +32,8 @@ pub enum FormatId {
     Svg,
     /// HEIC, photos coded as HEVC.
     Heic,
+    /// AVIF, images coded as AV1.
+    Avif,
     /// WAV.
     Wav,
     /// AIFF and AIFF-C.
@@ -185,6 +187,7 @@ impl FormatId {
         FormatId::Psd,
         FormatId::Svg,
         FormatId::Heic,
+        FormatId::Avif,
         FormatId::Wav,
         FormatId::Aiff,
         FormatId::Flac,
@@ -254,6 +257,7 @@ impl FormatId {
             FormatId::Psd => "psd",
             FormatId::Svg => "svg",
             FormatId::Heic => "heic",
+            FormatId::Avif => "avif",
             FormatId::Wav => "wav",
             FormatId::Aiff => "aiff",
             FormatId::Flac => "flac",
@@ -328,6 +332,7 @@ impl FormatId {
             "psd" => Some(FormatId::Psd),
             "svg" => Some(FormatId::Svg),
             "heic" | "heif" => Some(FormatId::Heic),
+            "avif" => Some(FormatId::Avif),
             "wav" => Some(FormatId::Wav),
             "aiff" | "aif" | "aifc" => Some(FormatId::Aiff),
             "flac" => Some(FormatId::Flac),
@@ -400,7 +405,8 @@ impl FormatId {
             | FormatId::Pcx
             | FormatId::Psd
             | FormatId::Svg
-            | FormatId::Heic => Class::Image,
+            | FormatId::Heic
+            | FormatId::Avif => Class::Image,
             FormatId::Wav
             | FormatId::Aiff
             | FormatId::Flac
@@ -520,7 +526,7 @@ mod tests {
         let class_of = |name: &str| FormatId::from_name(name).unwrap().class();
         for name in [
             "png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "pnm", "qoi", "tga", "pcx", "psd",
-            "svg", "heic",
+            "svg", "heic", "avif",
         ] {
             assert_eq!(class_of(name), Class::Image, "{name}");
         }
@@ -543,7 +549,7 @@ mod tests {
         for name in ["ttf", "otf", "woff", "woff2"] {
             assert_eq!(class_of(name), Class::Font, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 64);
+        assert_eq!(FormatId::ALL.len(), 65);
     }
 
     #[test]

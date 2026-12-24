@@ -29,8 +29,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --workspace --all-targets
       - run: cargo test --workspace
-      # HEIC is not in the default features.
-      - run: cargo test -p primateria -p primateria-cli -p primateria-wasm --features heic
+      # HEIC and AVIF are not in the default features.
+      - run: cargo test -p primateria -p primateria-cli -p primateria-wasm --features heic,avif
       # The README promises the core and format crates build for wasm32.
       - run: cargo build -p primateria-wasm --target wasm32-unknown-unknown
 
@@ -117,7 +117,7 @@ jobs:
       - name: Fuzz each decoder
         if: github.event_name == 'push'
         run: |
-          for target in png webp jpeg bmp gif tiff ico icns pnm qoi tga pcx psd svg heic wav aiff flac mp3 vorbis au m4a aac opus mka json yaml toml ini srt vtt ass vcf ics csv tsv xml jsonl json5 msgpack cbor bson plist xlsx ods xls markdown html text adoc docx odt rtf doc pptx odp epub mobi pdf ipynb eml ttf woff woff2; do
+          for target in png webp jpeg bmp gif tiff ico icns pnm qoi tga pcx psd svg heic avif wav aiff flac mp3 vorbis au m4a aac opus mka json yaml toml ini srt vtt ass vcf ics csv tsv xml jsonl json5 msgpack cbor bson plist xlsx ods xls markdown html text adoc docx odt rtf doc pptx odp epub mobi pdf ipynb eml ttf woff woff2; do
             echo "::group::fuzz $target"
             cargo fuzz run "$target" -- \
               -runs=20000 -max_total_time=90 -timeout=10 -rss_limit_mb=2048 -seed=1

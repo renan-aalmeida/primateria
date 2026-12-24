@@ -43,8 +43,8 @@ pub use primateria_core::{
 
 /// Builds a `Registry` containing every format compiled into this build.
 ///
-/// With default features that is every format but HEIC, which the `heic`
-/// feature adds (decode only):
+/// With default features that is every format but HEIC and AVIF, which the
+/// `heic` and `avif` features add (decode only):
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, ICNS, PNM, QOI, TGA, PCX,
 ///   PSD and SVG (decode only);
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis and Ogg Opus (decode only), AU, AAC (decode only),
@@ -209,6 +209,16 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Heic,
                 Box::new(primateria_format_heic::HeicDecoder),
+            );
+    }
+
+    #[cfg(feature = "avif")]
+    {
+        registry
+            .register_probe(FormatId::Avif, Box::new(primateria_format_avif::AvifProbe))
+            .register_decoder(
+                FormatId::Avif,
+                Box::new(primateria_format_avif::AvifDecoder),
             );
     }
 

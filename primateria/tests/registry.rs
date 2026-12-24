@@ -47,6 +47,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Svg);
     #[cfg(feature = "heic")]
     ids.push(FormatId::Heic);
+    #[cfg(feature = "avif")]
+    ids.push(FormatId::Avif);
     #[cfg(feature = "wav")]
     ids.push(FormatId::Wav);
     #[cfg(feature = "aiff")]
@@ -221,9 +223,10 @@ fn registry_lists_every_enabled_format() {
 #[test]
 fn default_features_register_every_format() {
     let registry = primateria::registry();
-    // HEIC is there only for those who ask for it.
+    // These are there only for those who ask for them.
     let mut all = FormatId::ALL.to_vec();
     all.retain(|id| *id != FormatId::Heic || cfg!(feature = "heic"));
+    all.retain(|id| *id != FormatId::Avif || cfg!(feature = "avif"));
     assert_eq!(registry.formats(), all);
     for id in all {
         assert!(registry.decoder(id).is_some(), "decoder for {id}");
@@ -231,6 +234,7 @@ fn default_features_register_every_format() {
             id,
             FormatId::Svg
                 | FormatId::Heic
+                | FormatId::Avif
                 | FormatId::Vorbis
                 | FormatId::Aac
                 | FormatId::Opus
@@ -267,6 +271,7 @@ fn default_features_register_every_format() {
     feature = "psd",
     feature = "svg",
     feature = "heic",
+    feature = "avif",
     feature = "wav",
     feature = "aiff",
     feature = "flac",
@@ -572,18 +577,34 @@ fn a_jpeg_becomes_a_lossy_webp_and_a_png_a_lossless_one() {
     );
 }
 
-/// Upright, with what the photo has beside its pixels, and without a file
-/// several times its size where the target can be lossy.
 #[cfg(all(feature = "heic", feature = "jpeg", feature = "webp", feature = "pdf"))]
 #[test]
 fn a_heic_photo_converts_as_a_photo() {
+    converts_as_a_photo(FormatId::Heic);
+}
+
+#[cfg(all(feature = "avif", feature = "jpeg", feature = "webp", feature = "pdf"))]
+#[test]
+fn an_avif_photo_converts_as_a_photo() {
+    converts_as_a_photo(FormatId::Avif);
+}
+
+/// Upright, with what the photo has beside its pixels, and without a file
+/// several times its size where the target can be lossy.
+#[cfg(all(
+    any(feature = "heic", feature = "avif"),
+    feature = "jpeg",
+    feature = "webp",
+    feature = "pdf"
+))]
+fn converts_as_a_photo(from: FormatId) {
     let registry = primateria::registry();
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../formats/heic/tests/fixtures/heic-grid.heic"
+    let path = format!(
+        "{}/../formats/{from}/tests/fixtures/{from}-grid.{from}",
+        env!("CARGO_MANIFEST_DIR")
     );
     let photo = std::fs::read(path).unwrap();
-    assert_eq!(registry.probe(&photo), Some(FormatId::Heic));
+    assert_eq!(registry.probe(&photo), Some(from));
 
     let jpeg = registry.convert(&photo, FormatId::Jpeg).unwrap();
     let primateria::Object::Image(image) = registry

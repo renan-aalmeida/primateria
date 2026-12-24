@@ -58,7 +58,7 @@ Errors are thrown as `Error`, with a code in the message: `primateria:<code>: <w
 | `corrupt`, `limit_exceeded` | the file is damaged, or too large to convert safely |
 | `invalid_option` | an option is out of range or of the wrong type |
 
-What each format keeps, and the limits: [docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md). HEIC is not in this package, because its codec is patented.
+What each format keeps, and the limits: [docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md). HEIC and AVIF are not in this package, because of patents on their codecs.
 
 ## License
 

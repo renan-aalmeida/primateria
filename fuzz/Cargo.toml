@@ -31,6 +31,7 @@ primateria-format-pcx = { path = "../formats/pcx" }
 primateria-format-psd = { path = "../formats/psd" }
 primateria-format-svg = { path = "../formats/svg" }
 primateria-format-heic = { path = "../formats/heic" }
+primateria-format-avif = { path = "../formats/avif" }
 primateria-format-wav = { path = "../formats/wav" }
 primateria-format-aiff = { path = "../formats/aiff" }
 primateria-format-toml = { path = "../formats/toml" }
@@ -461,6 +462,13 @@ bench = false
 [[bin]]
 name = "heic"
 path = "fuzz_targets/heic.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "avif"
+path = "fuzz_targets/avif.rs"
 test = false
 doc = false
 bench = false

@@ -32,6 +32,8 @@ psd = ["primateria/psd"]
 svg = ["primateria/svg"]
 # Not in the default: HEVC, its codec, is patented.
 heic = ["primateria/heic"]
+# Nor this: some companies claim patents on AV1, its codec.
+avif = ["primateria/avif"]
 wav = ["primateria/wav"]
 aiff = ["primateria/aiff"]
 flac = ["primateria/flac"]
