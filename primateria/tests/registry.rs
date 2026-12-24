@@ -139,6 +139,12 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Ipynb);
     #[cfg(feature = "eml")]
     ids.push(FormatId::Eml);
+    #[cfg(feature = "ttf")]
+    ids.push(FormatId::Ttf);
+    #[cfg(feature = "woff")]
+    ids.push(FormatId::Woff);
+    #[cfg(feature = "woff2")]
+    ids.push(FormatId::Woff2);
     ids
 }
 
@@ -207,7 +213,10 @@ fn registry_lists_every_enabled_format() {
     feature = "mobi",
     feature = "pdf",
     feature = "ipynb",
-    feature = "eml"
+    feature = "eml",
+    feature = "ttf",
+    feature = "woff",
+    feature = "woff2"
 ))]
 #[test]
 fn default_features_register_every_format() {
@@ -303,7 +312,10 @@ fn default_features_register_every_format() {
     feature = "mobi",
     feature = "pdf",
     feature = "ipynb",
-    feature = "eml"
+    feature = "eml",
+    feature = "ttf",
+    feature = "woff",
+    feature = "woff2"
 )))]
 #[test]
 fn no_features_registers_nothing() {

@@ -384,6 +384,7 @@ dependencies = [
  "primateria-format-csv",
  "primateria-format-eml",
  "primateria-format-flac",
+ "primateria-format-font",
  "primateria-format-gif",
  "primateria-format-heic",
  "primateria-format-html",

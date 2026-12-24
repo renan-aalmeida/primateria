@@ -1,18 +1,19 @@
-/* A circle drawn in chalk on cloth. Each class of file has its dye: madder, weld, green and indigo. */
+/* A circle drawn in chalk on cloth. Each class of file has its dye: madder, weld, green, indigo and orchil. */
 :root {
   color-scheme: light;
   --cloth: #eceeed; --ink: #2f4468; --soft: #56637a; --thread: #6d7a8c; --weave: .24;
-  --image: #a34a57; --audio: #86680f; --data: #35705a; --document: #38639a;
+  --image: #a34a57; --audio: #86680f; --data: #35705a; --document: #38639a; --font: #7b4f99;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --cloth: #1f2b40; --ink: #eceeea; --soft: #aab5c5; --thread: #0b1220; --weave: .42;
-  --image: #e29aa0; --audio: #d9bd72; --data: #93c7ac; --document: #9dbde6;
+  --image: #e29aa0; --audio: #d9bd72; --data: #93c7ac; --document: #9dbde6; --font: #c7a6e0;
 }
 [data-class="image"] { --dye: var(--image); }
 [data-class="audio"] { --dye: var(--audio); }
 [data-class="data"] { --dye: var(--data); }
 [data-class="document"] { --dye: var(--document); }
+[data-class="font"] { --dye: var(--font); }
 @property --at { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @property --w { syntax: "<angle>"; inherits: false; initial-value: 360deg; }
 

@@ -96,7 +96,7 @@ async function trouble(message) {
 
 // 1. Before there is a file, the middle goes through what it takes.
 const HELLO = [$('title').textContent, $('line').textContent];
-const KINDS = Object.keys(STAR), WORD = { image: 'a photo', audio: 'a song', data: 'a config', document: 'a report' };
+const KINDS = Object.keys(STAR), WORD = { image: 'a photo', audio: 'a song', data: 'a config', document: 'a report', font: 'a font' };
 let cycle;
 function idle(kind) {
   body.dataset.class = kind;
@@ -124,7 +124,7 @@ function begin(kind) {
   gape(360);
   idle(kind);
   let turn = KINDS.indexOf(kind);
-  const last = turn + 12;
+  const last = turn + 3 * KINDS.length;
   cycle = setInterval(() => {
     if (document.hidden || still.matches || busyWith('heart') || busyWith('samples')) return;
     if (++turn > last) return clearInterval(cycle);

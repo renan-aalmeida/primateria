@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
-//! Converts files between formats in pure Rust: images, audio, data and
-//! documents, through one API. This facade re-exports `primateria-core` and
+//! Converts files between formats in pure Rust: images, audio, data, documents
+//! and fonts, through one API. This facade re-exports `primateria-core` and
 //! builds a [`Registry`] with every format compiled in.
 //!
 //! A file converts to any format of its own [`Class`] that has an encoder. A
@@ -37,8 +37,8 @@
 pub use primateria_core::{
     apply_orientation, exif, Animation, Audio, AudioBuffer, AudioMeta, Block, Canvas, Class,
     ColorSpace, Confidence, DecodeContext, Decoder, Dispose, Document, EncodeOptions, Encoder,
-    Error, FormatId, Frame, Image, ImageBuffer, Inline, Limits, Metadata, Object, PixelFormat,
-    Probe, Registry, Result, Samples, Sequence, Subsampling, Value,
+    Error, Font, FormatId, Frame, Image, ImageBuffer, Inline, Limits, Metadata, Object,
+    PixelFormat, Probe, Registry, Result, Samples, Sequence, Subsampling, Value,
 };
 
 /// Builds a `Registry` containing every format compiled into this build.
@@ -54,7 +54,8 @@ pub use primateria_core::{
 ///   CBOR, BSON, XLSX, ODS, XLS (decode only), vCard and iCalendar, and SRT,
 ///   WebVTT and ASS subtitles;
 /// - documents: Markdown, AsciiDoc, HTML, plain text, DOCX, ODT, RTF, EPUB and PDF (text and tables); DOC,
-///   PPTX, ODP, MOBI, Jupyter notebooks and e-mail (decode only).
+///   PPTX, ODP, MOBI, Jupyter notebooks and e-mail (decode only);
+/// - fonts: TTF and OTF, WOFF and WOFF2.
 ///
 /// With no format features it is empty and every `convert` returns
 /// `Error::UnsupportedFormat`.
@@ -807,6 +808,45 @@ pub fn registry() -> Registry {
         registry
             .register_probe(FormatId::Eml, Box::new(primateria_format_eml::EmlProbe))
             .register_decoder(FormatId::Eml, Box::new(primateria_format_eml::EmlDecoder));
+    }
+
+    #[cfg(feature = "ttf")]
+    {
+        registry
+            .register_probe(FormatId::Ttf, Box::new(primateria_format_font::TtfProbe))
+            .register_decoder(FormatId::Ttf, Box::new(primateria_format_font::TtfDecoder))
+            .register_encoder(FormatId::Ttf, Box::new(primateria_format_font::TtfEncoder));
+    }
+
+    #[cfg(feature = "woff")]
+    {
+        registry
+            .register_probe(FormatId::Woff, Box::new(primateria_format_font::WoffProbe))
+            .register_decoder(
+                FormatId::Woff,
+                Box::new(primateria_format_font::WoffDecoder),
+            )
+            .register_encoder(
+                FormatId::Woff,
+                Box::new(primateria_format_font::WoffEncoder),
+            );
+    }
+
+    #[cfg(feature = "woff2")]
+    {
+        registry
+            .register_probe(
+                FormatId::Woff2,
+                Box::new(primateria_format_font::Woff2Probe),
+            )
+            .register_decoder(
+                FormatId::Woff2,
+                Box::new(primateria_format_font::Woff2Decoder),
+            )
+            .register_encoder(
+                FormatId::Woff2,
+                Box::new(primateria_format_font::Woff2Encoder),
+            );
     }
 
     registry

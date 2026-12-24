@@ -69,6 +69,11 @@ export const FORMATS = {
     adoc: 'M6 3h8l4 4v14H6zM14 3v4h4M9 10.5h3.5M9 13h3.5M9 17h6',
     eml: 'M3.5 6h17v12h-17zM3.5 6.5l8.5 7 8.5-7',
   },
+  font: {
+    ttf: 'M5 8V5h14v3M12 5v14M9 19h6',
+    woff: 'M3 6l4.5 12L12 8l4.5 10L21 6',
+    woff2: 'M2.5 9l3 10L9 11.5l3.5 7.5 3-10M17.3 5.8a1.9 1.9 0 1 1 3.3 1.5L17.3 11H21',
+  },
 };
 
 export const classOf = (format) => Object.keys(FORMATS).find((kind) => format in FORMATS[kind]);

@@ -99,6 +99,7 @@ fn main_target(class: Class) -> FormatId {
         Class::Image => FormatId::Png,
         Class::Audio => FormatId::Wav,
         Class::Document => FormatId::Html,
+        Class::Font => FormatId::Ttf,
         _ => FormatId::Yaml,
     }
 }
@@ -176,6 +177,17 @@ fn survives(
                 || original.blocks.is_empty() != decoded.blocks.is_empty()
             {
                 return Err("document changed".into());
+            }
+        }
+        // Only the checksums in `head` may change; the signature is left out.
+        (Object::Font(original), Object::Font(decoded)) => {
+            let kept = |font: &primateria::Font| {
+                let mut tables = font.tables.clone();
+                tables.retain(|(tag, _)| ![b"DSIG", b"head"].contains(&tag));
+                tables
+            };
+            if original.flavor != decoded.flavor || kept(original) != kept(decoded) {
+                return Err("font changed".into());
             }
         }
         _ => return Err(format!("decoded as {} instead", decoded.class())),

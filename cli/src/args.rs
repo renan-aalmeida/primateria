@@ -43,8 +43,9 @@ usage:
 
 convert, probe and info detect the source format from the content; when that
 is ambiguous, the input file's extension decides. info decodes the file and
-prints its size, pixel format, orientation, DPI, ICC and EXIF (images) or
-sample rate, channels and duration (audio)
+prints its size, pixel format, orientation, DPI, ICC and EXIF (images),
+sample rate, channels and duration (audio) or outlines, glyphs and tables
+(fonts)
 
 convert options:
   --from <format>        source format; skips detection

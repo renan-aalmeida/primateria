@@ -179,6 +179,7 @@ cp ../../formats/office/tests/fixtures/mobi-book.mobi ../../formats/eml/tests/fi
 cp ../../formats/asciidoc/tests/fixtures/adoc-features.adoc "$stage/"
 cp ../../formats/jupyter/tests/fixtures/ipynb-features.ipynb "$stage/"
 cp ../../formats/icns/tests/fixtures/icns-{rgb,argb}.icns "$stage/"
+cp ../../formats/font/tests/fixtures/{ttf-letters.ttf,woff-letters.woff,woff2-letters.woff2} "$stage/"
 cp ../../formats/subtitle/tests/fixtures/ass-aegisub.ass "$stage/"
 printf 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lima;Ana;Maria;Dra.;\r\nFN:Dra. Ana Maria Lima\r\nORG:Padaria S\xc3\xa3o Jo\xc3\xa3o;Vendas\r\nTEL;TYPE=CELL:+55 11 5555-0100\r\nTEL;TYPE=CELL:+55 11 5555-0101\r\nEMAIL:ana@example.com\r\nNOTE:Liga cedo\\, antes das 9h.\\nPrefere mensagem\\; n\xc3\xa3o\r\n  atende n\xc3\xbamero desconhecido.\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nN:Reis;Jos\xc3\xa9;;;\r\nFN:Jos\xc3\xa9 Reis\r\nBDAY:1980-05-17\r\nEND:VCARD\r\n' > "$stage/vcf-contacts.vcf"
 printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Agenda//PT\r\nBEGIN:VTIMEZONE\r\nTZID:America/Sao_Paulo\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:-0300\r\nTZOFFSETTO:-0300\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:1@example.com\r\nDTSTAMP:20261201T120000Z\r\nDTSTART;TZID=America/Sao_Paulo:20261224T200000\r\nDTEND;TZID=America/Sao_Paulo:20261225T010000\r\nSUMMARY:Ceia de Natal\r\nLOCATION:Casa da av\xc3\xb3\\, Recife\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT1H\r\nDESCRIPTION:Ceia\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:2@example.com\r\nDTSTAMP:20261201T120000Z\r\nDTSTART;VALUE=DATE:20270101\r\nRRULE:FREQ=YEARLY\r\nSUMMARY:Ano-novo\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n' > "$stage/ics-agenda.ics"
@@ -318,6 +319,8 @@ for f in "$stage"/*; do
     *.odt | *.rtf | *.doc | *.pptx | *.odp | *.epub | *.pdf | *.mobi | *.eml | *.adoc | *.ipynb) out=out.md ;;
     *.md | *.txt) out=out.html ;;
     *.html) out=out.md ;;
+    *.ttf) out=out.woff2 ;;
+    *.woff | *.woff2) out=out.ttf ;;
     *) out=out.png ;;
   esac
   if err=$("$bin" convert "$f" "$stage/$out" 2>&1); then

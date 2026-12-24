@@ -357,7 +357,8 @@ fn formats_lists_compiled_formats() {
          wav\taudio\naiff\taudio\nflac\taudio\nmp3\taudio\nvorbis\taudio\nau\taudio\nm4a\taudio\naac\taudio\nopus\taudio\nmka\taudio\n\
          json\tdata\nyaml\tdata\ntoml\tdata\nini\tdata\nsrt\tdata\nvtt\tdata\nass\tdata\nvcf\tdata\nics\tdata\ncsv\tdata\ntsv\tdata\nxml\tdata\n\
          jsonl\tdata\njson5\tdata\nmsgpack\tdata\ncbor\tdata\nbson\tdata\nplist\tdata\nxlsx\tdata\nods\tdata\nxls\tdata\n\
-         markdown\tdocument\nhtml\tdocument\ntext\tdocument\nadoc\tdocument\ndocx\tdocument\nodt\tdocument\nrtf\tdocument\ndoc\tdocument\npptx\tdocument\nodp\tdocument\nepub\tdocument\nmobi\tdocument\npdf\tdocument\nipynb\tdocument\neml\tdocument\n"
+         markdown\tdocument\nhtml\tdocument\ntext\tdocument\nadoc\tdocument\ndocx\tdocument\nodt\tdocument\nrtf\tdocument\ndoc\tdocument\npptx\tdocument\nodp\tdocument\nepub\tdocument\nmobi\tdocument\npdf\tdocument\nipynb\tdocument\neml\tdocument\n\
+         ttf\tfont\nwoff\tfont\nwoff2\tfont\n"
     );
 }
 
@@ -1040,6 +1041,28 @@ fn info_prints_audio_rate_channels_and_duration() {
     );
     assert!(text.contains("\nchannels: 6\n"), "{text}");
     assert!(text.contains("\nduration: "), "{text}");
+}
+
+#[test]
+fn info_prints_outlines_glyphs_and_tables_of_a_font() {
+    let font = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../formats/font/tests/fixtures/ttf-letters.ttf"
+    );
+    let woff2 = TempPath::new("info.woff2");
+    assert_eq!(code(&run(&["convert", font, woff2.as_str()])), 0);
+    let output = run(&["info", woff2.as_str()]);
+    assert_eq!(
+        stdout(&output),
+        "format: woff2\nclass: font\noutlines: TrueType\nglyphs: 11\n\
+         tables: OS/2 cmap glyf head hhea hmtx loca maxp name post\n"
+    );
+    // The outlines stay as they are, whatever the name of the file.
+    let otf = TempPath::new("info.otf");
+    assert_eq!(code(&run(&["convert", woff2.as_str(), otf.as_str()])), 0);
+    assert!(std::fs::read(otf.path())
+        .unwrap()
+        .starts_with(&[0, 1, 0, 0]));
 }
 
 #[test]

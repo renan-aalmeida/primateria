@@ -1073,6 +1073,7 @@ dependencies = [
  "primateria-format-csv",
  "primateria-format-eml",
  "primateria-format-flac",
+ "primateria-format-font",
  "primateria-format-gif",
  "primateria-format-heic",
  "primateria-format-html",
@@ -1213,6 +1214,14 @@ dependencies = [
 name = "primateria-format-flac"
 version = "0.2.1"
 dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-font"
+version = "0.2.1"
+dependencies = [
+ "miniz_oxide 0.9.1",
  "primateria-core",
 ]
 

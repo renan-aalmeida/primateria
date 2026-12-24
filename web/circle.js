@@ -73,7 +73,7 @@ $('band').setAttribute('d', outline([
 ]));
 
 // The star of a figure: points, step of its line, step of the dashed line. A class has one, and so has every format.
-export const STAR = { image: [6, 2, 1], audio: [5, 2, 0], data: [8, 3, 2], document: [7, 2, 3] };
+export const STAR = { image: [6, 2, 1], audio: [5, 2, 0], data: [8, 3, 2], document: [7, 2, 3], font: [5, 1, 2] };
 const STARS = [[5, 2, 1], [7, 3, 0], [9, 4, 0], [6, 2, 0], [8, 3, 0], [10, 3, 0], [7, 2, 1], [9, 2, 0], [12, 5, 0], [8, 2, 1], [10, 4, 0],
   [9, 3, 1], [11, 3, 0], [11, 4, 0], [8, 2, 3], [12, 4, 1], [7, 3, 2], [9, 4, 1], [10, 2, 0], [11, 5, 0], [6, 2, 1]];
 export const starOf = (format) => STARS[Object.keys(FORMATS[classOf(format)]).indexOf(format) % STARS.length];

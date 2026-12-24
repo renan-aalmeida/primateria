@@ -1,6 +1,6 @@
 [package]
 name = "primateria"
-description = "Convert files between formats in pure Rust: images, audio, data and documents through one API"
+description = "Convert files between formats in pure Rust: images, audio, data, documents and fonts through one API"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ keywords = ["converter", "conversion", "file-format", "image", "audio"]
 categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "icns", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "mka", "json", "yaml", "toml", "ini", "srt", "vtt", "ass", "vcf", "ics", "csv", "tsv", "xml", "jsonl", "json5", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "adoc", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "mobi", "pdf", "ipynb", "eml"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "icns", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "mka", "json", "yaml", "toml", "ini", "srt", "vtt", "ass", "vcf", "ics", "csv", "tsv", "xml", "jsonl", "json5", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "adoc", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "mobi", "pdf", "ipynb", "eml", "ttf", "woff", "woff2"]
 png = ["dep:primateria-format-png"]
 webp = ["dep:primateria-format-webp"]
 jpeg = ["dep:primateria-format-jpeg"]
@@ -74,6 +74,9 @@ mobi = ["dep:primateria-format-office"]
 pdf = ["dep:primateria-format-pdf"]
 ipynb = ["dep:primateria-format-jupyter"]
 eml = ["dep:primateria-format-eml"]
+ttf = ["dep:primateria-format-font"]
+woff = ["dep:primateria-format-font"]
+woff2 = ["dep:primateria-format-font"]
 
 [dependencies]
 primateria-core.workspace = true
@@ -118,6 +121,7 @@ primateria-format-office = { workspace = true, optional = true }
 primateria-format-pdf = { workspace = true, optional = true }
 primateria-format-jupyter = { workspace = true, optional = true }
 primateria-format-eml = { workspace = true, optional = true }
+primateria-format-font = { workspace = true, optional = true }
 primateria-format-markdown = { workspace = true, optional = true }
 primateria-format-html = { workspace = true, optional = true }
 primateria-format-text = { workspace = true, optional = true }

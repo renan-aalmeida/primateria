@@ -124,6 +124,12 @@ pub enum FormatId {
     Ipynb,
     /// E-mail messages.
     Eml,
+    /// TrueType and OpenType fonts, with the extensions `ttf` and `otf`.
+    Ttf,
+    /// Web Open Font Format 1.0.
+    Woff,
+    /// Web Open Font Format 2.0.
+    Woff2,
 }
 
 /// What kind of object a format holds. Conversion stays within one class.
@@ -225,6 +231,9 @@ impl FormatId {
         FormatId::Pdf,
         FormatId::Ipynb,
         FormatId::Eml,
+        FormatId::Ttf,
+        FormatId::Woff,
+        FormatId::Woff2,
     ];
 
     /// The lowercase name: `"png"`, `"wav"`, `"json"`, ... (`Vorbis` is `"vorbis"`).
@@ -291,6 +300,9 @@ impl FormatId {
             FormatId::Pdf => "pdf",
             FormatId::Ipynb => "ipynb",
             FormatId::Eml => "eml",
+            FormatId::Ttf => "ttf",
+            FormatId::Woff => "woff",
+            FormatId::Woff2 => "woff2",
         }
     }
 
@@ -362,6 +374,9 @@ impl FormatId {
             "pdf" => Some(FormatId::Pdf),
             "ipynb" | "jupyter" => Some(FormatId::Ipynb),
             "eml" => Some(FormatId::Eml),
+            "ttf" | "otf" => Some(FormatId::Ttf),
+            "woff" => Some(FormatId::Woff),
+            "woff2" => Some(FormatId::Woff2),
             _ => None,
         }
     }
@@ -432,6 +447,7 @@ impl FormatId {
             | FormatId::Pdf
             | FormatId::Ipynb
             | FormatId::Eml => Class::Document,
+            FormatId::Ttf | FormatId::Woff | FormatId::Woff2 => Class::Font,
         }
     }
 
@@ -524,22 +540,33 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 61);
+        for name in ["ttf", "otf", "woff", "woff2"] {
+            assert_eq!(class_of(name), Class::Font, "{name}");
+        }
+        assert_eq!(FormatId::ALL.len(), 64);
     }
 
     #[test]
     fn what_converts_to_what() {
-        use FormatId::{Csv, Docx, Markdown, Pdf, Png, Wav, Webp, Xlsx};
+        use FormatId::{Csv, Docx, Markdown, Pdf, Png, Ttf, Wav, Webp, Woff2, Xlsx};
         for (from, to) in [
             (Png, Webp),
             (Png, Pdf),
             (Xlsx, Docx),
             (Docx, Csv),
             (Docx, Markdown),
+            (Ttf, Woff2),
         ] {
             assert!(from.converts_to(to), "{from} to {to}");
         }
-        for (from, to) in [(Png, Wav), (Png, Docx), (Pdf, Png), (Csv, Png), (Wav, Csv)] {
+        for (from, to) in [
+            (Png, Wav),
+            (Png, Docx),
+            (Pdf, Png),
+            (Csv, Png),
+            (Wav, Csv),
+            (Ttf, Pdf),
+        ] {
             assert!(!from.converts_to(to), "{from} to {to}");
         }
     }
