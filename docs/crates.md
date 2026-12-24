@@ -27,7 +27,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-wav` | `formats/wav/` | ✅ now | PCM and 32-bit float WAV, plain or extensible, decode and encode |
 | `primateria-format-aiff` | `formats/aiff/` | ✅ now | AIFF and AIFF-C (`NONE`, `sowt`, `fl32`) decode; AIFF and AIFF-C `fl32` encode |
 | `primateria-format-flac` | `formats/flac/` | ✅ now | native FLAC decode; 8/16/24/32-bit encode |
-| `primateria-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode; MPEG-1 constant-bitrate encode |
+| `primateria-format-mp3` | `formats/mp3/` | ✅ now | MPEG-1/2/2.5 Layer III decode and constant-bitrate encode |
 | `primateria-format-mp4` | `formats/mp4/` | ✅ now | the sound of M4A, MP4 and QuickTime files: Apple Lossless decode and encode, AAC decode through `primateria-format-aac` |
 | `primateria-format-aac` | `formats/aac/` | ✅ now | AAC-LC decode, in ADTS frames (`.aac`) |
 | `primateria-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
