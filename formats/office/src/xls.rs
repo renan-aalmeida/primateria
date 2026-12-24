@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
 use crate::cfb::{u16_at, u32_at, Compound};
-use crate::xlsx::{is_builtin_date, is_date_code, records, serial_date, workbook_value, Owned};
+use crate::xlsx::{
+    count_text, is_builtin_date, is_date_code, records, serial_date, workbook_value, Owned,
+};
 
 /// Decodes the values Excel saved, in the shape `XlsxDecoder` gives: a sheet is
 /// a list of maps keyed by its first row, several sheets a map by name. A whole
@@ -14,8 +16,8 @@ use crate::xlsx::{is_builtin_date, is_date_code, records, serial_date, workbook_
 ///
 /// Errors: `Corrupt("cfb: ...")`/`Corrupt("xls: ...")` for a damaged file;
 /// `UnsupportedFeature` for an encrypted workbook, one of Excel 5 or 95, and a
-/// duplicate column name; `LimitExceeded("office: repeated column names")`, as
-/// XLSX.
+/// duplicate column name; `LimitExceeded("office: repeated column names")` and
+/// `LimitExceeded("office: cell text")`, as XLSX.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct XlsDecoder;
 
@@ -56,7 +58,7 @@ impl Decoder for XlsDecoder {
         let book = Book::read(&stream)?;
         let (mut nodes, mut copied, mut out) = (1, 0, Vec::new());
         for (name, start) in &book.sheets {
-            let rows = book.sheet(&stream, *start, limits, &mut nodes)?;
+            let rows = book.sheet(&stream, *start, limits, &mut nodes, &mut copied)?;
             let duplicate = Error::UnsupportedFeature("xls: duplicate column name");
             if let Some(rows) = records(rows, duplicate, limits, &mut nodes, &mut copied)? {
                 out.push((Cow::Owned(name.clone()), rows));
@@ -270,6 +272,7 @@ impl Book {
         start: usize,
         limits: &Limits,
         nodes: &mut u64,
+        copied: &mut usize,
     ) -> Result<Vec<Vec<(u32, Owned)>>> {
         let mut records = Records { stream, at: start };
         match records.next() {
@@ -296,16 +299,19 @@ impl Book {
                 let bytes = data.get(at..at + 8).ok_or(TRUNCATED)?;
                 Ok::<f64, Error>(f64::from_le_bytes(bytes.try_into().expect("eight bytes")))
             };
-            let mut cell = |row: u16, col: u16, value: Owned| {
+            let mut cell = |row: u16, col: u16, value: Value<'_>| {
                 *nodes += 1;
-                rows.entry(row).or_default().push((u32::from(col), value));
-                limits.check_data_nodes(*nodes)
+                limits.check_data_nodes(*nodes)?;
+                count_text(&value, 1, copied, limits)?;
+                let row = rows.entry(row).or_default();
+                row.push((u32::from(col), value.into_owned()));
+                Ok::<(), Error>(())
             };
             match kind {
                 LABEL_SST => {
                     let index = u32_at(data, 6).ok_or(TRUNCATED)? as usize;
                     if let Some(text) = self.strings.get(index) {
-                        cell(short(0)?, short(2)?, string(text.clone()))?;
+                        cell(short(0)?, short(2)?, Value::String(Cow::Borrowed(text)))?;
                     }
                 }
                 LABEL | R_STRING => {

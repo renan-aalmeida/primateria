@@ -24,7 +24,9 @@ pub(crate) type Owned = Value<'static>;
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; `UnsupportedFeature("xlsx: duplicate column name")`, as CSV;
 /// `LimitExceeded("office: repeated column names")` when the names, copied into
-/// every row, total over `max_input_bytes` in all the sheets, also as CSV.
+/// every row, total over `max_input_bytes` in all the sheets, also as CSV;
+/// `LimitExceeded("office: cell text")` when the text of the cells does, added
+/// to those names, as many cells may share one long string.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct XlsxDecoder;
 
@@ -336,7 +338,8 @@ fn sheet(
                     if let Some(value) = cell_value(kind.as_deref(), &text, style, cells) {
                         *nodes += 1;
                         limits.check_data_nodes(*nodes)?;
-                        row.push((col, value));
+                        count_text(&value, 1, copied, limits)?;
+                        row.push((col, value.into_owned()));
                     }
                 }
             }
@@ -352,10 +355,27 @@ fn sheet(
     )
 }
 
+/// Adds the text of `times` copies of a cell to `copied`, before they are made.
+pub(crate) fn count_text(
+    value: &Value<'_>,
+    times: u32,
+    copied: &mut usize,
+    limits: &Limits,
+) -> Result<()> {
+    if let Value::String(text) | Value::DateTime(text) = value {
+        *copied = copied.saturating_add(text.len().saturating_mul(times as usize));
+        if *copied > limits.max_input_bytes {
+            return Err(Error::LimitExceeded("office: cell text"));
+        }
+    }
+    Ok(())
+}
+
 /// Rows of `(column, value)` cells as maps keyed by the first non-empty row;
 /// `None` when no row has a value. An empty header cell is keyed by its
 /// column letters, as is a column the header lacks; a missing cell is `""`.
-/// `copied` is the bytes of the names copied into the rows of all the sheets.
+/// `copied` is the bytes of the cells' text and of the names copied into the
+/// rows, of all the sheets.
 pub(crate) fn records(
     rows: Vec<Vec<(u32, Owned)>>,
     duplicate: Error,
@@ -423,18 +443,22 @@ pub(crate) fn records(
 }
 
 /// The value of a cell with type `kind` and text `text`; `None` for an empty one.
-fn cell_value(kind: Option<&str>, text: &str, style: usize, cells: &Cells<'_>) -> Option<Owned> {
-    let owned = |s: &str| Value::String(Cow::Owned(s.to_owned()));
+fn cell_value<'c>(
+    kind: Option<&str>,
+    text: &'c str,
+    style: usize,
+    cells: &Cells<'c>,
+) -> Option<Value<'c>> {
     match kind {
         Some("s") => text
             .trim()
             .parse::<usize>()
             .ok()
             .and_then(|i| cells.strings.get(i))
-            .map(|s| owned(s)),
-        Some("str" | "inlineStr" | "e") => Some(owned(&unescape_x(text))),
+            .map(|s| Value::String(Cow::Borrowed(s))),
+        Some("str" | "inlineStr" | "e") => Some(Value::String(unescape_x(text))),
         Some("b") => Some(Value::Bool(text.trim() == "1")),
-        Some("d") => Some(Value::DateTime(Cow::Owned(text.trim().to_owned()))),
+        Some("d") => Some(Value::DateTime(Cow::Borrowed(text.trim()))),
         _ if text.trim().is_empty() => None,
         _ => {
             let text = text.trim();
@@ -511,6 +535,44 @@ fn letters(mut col: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sheets_that_share_a_part_count_its_text_each_time() {
+        let text = "v".repeat(600_000);
+        let workbook = |sheets: &str| {
+            let part = |name: &str, xml: String| (name.to_owned(), xml.into_bytes());
+            crate::zip::write(&[
+                part(
+                    "xl/_rels/workbook.xml.rels",
+                    "<Relationships><Relationship Id=\"a\" Type=\"worksheet\" Target=\"s.xml\"/></Relationships>".to_owned(),
+                ),
+                part("xl/workbook.xml", format!("<workbook><sheets>{sheets}</sheets></workbook>")),
+                part(
+                    "xl/s.xml",
+                    format!("<worksheet><row><c><v>1</v></c></row><row><c t=\"inlineStr\"><is><t>{text}</t></is></c></row></worksheet>"),
+                ),
+            ])
+            .unwrap()
+        };
+        let limits = Limits {
+            max_input_bytes: 1 << 20,
+            ..Limits::default()
+        };
+        let (a, b) = (
+            "<sheet name=\"A\" r:id=\"a\"/>",
+            "<sheet name=\"B\" r:id=\"a\"/>",
+        );
+        let decode = |sheets: &str| {
+            XlsxDecoder
+                .decode(&workbook(sheets), &DecodeContext::new(&limits))
+                .map(|_| ())
+        };
+        assert!(decode(a).is_ok());
+        assert!(matches!(
+            decode(&format!("{a}{b}")),
+            Err(Error::LimitExceeded("office: cell text"))
+        ));
+    }
 
     #[test]
     fn columns_and_letters() {

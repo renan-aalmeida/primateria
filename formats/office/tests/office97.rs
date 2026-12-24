@@ -81,26 +81,33 @@ fn xls_reads_as_the_xlsx_does() {
     assert_eq!(xls, xlsx);
 }
 
-/// A workbook of one sheet: `name` in its first row, the number 1 in each of
-/// the `rows` below. No encoder writes XLS.
-fn xls_column(name: &str, rows: u16) -> Vec<u8> {
+/// A workbook of one sheet: `name` in its first row, and in each of the `rows`
+/// below the number 1, or `shared` as a shared string. No encoder writes XLS.
+fn xls_column(name: &str, shared: Option<&str>, rows: u16) -> Vec<u8> {
     let record = |kind: u16, data: &[u8]| {
         let len = data.len() as u16;
         [&kind.to_le_bytes(), &len.to_le_bytes(), data].concat()
     };
     let (start, end) = (record(0x0809, &[0, 6]), record(0x000A, &[]));
-    // The sheet "S", after the 23 bytes of these three records.
-    let sheet = record(0x0085, &[23, 0, 0, 0, 0, 0, 1, 0, b'S']);
-    let mut stream = [&start[..], &sheet, &end, &start].concat();
-    let len = (name.len() as u16).to_le_bytes();
-    let label = [&[0; 6], &len[..], &[0], name.as_bytes()].concat();
-    stream.extend(record(0x0204, &label));
+    let text = |head: &[u8], text: &str| {
+        let len = (text.len() as u16).to_le_bytes();
+        [head, &len, &[0], text.as_bytes()].concat()
+    };
+    let strings = shared.map_or(Vec::new(), |shared| {
+        record(0x00FC, &text(&[1, 0, 0, 0, 1, 0, 0, 0], shared))
+    });
+    // The sheet "S", after the 23 bytes of the other records and the strings.
+    let [low, high] = (23 + strings.len() as u16).to_le_bytes();
+    let sheet = record(0x0085, &[low, high, 0, 0, 0, 0, 1, 0, b'S']);
+    let mut stream = [&start[..], &sheet, &strings, &end, &start].concat();
+    stream.extend(record(0x0204, &text(&[0; 6], name)));
     for row in 1..=rows {
         let [low, high] = row.to_le_bytes();
-        stream.extend(record(
-            0x027E,
-            &[low, high, 0, 0, 0, 0, 1 << 2 | 2, 0, 0, 0],
-        ));
+        let (kind, value) = match shared {
+            Some(_) => (0x00FD, 0),
+            None => (0x027E, 1 << 2 | 2),
+        };
+        stream.extend(record(kind, &[low, high, 0, 0, 0, 0, value, 0, 0, 0]));
     }
     stream.extend(end);
 
@@ -146,7 +153,7 @@ fn xls_column_names_repeated_per_row_are_bounded() {
         max_input_bytes: 1 << 20,
         ..Limits::default()
     };
-    let xls = xls_column(&"k".repeat(1000), 1200);
+    let xls = xls_column(&"k".repeat(1000), None, 1200);
     assert!(matches!(
         XlsDecoder.decode(&xls, &DecodeContext::new(&limits)),
         Err(Error::LimitExceeded("office: repeated column names"))
@@ -155,6 +162,25 @@ fn xls_column_names_repeated_per_row_are_bounded() {
         panic!()
     };
     assert_eq!(rows.len(), 1200);
+}
+
+#[test]
+fn an_xls_shared_text_used_by_many_cells_is_bounded() {
+    let limits = Limits {
+        max_input_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let text = "v".repeat(1000);
+    let xls = xls_column("k", Some(&text), 1200);
+    assert!(matches!(
+        XlsDecoder.decode(&xls, &DecodeContext::new(&limits)),
+        Err(Error::LimitExceeded("office: cell text"))
+    ));
+    let Ok(Object::Data(Value::Array(rows))) = decode(&XlsDecoder, &xls) else {
+        panic!()
+    };
+    let row = Value::Map(vec![("k".into(), Value::String(text.into()))]);
+    assert_eq!(rows, vec![row; 1200]);
 }
 
 #[test]

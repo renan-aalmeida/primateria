@@ -27,7 +27,9 @@
 //!   invalid UTF-8 or UTF-16, control characters, an unknown alias;
 //! - `WouldLoseData`: an int outside i64, a decimal float that overflows;
 //! - `LimitExceeded("data depth" | "data nodes")`: an alias counts its full
-//!   size before it is copied, and an anchor's stored copy counts too.
+//!   size before it is copied, and an anchor's stored copy counts too;
+//! - `LimitExceeded("yaml: repeated text")`: the text of those copies totals
+//!   over `max_input_bytes`.
 //!
 //! Encoding writes block style with 2-space indentation. A sequence under a
 //! key is indented by 2; a map in a sequence starts on the dash line. Empty

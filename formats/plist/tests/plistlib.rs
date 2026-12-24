@@ -135,6 +135,48 @@ fn refusals() {
 }
 
 #[test]
+fn a_text_used_many_times_is_bounded() {
+    // A list of `count` references to objects that are all the same 1000 bytes:
+    // one object used by all, or one each with the offset of that text.
+    let list = |count: u16, marker: u8, shared: bool| {
+        let mut file = b"bplist00\xAF\x11".to_vec();
+        file.extend(count.to_be_bytes());
+        for i in 1..=count {
+            file.extend(if shared { 1 } else { i }.to_be_bytes());
+        }
+        let text = file.len() as u16;
+        file.extend([marker, 0x11, 0x03, 0xE8]);
+        file.extend([b'v'; 1000]);
+        let (table, objects) = (file.len() as u64, if shared { 2 } else { count + 1 });
+        file.extend(8u16.to_be_bytes());
+        for _ in 1..objects {
+            file.extend(text.to_be_bytes());
+        }
+        file.extend([0, 0, 0, 0, 0, 0, 2, 2]);
+        for number in [u64::from(objects), 0, table] {
+            file.extend(number.to_be_bytes());
+        }
+        file
+    };
+    let limits = Limits {
+        max_input_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    for (marker, shared) in [(0x5F, true), (0x5F, false), (0x4F, true)] {
+        let few = list(1000, marker, shared);
+        assert!(PlistDecoder
+            .decode(&few, &DecodeContext::new(&limits))
+            .is_ok());
+        let many = list(1200, marker, shared);
+        assert!(matches!(
+            PlistDecoder.decode(&many, &DecodeContext::new(&limits)),
+            Err(Error::LimitExceeded("plist: repeated text"))
+        ));
+        assert!(decode(&many).is_ok());
+    }
+}
+
+#[test]
 fn probe() {
     assert_eq!(PlistProbe.probe(XML), Confidence::Certain);
     assert_eq!(PlistProbe.probe(BINARY), Confidence::Certain);

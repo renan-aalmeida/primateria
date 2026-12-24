@@ -1,6 +1,7 @@
 //! Binary property lists (`bplist00`): objects found through an offset table
 //! that a 32-byte trailer locates. Objects may be shared; a cycle is
-//! `Corrupt`, and sharing counts every copy against the node limit.
+//! `Corrupt`, and sharing counts every copy against the node limit, and its
+//! text and data against `max_input_bytes`.
 
 use std::borrow::Cow;
 
@@ -48,6 +49,7 @@ pub(crate) fn decode(input: &[u8], limits: &Limits) -> Result<Owned> {
         visiting: vec![false; count],
         limits,
         nodes: 0,
+        copied: 0,
     };
     reader.object(usize::try_from(top).expect("below count"), 1)
 }
@@ -62,6 +64,8 @@ struct Reader<'a, 'l> {
     visiting: Vec<bool>,
     limits: &'l Limits,
     nodes: u64,
+    /// Bytes of text and data read, each time an object is used.
+    copied: usize,
 }
 
 /// `len` bytes at `at`, big-endian, as an unsigned number.
@@ -70,7 +74,7 @@ fn uint(input: &[u8], at: usize, len: usize) -> Result<u64> {
     Ok(bytes.iter().fold(0, |n, &b| n << 8 | u64::from(b)))
 }
 
-impl Reader<'_, '_> {
+impl<'a> Reader<'a, '_> {
     fn object(&mut self, index: usize, depth: u32) -> Result<Owned> {
         if index >= self.count {
             return Err(Error::Corrupt("plist: object reference out of range"));
@@ -224,10 +228,17 @@ impl Reader<'_, '_> {
         Ok((count, end))
     }
 
-    fn bytes(&self, at: usize, len: usize) -> Result<&[u8]> {
-        self.input
+    /// The bytes of a text or data object, counted before they are copied.
+    fn bytes(&mut self, at: usize, len: usize) -> Result<&'a [u8]> {
+        let bytes = self
+            .input
             .get(at..at.checked_add(len).ok_or(END)?)
-            .ok_or(END)
+            .ok_or(END)?;
+        self.copied = self.copied.saturating_add(len);
+        if self.copied > self.limits.max_input_bytes {
+            return Err(Error::LimitExceeded("plist: repeated text"));
+        }
+        Ok(bytes)
     }
 
     /// The `i`th object reference of a collection whose references start at `at`.

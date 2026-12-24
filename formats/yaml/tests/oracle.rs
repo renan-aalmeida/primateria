@@ -539,6 +539,34 @@ fn an_alias_bomb_hits_the_node_limit_before_it_is_built() {
 }
 
 #[test]
+fn the_text_that_aliases_and_anchors_copy_is_bounded() {
+    let limits = Limits {
+        max_input_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let text = "v".repeat(1000);
+    let value = |uses: usize| format!("- &a {text}\n{}", "- *a\n".repeat(uses));
+    let key = |uses: usize| format!("- &a {{{text}: 1}}\n{}", "- *a\n".repeat(uses));
+    // Each anchor keeps a copy of all that is inside it.
+    let nested = |anchors: usize| {
+        let open: String = (0..anchors).map(|i| format!("&a{i} [")).collect();
+        format!("{open}{}{}", "v".repeat(100_000), "]".repeat(anchors))
+    };
+    for (few, many) in [
+        (value(1000), value(1200)),
+        (key(1000), key(1200)),
+        (nested(10), nested(12)),
+    ] {
+        assert!(decode_with(few.as_bytes(), &limits).is_ok());
+        assert!(matches!(
+            decode_with(many.as_bytes(), &limits),
+            Err(Error::LimitExceeded("yaml: repeated text"))
+        ));
+        assert!(decode(many.as_bytes()).is_ok());
+    }
+}
+
+#[test]
 fn nesting_past_the_depth_limit_is_refused() {
     let flow = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
     assert!(decode(flow(128).as_bytes()).is_ok());

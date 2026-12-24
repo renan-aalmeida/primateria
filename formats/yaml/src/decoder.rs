@@ -45,6 +45,7 @@ impl Decoder for YamlDecoder {
             limits,
             nodes: 0,
             built: 0,
+            copied: 0,
             max_level: 0,
             anchors: HashMap::new(),
         }
@@ -63,6 +64,8 @@ struct Parser<'a> {
     nodes: u64,
     /// Values in the tree, to size an anchored node.
     built: u64,
+    /// Bytes of text in the copies that anchors store and aliases make.
+    copied: usize,
     /// Deepest collection level reached, to size an anchored node's height.
     max_level: u32,
     anchors: HashMap<&'a str, Anchor>,
@@ -71,6 +74,7 @@ struct Parser<'a> {
 struct Anchor {
     value: Value,
     nodes: u64,
+    text: usize,
     height: u32,
 }
 
@@ -92,6 +96,16 @@ fn scalar_value(scalar: Scalar) -> Result<Value> {
         resolve_plain(&scalar.text)
     } else {
         Ok(Value::String(scalar.text.into()))
+    }
+}
+
+/// The bytes of the text in `value`, keys included.
+fn text_len(value: &Value) -> usize {
+    match value {
+        Value::String(text) | Value::DateTime(text) => text.len(),
+        Value::Array(items) => items.iter().map(text_len).sum(),
+        Value::Map(entries) => entries.iter().map(|(k, v)| k.len() + text_len(v)).sum(),
+        _ => 0,
     }
 }
 
@@ -248,6 +262,15 @@ impl<'a> Parser<'a> {
         self.limits.check_data_nodes(self.nodes)
     }
 
+    /// Counts the text of a copy, before it is made.
+    fn count_text(&mut self, text: usize) -> Result<()> {
+        self.copied = self.copied.saturating_add(text);
+        if self.copied > self.limits.max_input_bytes {
+            return Err(Error::LimitExceeded("yaml: repeated text"));
+        }
+        Ok(())
+    }
+
     fn enter(&mut self, level: u32) -> Result<()> {
         self.limits.check_data_depth(level)?;
         self.max_level = self.max_level.max(level);
@@ -278,12 +301,15 @@ impl<'a> Parser<'a> {
         // The stored copy counts too, so nested anchors cannot multiply memory.
         self.nodes = self.nodes.saturating_add(nodes);
         self.limits.check_data_nodes(self.nodes)?;
+        let text = text_len(value);
+        self.count_text(text)?;
         let value = value.clone();
         self.anchors.insert(
             name,
             Anchor {
                 value,
                 nodes,
+                text,
                 height,
             },
         );
@@ -306,12 +332,13 @@ impl<'a> Parser<'a> {
     fn alias(&mut self, depth: u32) -> Result<Value> {
         let name = self.anchor_name()?;
         let unknown = Error::Corrupt("yaml: unknown alias");
-        let (nodes, height) = match self.anchors.get(name) {
-            Some(anchor) => (anchor.nodes, anchor.height),
+        let (nodes, text, height) = match self.anchors.get(name) {
+            Some(anchor) => (anchor.nodes, anchor.text, anchor.height),
             None => return Err(unknown),
         };
         // Counted before the copy is made: an alias bomb stops here.
         self.count(nodes)?;
+        self.count_text(text)?;
         if height > 0 {
             self.enter(depth.saturating_add(height))?;
         }

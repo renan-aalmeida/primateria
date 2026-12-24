@@ -383,6 +383,27 @@ fn column_names_repeated_per_row_are_bounded() {
 }
 
 #[test]
+fn a_shared_text_used_by_many_cells_is_bounded() {
+    // The file holds the 1000 bytes once; 1200 cells would copy 1.2 MB of them.
+    let limits = Limits {
+        max_input_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let workbook = |rows| {
+        let row = Value::Map(vec![("k".into(), s(&"v".repeat(1000)))]);
+        encode(&XlsxEncoder, Object::Data(Value::Array(vec![row; rows]))).unwrap()
+    };
+    assert!(XlsxDecoder
+        .decode(&workbook(1000), &DecodeContext::new(&limits))
+        .is_ok());
+    assert!(matches!(
+        XlsxDecoder.decode(&workbook(1200), &DecodeContext::new(&limits)),
+        Err(Error::LimitExceeded("office: cell text"))
+    ));
+    assert!(data(&workbook(1200)).is_ok());
+}
+
+#[test]
 fn workbook_cells_excel_cannot_type_come_back_as_text() {
     let row = |cells: Vec<(&str, Value<'static>)>| {
         Value::Array(vec![Value::Map(

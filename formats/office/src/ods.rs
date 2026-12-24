@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use primateria_core::{DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
-use crate::xlsx::{records, workbook_value, Owned};
+use crate::xlsx::{count_text, records, workbook_value, Owned};
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
 
@@ -19,7 +19,8 @@ use crate::zip::Archive;
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; `UnsupportedFeature("ods: duplicate column name")`, as CSV;
 /// core's limits, counting repeated rows and cells as they expand;
-/// `LimitExceeded("office: repeated column names")`, as XLSX.
+/// `LimitExceeded("office: repeated column names")` and
+/// `LimitExceeded("office: cell text")`, as XLSX.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OdsDecoder;
 
@@ -109,6 +110,9 @@ fn spreadsheet(bytes: &[u8], limits: &Limits) -> Result<Owned> {
                 let copies = if row.is_empty() { 1 } else { row_repeat };
                 nodes += u64::from(copies - 1) * row.len() as u64;
                 limits.check_data_nodes(nodes)?;
+                for (_, value) in &row {
+                    count_text(value, copies - 1, &mut copied, limits)?;
+                }
                 for _ in 1..copies {
                     rows.push(row.clone());
                 }
@@ -132,14 +136,21 @@ fn spreadsheet(bytes: &[u8], limits: &Limits) -> Result<Owned> {
                 };
                 paragraphs = 0;
                 if self_closing {
-                    finish(cell_now, &mut row, &mut col, &mut nodes, limits)?;
+                    finish(
+                        cell_now,
+                        &mut row,
+                        &mut col,
+                        &mut nodes,
+                        &mut copied,
+                        limits,
+                    )?;
                 } else {
                     cell = Some(cell_now);
                 }
             }
             Token::End("table:table-cell" | "table:covered-table-cell") => {
                 if let Some(done) = cell.take() {
-                    finish(done, &mut row, &mut col, &mut nodes, limits)?;
+                    finish(done, &mut row, &mut col, &mut nodes, &mut copied, limits)?;
                 }
             }
             Token::End("text:p") => in_paragraph = false,
@@ -208,6 +219,7 @@ fn finish(
     row: &mut Vec<(u32, Owned)>,
     col: &mut u32,
     nodes: &mut u64,
+    copied: &mut usize,
     limits: &Limits,
 ) -> Result<()> {
     let value = match (cell.value, cell.text) {
@@ -218,6 +230,7 @@ fn finish(
     if let Some(value) = value {
         *nodes += u64::from(cell.repeat);
         limits.check_data_nodes(*nodes)?;
+        count_text(&value, cell.repeat, copied, limits)?;
         for i in 0..cell.repeat {
             row.push((col.saturating_add(i), value.clone()));
         }
@@ -325,6 +338,31 @@ mod sheet_tests {
         ]);
         let value = spreadsheet(xml.as_bytes(), &Limits::default()).unwrap();
         assert_eq!(value, Value::Array(vec![row.clone(), row]));
+    }
+
+    #[test]
+    fn repeated_text_is_bounded() {
+        let limits = Limits {
+            max_input_bytes: 1 << 20,
+            ..Limits::default()
+        };
+        let text = "v".repeat(1000);
+        let table = |rows: u32, columns: u32| {
+            sheet(&format!(
+                "<table:table-row><table:table-cell><text:p>k</text:p></table:table-cell></table:table-row>\
+                 <table:table-row table:number-rows-repeated=\"{rows}\">\
+                 <table:table-cell table:number-columns-repeated=\"{columns}\"><text:p>{text}</text:p></table:table-cell></table:table-row>"
+            ))
+        };
+        assert!(spreadsheet(table(1000, 1).as_bytes(), &limits).is_ok());
+        for (rows, columns) in [(1200, 1), (1, 1200), (40, 30)] {
+            let xml = table(rows, columns);
+            assert!(matches!(
+                spreadsheet(xml.as_bytes(), &limits),
+                Err(Error::LimitExceeded("office: cell text"))
+            ));
+            assert!(spreadsheet(xml.as_bytes(), &Limits::default()).is_ok());
+        }
     }
 
     #[test]
