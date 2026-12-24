@@ -83,11 +83,12 @@ Object::Document(Document)
 | `Samples` | `U8`, `I16`, `I24` (in an `i32`), `I32`, `F32` |
 | `AudioMeta` | `{ tags }`: names, as Vorbis comments have them, and values |
 | `Value<'a>` | `Null`, `Bool`, `Int(i64)`, `Float(f64)`, `String`, `DateTime` (RFC 3339 text), `Array`, `Map` (a `Vec` of pairs, in source order), `Bytes`; text and keys are `Cow<'a, str>`, borrowed from the input where the decoder can (CSV, XML), and `into_owned()` makes a `Value<'static>` |
-| `Document` | `blocks`: a `Vec<Block>`; paragraphs, headings, lists, quotes, code and tables holding `Inline`s |
+| `Document` | `blocks`: a `Vec<Block>`; paragraphs, headings, lists, quotes, code and tables holding `Inline`s. An `Inline::Image` has the `width` and `height` it is shown at, in 1/96 of an inch, where the source says them |
+| `Table` | `{ header, align, rows, spans }`, made by `Table::new(header, rows)`: every cell of the grid, those that a merged one covers empty; an `Option<Align>` for each column, which may be fewer than there are; and a `Span { row, column, rows, columns }` for each merged cell. `columns()` is the longest row's length, and `grid()` says of each cell whether it is a `Slot::Cell { rows, columns }` or `Slot::Covered`; it ignores a span that is wrong |
 | `Class` | `Image`, `Audio`, `Data`, `Document`; `FormatId::class()` and `Object::class()` |
 | `FormatId` | one variant per format; `FormatId::ALL` lists them |
 
-`Object`, `PixelFormat`, `ColorSpace`, `Metadata`, `Samples`, `AudioMeta`, `Value`, `Class`, `FormatId` and `Error` are `#[non_exhaustive]`: match them with a wildcard arm, and start a `Metadata` from `Metadata::default()`. `Object::image()`, `audio()`, `data()` and `document()` give `Error::ClassMismatch` for an object of another class.
+`Object`, `Block`, `Inline`, `Table`, `Align`, `PixelFormat`, `ColorSpace`, `Metadata`, `Samples`, `AudioMeta`, `Value`, `Class`, `FormatId` and `Error` are `#[non_exhaustive]`: match them with a wildcard arm, and start a `Metadata` from `Metadata::default()`. `Object::image()`, `audio()`, `data()` and `document()` give `Error::ClassMismatch` for an object of another class.
 
 The traits:
 
@@ -111,7 +112,9 @@ The registry:
 
 `primateria_core::exif::orientation(blob)` reads the Orientation from a TIFF-structured EXIF blob; malformed EXIF reads as "no orientation" and never fails a decode. `apply_orientation(image)` applies orientations 2..=8 and resets `meta.orientation` (and the tag inside `meta.exif`) to 1, so an image is never rotated twice.
 
-`primateria_core::picture` is for pictures inside documents: `to_url(bytes)` and `from_url(url)` make and read the `data:` URL of an `Inline::Image`, `kind`, `size` and `Jpeg::read` look at a file's header, and `each_image(blocks, f)` visits every image of a document. `primateria_core::base64` is the codec under it.
+`primateria_core::picture` is for pictures inside documents: `to_url(bytes)` and `from_url(url)` make and read the `data:` URL of an `Inline::Image`, `kind`, `size` and `Jpeg::read` look at a file's header, `pixels` reads a length such as `2.5cm`, `shown` and `fit` work out the size to show a picture at, and `each_image(blocks, f)` visits every image of a document. `primateria_core::base64` is the codec under it.
+
+`primateria_core::table` is for formats with merged cells: a `TableBuilder` takes the cells of a table as a file has them, covered ones too, and makes the `Table`; `parts(&grid)` gives what each row has of each cell, for a format that writes a merged cell row by row, and `end_at_header(&mut grid)` ends those of the header row there.
 
 **Limits**, checked *before* allocation, default to:
 
