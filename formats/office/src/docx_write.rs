@@ -1,6 +1,7 @@
 //! The document IR to a DOCX package Word, LibreOffice and pandoc open.
 
-use primateria_core::{Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table};
+use primateria_core::table::parts;
+use primateria_core::{Align, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table};
 
 use crate::media::{inches, is_data, plain_text, Media, KINDS};
 use crate::xml::escape;
@@ -13,7 +14,7 @@ use crate::zip;
 /// numbering per list so each restarts; a link's title becomes its tooltip;
 /// a thematic break is an empty paragraph with a bottom border. A table is a
 /// Word table in pandoc's `Table` style, full width with equal columns and a
-/// grid; a header row repeats on each page and is bold through the style.
+/// grid, with its merged cells and the alignment of its columns; a header row repeats on each page and is bold through the style.
 /// Two tables in a row get an empty paragraph between them, which Word would
 /// otherwise merge, and so does a table that ends the document. A picture in
 /// a `data:` URL is kept as it is if it is PNG, JPEG, GIF, EMF or WMF, at 96
@@ -320,48 +321,76 @@ impl Writer {
                 }
                 Ok(())
             }
-            Block::Table(Table { header, rows, .. }) => {
-                let rows: Vec<_> = rows.iter().filter(|row| !row.is_empty()).collect();
-                let Some(columns) = rows.iter().map(|row| row.len()).max() else {
-                    return Ok(());
-                };
-                if self.last_was_table {
-                    self.body.push_str("<w:p/>");
-                }
-                // Twips: a letter page's 6.5 inch text width, shared out.
-                let width = 9360 / columns;
-                self.columns = columns;
-                let (first, val) = if *header { (1, "0020") } else { (0, "0000") };
-                self.body.push_str(&format!(
-                    "<w:tbl><w:tblPr><w:tblStyle w:val=\"Table\"/><w:tblW w:type=\"pct\" w:w=\"5000\"/>\
-                     <w:tblLook w:firstRow=\"{first}\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" \
-                     w:noHBand=\"0\" w:noVBand=\"0\" w:val=\"{val}\"/></w:tblPr><w:tblGrid>"
-                ));
-                for _ in 0..columns {
-                    self.body.push_str(&format!("<w:gridCol w:w=\"{width}\"/>"));
-                }
-                self.body.push_str("</w:tblGrid>");
-                for (at, row) in rows.iter().enumerate() {
-                    self.body.push_str("<w:tr>");
-                    if *header && at == 0 {
-                        self.body.push_str("<w:trPr><w:tblHeader/></w:trPr>");
-                    }
-                    for cell in row.iter() {
-                        self.body.push_str(&format!(
-                            "<w:tc><w:tcPr><w:tcW w:type=\"dxa\" w:w=\"{width}\"/></w:tcPr>"
-                        ));
-                        self.paragraph(None, &Context::default(), None, cell)?;
-                        self.body.push_str("</w:tc>");
-                    }
-                    self.body.push_str("</w:tr>");
-                }
-                self.body.push_str("</w:tbl>");
-                self.columns = 1;
-                self.last_was_table = true;
-                Ok(())
-            }
+            Block::Table(table) => self.table(table),
             _ => Err(Error::UnsupportedFeature("docx: unknown block")),
         }
+    }
+
+    fn table(&mut self, table: &Table) -> Result<()> {
+        let columns = table.columns();
+        if columns == 0 {
+            return Ok(());
+        }
+        if self.last_was_table {
+            self.body.push_str("<w:p/>");
+        }
+        // Twips: a letter page's 6.5 inch text width, shared out.
+        let width = 9360 / columns;
+        let (first, val) = if table.header {
+            (1, "0020")
+        } else {
+            (0, "0000")
+        };
+        self.body.push_str(&format!(
+            "<w:tbl><w:tblPr><w:tblStyle w:val=\"Table\"/><w:tblW w:type=\"pct\" w:w=\"5000\"/>\
+             <w:tblLook w:firstRow=\"{first}\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" \
+             w:noHBand=\"0\" w:noVBand=\"0\" w:val=\"{val}\"/></w:tblPr><w:tblGrid>"
+        ));
+        for _ in 0..columns {
+            self.body.push_str(&format!("<w:gridCol w:w=\"{width}\"/>"));
+        }
+        self.body.push_str("</w:tblGrid>");
+        let parts = parts(&table.grid());
+        let rows = table.rows.iter().zip(&parts);
+        for (at, (row, parts)) in rows.filter(|(row, _)| !row.is_empty()).enumerate() {
+            self.body.push_str("<w:tr>");
+            if table.header && at == 0 {
+                self.body.push_str("<w:trPr><w:tblHeader/></w:trPr>");
+            }
+            for part in parts {
+                self.body.push_str(&format!(
+                    "<w:tc><w:tcPr><w:tcW w:type=\"dxa\" w:w=\"{}\"/>",
+                    width * part.columns
+                ));
+                if part.columns > 1 {
+                    self.body
+                        .push_str(&format!("<w:gridSpan w:val=\"{}\"/>", part.columns));
+                }
+                self.body.push_str(match (part.first, part.last) {
+                    (true, true) => "",
+                    (true, false) => "<w:vMerge w:val=\"restart\"/>",
+                    (false, _) => "<w:vMerge/>",
+                });
+                self.body.push_str("</w:tcPr>");
+                self.columns = columns.div_ceil(part.columns);
+                self.open_paragraph(None, &Context::default(), None);
+                self.body
+                    .push_str(match table.align.get(part.column).copied().flatten() {
+                        None => "",
+                        Some(Align::Center) => "<w:jc w:val=\"center\"/>",
+                        Some(Align::Right) => "<w:jc w:val=\"right\"/>",
+                        Some(_) => "<w:jc w:val=\"left\"/>",
+                    });
+                self.body.push_str("</w:pPr>");
+                self.inlines(&row[part.column], Format::default())?;
+                self.body.push_str("</w:p></w:tc>");
+            }
+            self.body.push_str("</w:tr>");
+        }
+        self.body.push_str("</w:tbl>");
+        self.columns = 1;
+        self.last_was_table = true;
+        Ok(())
     }
 
     /// `<w:p><w:pPr>` with the style, numbering or list indent; the caller

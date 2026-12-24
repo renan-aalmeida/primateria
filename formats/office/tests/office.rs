@@ -307,7 +307,15 @@ fn merged_cells_keep_the_columns() {
             columns: 1,
         },
     ];
-    assert_eq!(table, Some(&Block::Table(expected)));
+    let expected = Block::Table(expected);
+    assert_eq!(table, Some(&expected));
+    let document = Document {
+        blocks: vec![expected.clone()],
+    };
+    let written = DocxEncoder
+        .encode(&Object::Document(document), &EncodeOptions::default())
+        .unwrap();
+    assert_eq!(crate::document(&written).blocks, [expected]);
 }
 
 /// `xlsx-libreoffice.xlsx` is LibreOffice Calc 24.2's import of

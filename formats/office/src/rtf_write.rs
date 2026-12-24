@@ -1,7 +1,8 @@
 //! The document IR to RTF that Word, WordPad, LibreOffice and pandoc open.
 
+use primateria_core::table::parts;
 use primateria_core::{
-    picture, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table,
+    picture, Align, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table,
 };
 
 use crate::docx_write::{Context, LEVELS};
@@ -11,7 +12,8 @@ use crate::media::{inches, is_data, plain_text};
 /// `RtfDecoder` reads back: headings, quotes, code, lists that each count from
 /// their own start, links with their titles as tooltips, a paragraph with a line
 /// below as a thematic break, and tables with a grid, full width with equal
-/// columns, the header row in bold and repeated on each page. A picture in a
+/// columns, the header row in bold and repeated on each page, with their merged
+/// cells and the alignment of their columns. A picture in a
 /// `data:` URL is kept as it is if it is PNG or JPEG, at 96 pixels an inch or
 /// smaller to fit the page, and is only its alt text otherwise. An image
 /// elsewhere becomes a link to its URL showing its alt text. All characters
@@ -191,44 +193,60 @@ impl Writer {
                 }
                 Ok(())
             }
-            Block::Table(Table { header, rows, .. }) => self.table(*header, rows),
+            Block::Table(table) => self.table(table),
             _ => Err(Error::UnsupportedFeature("rtf: unknown block")),
         }
     }
 
-    fn table(&mut self, header: bool, rows: &[Vec<Vec<Inline>>]) -> Result<()> {
-        let rows: Vec<_> = rows.iter().filter(|row| !row.is_empty()).collect();
-        let Some(columns) = rows.iter().map(|row| row.len()).max() else {
+    fn table(&mut self, table: &Table) -> Result<()> {
+        let columns = table.columns();
+        if columns == 0 {
             return Ok(());
-        };
+        }
         // Two tables in a row would be one.
         if self.after_table {
             self.body.push_str("\\pard\\plain\\par\n");
         }
-        self.room = Context::default().room(columns);
-        for (at, row) in rows.into_iter().enumerate() {
-            let header = header && at == 0;
+        let parts = parts(&table.grid());
+        let rows = table.rows.iter().zip(&parts);
+        for (at, (row, parts)) in rows.filter(|(row, _)| !row.is_empty()).enumerate() {
+            let header = table.header && at == 0;
             self.body.push_str("\\trowd\\trgaph108\\trleft0");
             if header {
                 self.body.push_str("\\trhdr");
             }
-            for cell in 1..=row.len() {
+            for part in parts {
+                self.body.push_str(match (part.first, part.last) {
+                    (true, true) => "",
+                    (true, false) => "\\clvmgf",
+                    (false, _) => "\\clvmrg",
+                });
                 for side in ["t", "l", "b", "r"] {
                     self.body
                         .push_str(&format!("\\clbrdr{side}\\brdrs\\brdrw10"));
                 }
                 // Twips: a letter page's 6.5 inch text width, shared out.
+                let end = part.column + part.columns;
                 self.body
-                    .push_str(&format!("\\cellx{}", 9360 * cell / columns));
+                    .push_str(&format!("\\cellx{}", 9360 * end / columns));
             }
             self.body.push('\n');
-            for cell in row {
-                self.body.push_str("\\pard\\plain\\intbl\\f0\\fs22");
+            for part in parts {
+                self.body.push_str("\\pard\\plain\\intbl");
+                self.body
+                    .push_str(match table.align.get(part.column).copied().flatten() {
+                        None => "",
+                        Some(Align::Center) => "\\qc",
+                        Some(Align::Right) => "\\qr",
+                        Some(_) => "\\ql",
+                    });
+                self.body.push_str("\\f0\\fs22");
                 if header {
                     self.body.push_str("\\b");
                 }
                 self.body.push(' ');
-                self.inlines(cell, false)?;
+                self.room = Context::default().room(columns.div_ceil(part.columns));
+                self.inlines(&row[part.column], false)?;
                 self.body.push_str("\\cell\n");
             }
             self.body.push_str("\\row\n");
