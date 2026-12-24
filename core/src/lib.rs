@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
-//! Primateria core: the image, audio, data and document IR, the format traits,
-//! the registry and the limits. Most code uses it through the `primateria`
+//! Primateria core: the image, audio, data, document and font IR, the format
+//! traits, the registry and the limits. Most code uses it through the `primateria`
 //! facade crate, which re-exports it and registers every format.
 
 pub mod adts;
@@ -14,6 +14,7 @@ mod document;
 pub mod entities;
 mod error;
 pub mod exif;
+mod font;
 mod format;
 pub mod g711;
 mod ir;
@@ -36,6 +37,7 @@ pub use context::DecodeContext;
 pub use data::Value;
 pub use document::{Align, Block, Document, Inline, Slot, Span, Table};
 pub use error::{Error, Result};
+pub use font::Font;
 pub use format::{Class, FormatId};
 pub use ir::{ColorSpace, Image, ImageBuffer, Metadata, Object, PixelFormat};
 pub use limits::Limits;

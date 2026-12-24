@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use crate::{Audio, Class, Document, Error, Result, Sequence, Value};
+use crate::{Audio, Class, Document, Error, Font, Result, Sequence, Value};
 
 /// What a decoder produces and an encoder takes: one variant per [`Class`].
 /// Data may borrow text from the decoder's input (`'a`).
@@ -15,6 +15,8 @@ pub enum Object<'a> {
     Data(Value<'a>),
     /// A text document: Markdown or HTML.
     Document(Document),
+    /// A font.
+    Font(Font),
 }
 
 impl<'a> Object<'a> {
@@ -25,6 +27,7 @@ impl<'a> Object<'a> {
             Object::Audio(_) => Class::Audio,
             Object::Data(_) => Class::Data,
             Object::Document(_) => Class::Document,
+            Object::Font(_) => Class::Font,
         }
     }
 
@@ -60,6 +63,14 @@ impl<'a> Object<'a> {
         }
     }
 
+    /// The font, if this is one.
+    pub fn as_font(&self) -> Option<&Font> {
+        match self {
+            Object::Font(font) => Some(font),
+            _ => None,
+        }
+    }
+
     /// For encoders: `ClassMismatch { from: self.class(), to: Image }` unless an image.
     pub fn image(&self) -> Result<&Image> {
         self.as_image().ok_or(self.mismatch(Class::Image))
@@ -80,6 +91,11 @@ impl<'a> Object<'a> {
         self.as_document().ok_or(self.mismatch(Class::Document))
     }
 
+    /// For encoders: `ClassMismatch { from: self.class(), to: Font }` unless a font.
+    pub fn font(&self) -> Result<&Font> {
+        self.as_font().ok_or(self.mismatch(Class::Font))
+    }
+
     /// The same object with no borrow from the input (see `Value::into_owned`).
     pub fn into_owned(self) -> Object<'static> {
         match self {
@@ -87,6 +103,7 @@ impl<'a> Object<'a> {
             Object::Audio(audio) => Object::Audio(audio),
             Object::Data(value) => Object::Data(value.into_owned()),
             Object::Document(document) => Object::Document(document),
+            Object::Font(font) => Object::Font(font),
         }
     }
 

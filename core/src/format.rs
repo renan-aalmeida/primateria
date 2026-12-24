@@ -138,16 +138,19 @@ pub enum Class {
     Data,
     /// Text with structure: headings, lists, links. Markdown and HTML.
     Document,
+    /// Fonts: the shapes of letters.
+    Font,
 }
 
 impl Class {
-    /// `"image" | "audio" | "data" | "document"`.
+    /// `"image" | "audio" | "data" | "document" | "font"`.
     pub const fn as_str(self) -> &'static str {
         match self {
             Class::Image => "image",
             Class::Audio => "audio",
             Class::Data => "data",
             Class::Document => "document",
+            Class::Font => "font",
         }
     }
 }
@@ -439,6 +442,7 @@ impl FormatId {
             (Class::Image, Class::Document) => matches!(to, FormatId::Pdf),
             (Class::Image, Class::Image)
             | (Class::Audio, Class::Audio)
+            | (Class::Font, Class::Font)
             | (Class::Data | Class::Document, Class::Data | Class::Document) => true,
             _ => false,
         }

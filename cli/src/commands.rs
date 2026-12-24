@@ -262,6 +262,29 @@ fn describe(format: FormatId, object: &Object<'_>) -> String {
                 format!("duration: {seconds:.3} s ({} frames)", buffer.frames()),
             ]);
         }
+        Object::Font(font) => {
+            let outlines = match &font.flavor {
+                b"OTTO" => "CFF",
+                _ => "TrueType",
+            };
+            let glyphs = font.table(b"maxp").and_then(|maxp| maxp.get(4..6));
+            let tags = font.tables.iter().map(|(tag, _)| tag.escape_ascii());
+            lines.extend([
+                format!("outlines: {outlines}"),
+                format!(
+                    "glyphs: {}",
+                    glyphs.map_or_else(none, |count| {
+                        u16::from_be_bytes([count[0], count[1]]).to_string()
+                    })
+                ),
+                format!(
+                    "tables: {}",
+                    tags.map(|tag| tag.to_string().trim_end().to_string())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ),
+            ]);
+        }
         _ => {}
     }
     lines.join("\n") + "\n"
