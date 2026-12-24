@@ -57,7 +57,9 @@ convert options:
   --background <RRGGBB>  hex colour behind transparent pixels in formats
                          without alpha (JPEG); default ffffff
   --bitrate <kbps>       MP3 bitrate: 32, 40, 48, 56, 64, 80, 96, 112, 128, 160,
-                         192, 224, 256 or 320; default 192
+                         192, 224, 256 or 320; default 192. For sound under
+                         32 kHz: 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112,
+                         128, 144 or 160; default 32 to 96, by the sample rate
   --sheet <name|number>  the XLSX or ODS sheet to convert, by name or by
                          number from 1; needed for targets that hold one
                          table (CSV, TSV) when the workbook has several

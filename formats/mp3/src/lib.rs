@@ -1,7 +1,7 @@
 #![deny(unsafe_code)]
 //! Primateria MP3 format crate: decodes MPEG-1, MPEG-2 (LSF) and MPEG-2.5 Layer
-//! III audio, per ISO/IEC 11172-3 and 13818-3, and encodes MPEG-1 Layer III
-//! at a constant bitrate (see `Mp3Encoder` for what it leaves out).
+//! III audio, per ISO/IEC 11172-3 and 13818-3, and encodes the three, each at
+//! its own sample rates, with a constant bitrate (see `Mp3Encoder` for what it leaves out).
 //!
 //! Decoding covers mono, stereo, dual channel and joint stereo (M/S and
 //! intensity, with the MPEG-2 intensity rules), long, short and mixed
