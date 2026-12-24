@@ -9,7 +9,7 @@ const bytes = (text) => new TextEncoder().encode(text);
 const text = (file) => new TextDecoder().decode(file);
 const json = bytes('{"a":[1,2]}');
 
-assert.equal(formats().length, 59); // the number in README.md and package.json
+assert.equal(formats().length, 60); // the number in README.md and package.json
 assert.equal(probe(json, 'json'), 'json');
 assert(targets('json').includes('yaml'));
 for (const options of [undefined, null, {}, { from: 'json' }, { from: undefined }]) {

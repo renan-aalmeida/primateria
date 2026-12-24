@@ -33,6 +33,7 @@ use primateria_wasm::{convert_bytes, error_code, format_names, probe_bytes, targ
     feature = "m4a",
     feature = "aac",
     feature = "opus",
+    feature = "mka",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -129,6 +130,7 @@ fn convert_target_is_case_insensitive() {
     feature = "m4a",
     feature = "aac",
     feature = "opus",
+    feature = "mka",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -176,10 +178,10 @@ fn formats_contains_all_default_formats() {
         [
             "aac", "adoc", "aiff", "ass", "au", "bmp", "bson", "cbor", "csv", "doc", "docx", "eml",
             "epub", "flac", "gif", "html", "icns", "ico", "ics", "ini", "ipynb", "jpeg", "json",
-            "json5", "jsonl", "m4a", "markdown", "mobi", "mp3", "msgpack", "odp", "ods", "odt",
-            "opus", "pcx", "pdf", "plist", "png", "pnm", "pptx", "psd", "qoi", "rtf", "srt", "svg",
-            "text", "tga", "tiff", "toml", "tsv", "vcf", "vorbis", "vtt", "wav", "webp", "xls",
-            "xlsx", "xml", "yaml"
+            "json5", "jsonl", "m4a", "markdown", "mka", "mobi", "mp3", "msgpack", "odp", "ods",
+            "odt", "opus", "pcx", "pdf", "plist", "png", "pnm", "pptx", "psd", "qoi", "rtf", "srt",
+            "svg", "text", "tga", "tiff", "toml", "tsv", "vcf", "vorbis", "vtt", "wav", "webp",
+            "xls", "xlsx", "xml", "yaml"
         ]
     );
 }

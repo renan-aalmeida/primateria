@@ -8,7 +8,7 @@ Workspace layout. Every crate below exists in this repository.
 
 | Crate | Directory | Status | Scope |
 |---|---|---|---|
-| `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the Ogg pages that Vorbis and Opus share, the text tags of audio files (Vorbis comments and ID3), the inverse MDCT that both share with AAC |
+| `primateria-core` | `core/` | ✅ now | image, audio, data and document IR, classes, traits, registry, limits, `DecodeContext`, `EncodeOptions`, EXIF orientation, the Ogg pages that Vorbis and Opus share, the ADTS headers that AAC packets of MP4 and Matroska files need, the text tags of audio files (Vorbis comments and ID3), the inverse MDCT that Vorbis and Opus share with AAC |
 | `primateria-format-png` | `formats/png/` | ✅ now | 1/2/4/8/16-bit and Adam7 decode; 8-bit RGBA encode |
 | `primateria-format-webp` | `formats/webp/` | ✅ now | VP8L, VP8 lossy and VP8X + `ALPH` decode; VP8L and VP8 + `ALPH` encode |
 | `primateria-format-jpeg` | `formats/jpeg/` | ✅ now | baseline, extended and progressive decode; baseline encode with quality and background |
@@ -32,6 +32,7 @@ Workspace layout. Every crate below exists in this repository.
 | `primateria-format-aac` | `formats/aac/` | ✅ now | AAC-LC decode, in ADTS frames (`.aac`) |
 | `primateria-format-vorbis` | `formats/vorbis/` | ✅ now | Ogg Vorbis I decode |
 | `primateria-format-opus` | `formats/opus/` | ✅ now | Ogg Opus decode: SILK, CELT and both together |
+| `primateria-format-matroska` | `formats/matroska/` | ✅ now | the sound of WebM, MKV and MKA files, each codec decoded by its own crate |
 | `primateria-format-au` | `formats/au/` | ✅ now | Sun/NeXT AU: PCM, 32-bit float, A-law and μ-law decode; PCM and float encode |
 | `primateria-format-json` | `formats/json/` | ✅ now | JSON (strict RFC 8259 decode; `json.dumps`-style encode), JSON Lines and JSON5 |
 | `primateria-format-yaml` | `formats/yaml/` | ✅ now | safe YAML 1.2 subset decode; block-style encode |

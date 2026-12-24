@@ -1,33 +1,18 @@
 //! AAC packets. Another crate decodes AAC, from the ADTS frames of an `.aac`
 //! file, so each packet gets the header it would have there.
 
+use primateria_core::adts::Adts;
 use primateria_core::{
     Audio, AudioBuffer, DecodeContext, Error, FormatId, Object, Result, Samples,
 };
 
-use crate::bits::BitReader;
 use crate::container::{cut, Track};
-
-/// Bytes of an ADTS header.
-const HEADER: usize = 7;
 
 /// What the edit list plays of an `mp4a` track.
 pub(crate) fn decode(track: &Track, ctx: &DecodeContext<'_>) -> Result<Audio> {
-    let (rate, channels) = config(settings(track.setup(b"esds")?)?)?;
+    let adts = Adts::new(settings(track.setup(b"esds")?)?)?;
     let mut stream = Vec::new();
-    track.packets(|packet| {
-        let len = packet.len() + HEADER;
-        if len >= 1 << 13 {
-            return Err(Error::Corrupt("mp4: AAC packet too long"));
-        }
-        // Sync word, no CRC, AAC-LC, and the length; a buffer of no known
-        // fullness.
-        let header = 0xFFF1 << 40 | 1 << 38 | rate << 34 | channels << 30;
-        let header: u64 = header | (len as u64) << 13 | 0x7FF << 2;
-        stream.extend_from_slice(&header.to_be_bytes()[1..]);
-        stream.extend_from_slice(packet);
-        Ok(())
-    })?;
+    track.packets(|packet| adts.push(packet, &mut stream))?;
     let object = ctx.decode_nested(FormatId::Aac, &stream);
     let audio = match object {
         Ok(Object::Audio(audio)) => audio.buffer,
@@ -83,28 +68,4 @@ fn settings(body: &[u8]) -> Result<&[u8]> {
     }
     let body = body.get(13..).ok_or(BROKEN)?;
     body.get(open(body, 5)?).ok_or(BROKEN)
-}
-
-/// The index of the sample rate and the channels, as ADTS has them, of an
-/// `AudioSpecificConfig`.
-fn config(settings: &[u8]) -> Result<(u64, u64)> {
-    let mut r = BitReader::new(settings);
-    match r.read(5)? {
-        2 => {}
-        5 | 29 => return Err(Error::UnsupportedFeature("aac: HE-AAC")),
-        _ => return Err(Error::UnsupportedFeature("aac: profile other than LC")),
-    }
-    let rate = r.read(4)?;
-    if rate > 12 {
-        return Err(Error::UnsupportedFeature("aac: unusual sample rate"));
-    }
-    let channels = r.read(4)?;
-    // 1024 samples to a packet, not 960.
-    if r.read(1)? == 1 {
-        return Err(Error::UnsupportedFeature("aac: 960-sample frames"));
-    }
-    if channels > 7 {
-        return Err(Error::UnsupportedFeature("aac: more than 7.1 channels"));
-    }
-    Ok((u64::from(rate), u64::from(channels)))
 }

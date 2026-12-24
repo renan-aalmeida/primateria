@@ -1083,6 +1083,7 @@ dependencies = [
  "primateria-format-json",
  "primateria-format-jupyter",
  "primateria-format-markdown",
+ "primateria-format-matroska",
  "primateria-format-mp3",
  "primateria-format-mp4",
  "primateria-format-msgpack",
@@ -1284,6 +1285,13 @@ dependencies = [
 
 [[package]]
 name = "primateria-format-markdown"
+version = "0.2.1"
+dependencies = [
+ "primateria-core",
+]
+
+[[package]]
+name = "primateria-format-matroska"
 version = "0.2.1"
 dependencies = [
  "primateria-core",

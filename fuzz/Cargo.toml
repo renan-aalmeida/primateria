@@ -60,6 +60,7 @@ primateria-format-mp3 = { path = "../formats/mp3" }
 primateria-format-mp4 = { path = "../formats/mp4" }
 primateria-format-aac = { path = "../formats/aac" }
 primateria-format-opus = { path = "../formats/opus" }
+primateria-format-matroska = { path = "../formats/matroska" }
 
 [profile.release]
 debug = 1
@@ -389,6 +390,13 @@ bench = false
 [[bin]]
 name = "opus"
 path = "fuzz_targets/opus.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mka"
+path = "fuzz_targets/mka.rs"
 test = false
 doc = false
 bench = false

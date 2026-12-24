@@ -22,6 +22,7 @@ members = [
     "formats/flac",
     "formats/aac",
     "formats/opus",
+    "formats/matroska",
     "formats/mp3",
     "formats/mp4",
     "formats/vorbis",
@@ -83,6 +84,7 @@ primateria-format-aiff = { path = "formats/aiff", version = "0.2.1" }
 primateria-format-flac = { path = "formats/flac", version = "0.2.1" }
 primateria-format-aac = { path = "formats/aac", version = "0.2.1" }
 primateria-format-opus = { path = "formats/opus", version = "0.2.1" }
+primateria-format-matroska = { path = "formats/matroska", version = "0.2.1" }
 primateria-format-mp3 = { path = "formats/mp3", version = "0.2.1" }
 primateria-format-mp4 = { path = "formats/mp4", version = "0.2.1" }
 primateria-format-vorbis = { path = "formats/vorbis", version = "0.2.1" }

@@ -174,6 +174,45 @@ pub fn demux(input: &[u8]) -> Result<Stream> {
     Ok(stream)
 }
 
+/// The reverse of `demux`: a file with `packets`, all of one stream. No page
+/// has a granule position or ends the stream, so a decoder keeps every sample.
+pub fn mux<'a>(packets: impl IntoIterator<Item = &'a [u8]>) -> Vec<u8> {
+    let mut out = Vec::new();
+    let (mut lacing, mut body) = (Vec::new(), Vec::new());
+    let (mut flags, mut count) = (BOS, 0u32);
+    let mut end_page = |flags: u8, lacing: &mut Vec<u8>, body: &mut Vec<u8>| {
+        let start = out.len();
+        out.extend_from_slice(CAPTURE);
+        out.extend_from_slice(&[0, flags]);
+        out.extend_from_slice(&(-1i64).to_le_bytes());
+        out.extend_from_slice(&[0; 4]); // the stream's number
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&[0; 4]); // CRC
+        out.push(lacing.len() as u8);
+        out.append(lacing);
+        out.append(body);
+        let crc = crc_update(0, &out[start..]);
+        out[start + 22..start + 26].copy_from_slice(&crc.to_le_bytes());
+        count += 1;
+    };
+    for packet in packets {
+        // A piece of less than 255 bytes, which may be of none, ends a packet.
+        for at in (0..=packet.len()).step_by(255) {
+            if lacing.len() == 255 {
+                end_page(flags, &mut lacing, &mut body);
+                flags = if at > 0 { CONTINUED } else { 0 };
+            }
+            let piece = &packet[at..packet.len().min(at + 255)];
+            lacing.push(piece.len() as u8);
+            body.extend_from_slice(piece);
+        }
+    }
+    if !lacing.is_empty() {
+        end_page(flags, &mut lacing, &mut body);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,5 +318,15 @@ mod tests {
             demux(b"OggT and more bytes to fill a header"),
             Err(Error::Corrupt("ogg: missing capture pattern"))
         ));
+    }
+
+    #[test]
+    fn muxed_packets_demux() {
+        let lens = [0, 1, 254, 255, 256, 70_000, 0, 255 * 255, 3];
+        let packets: Vec<Vec<u8>> = lens.iter().map(|&len| vec![len as u8; len]).collect();
+        let stream = demux(&mux(packets.iter().map(Vec::as_slice))).unwrap();
+        assert!(stream.packets.iter().map(|p| &p.data).eq(&packets));
+        assert!(stream.pages.iter().all(|p| !p.eos && p.granule == -1));
+        assert!(demux(&mux([])).unwrap().packets.is_empty());
     }
 }

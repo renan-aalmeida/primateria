@@ -11,7 +11,7 @@ keywords = ["converter", "conversion", "file-format", "image", "audio"]
 categories = ["multimedia", "encoding", "parser-implementations"]
 
 [features]
-default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "icns", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "json", "yaml", "toml", "ini", "srt", "vtt", "ass", "vcf", "ics", "csv", "tsv", "xml", "jsonl", "json5", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "adoc", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "mobi", "pdf", "ipynb", "eml"]
+default = ["png", "webp", "jpeg", "bmp", "gif", "tiff", "ico", "icns", "pnm", "qoi", "tga", "pcx", "psd", "svg", "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "mka", "json", "yaml", "toml", "ini", "srt", "vtt", "ass", "vcf", "ics", "csv", "tsv", "xml", "jsonl", "json5", "msgpack", "cbor", "bson", "plist", "xlsx", "ods", "xls", "markdown", "html", "text", "adoc", "docx", "odt", "rtf", "doc", "pptx", "odp", "epub", "mobi", "pdf", "ipynb", "eml"]
 png = ["dep:primateria-format-png"]
 webp = ["dep:primateria-format-webp"]
 jpeg = ["dep:primateria-format-jpeg"]
@@ -37,6 +37,7 @@ au = ["dep:primateria-format-au"]
 m4a = ["dep:primateria-format-mp4"]
 aac = ["dep:primateria-format-aac"]
 opus = ["dep:primateria-format-opus"]
+mka = ["dep:primateria-format-matroska"]
 json = ["dep:primateria-format-json"]
 yaml = ["dep:primateria-format-yaml"]
 toml = ["dep:primateria-format-toml"]
@@ -96,6 +97,7 @@ primateria-format-aiff = { workspace = true, optional = true }
 primateria-format-flac = { workspace = true, optional = true }
 primateria-format-aac = { workspace = true, optional = true }
 primateria-format-opus = { workspace = true, optional = true }
+primateria-format-matroska = { workspace = true, optional = true }
 primateria-format-mp3 = { workspace = true, optional = true }
 primateria-format-mp4 = { workspace = true, optional = true }
 primateria-format-vorbis = { workspace = true, optional = true }

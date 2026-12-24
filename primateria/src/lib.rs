@@ -48,7 +48,8 @@ pub use primateria_core::{
 /// - images: PNG, WebP, JPEG, BMP, GIF, TIFF, ICO, ICNS, PNM, QOI, TGA, PCX,
 ///   PSD and SVG (decode only);
 /// - audio: WAV, AIFF, FLAC, MP3, Ogg Vorbis and Ogg Opus (decode only), AU, AAC (decode only),
-///   and the sound of M4A, MP4 and QuickTime files (ALAC and AAC);
+///   and the sound of M4A, MP4 and QuickTime files (ALAC and AAC) and of WebM and Matroska
+///   ones (decode only);
 /// - data: JSON, JSON Lines, JSON5, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
 ///   CBOR, BSON, XLSX, ODS, XLS (decode only), vCard and iCalendar, and SRT,
 ///   WebVTT and ASS subtitles;
@@ -297,6 +298,19 @@ pub fn registry() -> Registry {
             .register_decoder(
                 FormatId::Opus,
                 Box::new(primateria_format_opus::OpusDecoder),
+            );
+    }
+
+    #[cfg(feature = "mka")]
+    {
+        registry
+            .register_probe(
+                FormatId::Mka,
+                Box::new(primateria_format_matroska::MatroskaProbe),
+            )
+            .register_decoder(
+                FormatId::Mka,
+                Box::new(primateria_format_matroska::MatroskaDecoder),
             );
     }
 

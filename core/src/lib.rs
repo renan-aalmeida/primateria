@@ -4,6 +4,7 @@
 //! the registry and the limits. Most code uses it through the `primateria`
 //! facade crate, which re-exports it and registers every format.
 
+pub mod adts;
 mod audio;
 pub mod base64;
 mod context;

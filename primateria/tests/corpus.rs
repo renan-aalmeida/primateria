@@ -32,6 +32,7 @@
     feature = "m4a",
     feature = "aac",
     feature = "opus",
+    feature = "mka",
     feature = "json",
     feature = "yaml",
     feature = "toml",

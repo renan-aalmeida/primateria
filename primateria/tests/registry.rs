@@ -65,6 +65,8 @@ fn enabled_formats() -> Vec<FormatId> {
     ids.push(FormatId::Aac);
     #[cfg(feature = "opus")]
     ids.push(FormatId::Opus);
+    #[cfg(feature = "mka")]
+    ids.push(FormatId::Mka);
     #[cfg(feature = "json")]
     ids.push(FormatId::Json);
     #[cfg(feature = "yaml")]
@@ -169,6 +171,7 @@ fn registry_lists_every_enabled_format() {
     feature = "m4a",
     feature = "aac",
     feature = "opus",
+    feature = "mka",
     feature = "json",
     feature = "yaml",
     feature = "toml",
@@ -222,6 +225,7 @@ fn default_features_register_every_format() {
                 | FormatId::Vorbis
                 | FormatId::Aac
                 | FormatId::Opus
+                | FormatId::Mka
                 | FormatId::Xls
                 | FormatId::Doc
                 | FormatId::Pptx
@@ -263,6 +267,7 @@ fn default_features_register_every_format() {
     feature = "m4a",
     feature = "aac",
     feature = "opus",
+    feature = "mka",
     feature = "json",
     feature = "yaml",
     feature = "toml",

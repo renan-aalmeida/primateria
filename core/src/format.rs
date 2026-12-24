@@ -50,6 +50,8 @@ pub enum FormatId {
     Aac,
     /// Opus in Ogg.
     Opus,
+    /// The sound of WebM and Matroska (MKA, MKV) files.
+    Mka,
     /// JSON.
     Json,
     /// YAML.
@@ -183,6 +185,7 @@ impl FormatId {
         FormatId::M4a,
         FormatId::Aac,
         FormatId::Opus,
+        FormatId::Mka,
         FormatId::Json,
         FormatId::Yaml,
         FormatId::Toml,
@@ -248,6 +251,7 @@ impl FormatId {
             FormatId::M4a => "m4a",
             FormatId::Aac => "aac",
             FormatId::Opus => "opus",
+            FormatId::Mka => "mka",
             FormatId::Json => "json",
             FormatId::Yaml => "yaml",
             FormatId::Toml => "toml",
@@ -318,6 +322,7 @@ impl FormatId {
             "m4a" | "m4b" | "mp4" | "m4v" | "mov" => Some(FormatId::M4a),
             "aac" => Some(FormatId::Aac),
             "opus" => Some(FormatId::Opus),
+            "mka" | "mkv" | "webm" => Some(FormatId::Mka),
             "json" => Some(FormatId::Json),
             "yaml" | "yml" => Some(FormatId::Yaml),
             "toml" => Some(FormatId::Toml),
@@ -386,7 +391,8 @@ impl FormatId {
             | FormatId::Au
             | FormatId::M4a
             | FormatId::Aac
-            | FormatId::Opus => Class::Audio,
+            | FormatId::Opus
+            | FormatId::Mka => Class::Audio,
             FormatId::Json
             | FormatId::Yaml
             | FormatId::Toml
@@ -477,6 +483,8 @@ mod tests {
             ("snd", FormatId::Au),
             ("mp4", FormatId::M4a),
             ("mov", FormatId::M4a),
+            ("mkv", FormatId::Mka),
+            ("webm", FormatId::Mka),
             ("oga", FormatId::Vorbis),
             ("yml", FormatId::Yaml),
             ("ndjson", FormatId::Jsonl),
@@ -497,7 +505,7 @@ mod tests {
             assert_eq!(class_of(name), Class::Image, "{name}");
         }
         for name in [
-            "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus",
+            "wav", "aiff", "flac", "mp3", "vorbis", "au", "m4a", "aac", "opus", "mka",
         ] {
             assert_eq!(class_of(name), Class::Audio, "{name}");
         }
@@ -512,7 +520,7 @@ mod tests {
         ] {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
-        assert_eq!(FormatId::ALL.len(), 60);
+        assert_eq!(FormatId::ALL.len(), 61);
     }
 
     #[test]
