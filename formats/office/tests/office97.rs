@@ -3,11 +3,13 @@
 //! `doc-libreoffice.doc` its DOC of this crate's RTF of the same document, and
 //! `xls-libreoffice.xls` its XLS of `xlsx-libreoffice.xlsx`. LibreOffice does not
 //! mark the header row of a table in either document, and its RTF has a plain
-//! rectangle for the thematic break.
+//! rectangle for the thematic break. `rtf-merged-libreoffice.rtf` and
+//! `doc-merged-libreoffice.doc` are an HTML table with `colspan`, `rowspan` and
+//! `align`: a cell merged across columns is only a wider one in them.
 
 use primateria_core::{
-    Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
-    Limits, Object, Probe, Result, Table, Value,
+    Align, Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error,
+    Inline, Limits, Object, Probe, Result, Span, Table, Value,
 };
 use primateria_format_office::{
     DocDecoder, DocProbe, DocxDecoder, RtfDecoder, RtfEncoder, RtfProbe, XlsDecoder, XlsProbe,
@@ -62,11 +64,129 @@ fn rtf_and_doc_read_as_the_docx_does() {
     let docx = blocks(&DocxDecoder, DOCX);
     let mut expected = without_header(docx.clone(), false);
     expected.retain(|block| *block != Block::ThematicBreak);
+    for block in &mut expected {
+        if let Block::Table(table) = block {
+            table.align = vec![Some(Align::Left); 2];
+        }
+    }
     assert_eq!(blocks(&RtfDecoder, RTF), expected);
     assert_eq!(blocks(&DocDecoder, DOC), without_header(docx.clone(), true));
     let written = rtf(docx.clone()).unwrap();
     assert!(written.is_ascii());
     assert_eq!(blocks(&RtfDecoder, &written), docx);
+}
+
+/// The table with this text in its cells, and the row, column, rows and columns of
+/// each merged one.
+fn table(rows: &[&[&str]], spans: &[[usize; 4]]) -> Table {
+    let cell = |content: &&str| match *content {
+        "" => Vec::new(),
+        content => vec![text(content)],
+    };
+    let row = |row: &&[&str]| row.iter().map(cell).collect();
+    let mut table = Table::new(false, rows.iter().map(row).collect());
+    let span = |&[row, column, rows, columns]: &[usize; 4]| Span {
+        row,
+        column,
+        rows,
+        columns,
+    };
+    table.spans = spans.iter().map(span).collect();
+    table
+}
+
+#[test]
+fn merged_cells_keep_the_columns() {
+    let mut expected = table(
+        &[
+            &["Item", "Jan", "Fev", "Total"],
+            &["A", "sem venda", "", "0"],
+            &["B", "1", "2", "3"],
+            &["", "4", "5", "9"],
+            &["C", "bloco", "", "7"],
+            &["D", "", "", "8"],
+        ],
+        &[[1, 1, 1, 2], [2, 0, 2, 1], [4, 1, 2, 2]],
+    );
+    expected.header = true;
+    let doc = blocks(
+        &DocDecoder,
+        include_bytes!("fixtures/doc-merged-libreoffice.doc"),
+    );
+    assert_eq!(doc[0], Block::Table(expected.clone()));
+    let rtf = blocks(
+        &RtfDecoder,
+        include_bytes!("fixtures/rtf-merged-libreoffice.rtf"),
+    );
+    // The header is not marked as one: its cells are bold, and in the middle.
+    expected.header = false;
+    for cell in &mut expected.rows[0] {
+        *cell = vec![Inline::Strong(std::mem::take(cell))];
+    }
+    expected.align = vec![None, Some(Align::Center), Some(Align::Center)];
+    assert_eq!(rtf[0], Block::Table(expected));
+}
+
+#[test]
+fn rtf_tables_keep_merged_cells_and_alignment() {
+    let read = |rows: &str| {
+        let input = format!("{{\\rtf1 {rows}\\pard end\\par}}");
+        let mut blocks = blocks(&RtfDecoder, input.as_bytes());
+        assert_eq!(blocks.pop(), Some(paragraph("end")));
+        match blocks.pop() {
+            Some(Block::Table(table)) if blocks.is_empty() => table,
+            other => panic!("{other:?}"),
+        }
+    };
+    let row = |cells: [&str; 3]| {
+        cells
+            .map(|cell| format!("\\pard\\intbl {cell}\\cell"))
+            .concat()
+    };
+    // As Word writes them: from the margin of the first cell, the covered cells too,
+    // and what a row is like also after its cells.
+    let three = r"\trowd\trleft-108\cellx892\cellx1892\cellx2892 ";
+    let both = r"\trowd\trleft-108\clmgf\clvmgf\cellx892\clmrg\clvmgf\cellx1892\cellx2892 ";
+    let below = r"\trowd\trleft-108\clmgf\clvmrg\cellx892\clmrg\clvmrg\cellx1892\cellx2892 ";
+    let rows = [
+        three.to_owned() + &row(["a", "b", "c"]) + three + r"\row ",
+        both.to_owned() + &row(["d", "", "e"]) + both + r"\row ",
+        below.to_owned() + &row(["", "", "f"]) + below + r"\row ",
+    ];
+    let merged = table(
+        &[&["a", "b", "c"], &["d", "", "e"], &["", "", "f"]],
+        &[[1, 0, 2, 2]],
+    );
+    assert_eq!(read(&rows.concat()), merged);
+    // What a row is like holds until another is; and one starts later.
+    let rows = [
+        r"\trowd\cellx1000\cellx2000\cellx3000",
+        &row(["a", "b", "c"]),
+        r"\row",
+        &row(["d", "e", "f"]),
+        r"\row\trowd\trleft1000\cellx3000\pard\intbl g\cell\row",
+    ];
+    assert_eq!(
+        read(&rows.concat()),
+        table(
+            &[&["a", "b", "c"], &["d", "e", "f"], &["", "g", ""]],
+            &[[2, 1, 1, 2]]
+        )
+    );
+    // No edges at all.
+    let rows = r"\trowd ".to_owned() + &row(["a", r"\qr b", r"\qc c"]) + r"\row";
+    let mut plain = table(&[&["a", "b", "c"]], &[]);
+    plain.align = vec![None, Some(Align::Right), Some(Align::Center)];
+    assert_eq!(read(&rows), plain);
+
+    let mut whole = table(
+        &[&["a", "", "b"], &["c", "d", "e"], &["", "f", "g"]],
+        &[[0, 0, 1, 2], [1, 0, 2, 1]],
+    );
+    whole.header = true;
+    whole.align = vec![Some(Align::Left), Some(Align::Center), Some(Align::Right)];
+    let whole = vec![Block::Table(whole)];
+    assert_eq!(blocks(&RtfDecoder, &rtf(whole.clone()).unwrap()), whole);
 }
 
 #[test]

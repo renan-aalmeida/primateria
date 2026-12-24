@@ -4,24 +4,26 @@
 use std::collections::HashMap;
 
 use primateria_core::{
-    text::decode_windows_1252, DecodeContext, Decoder, Document, Error, Object, Result,
+    text::decode_windows_1252, DecodeContext, Decoder, Document, Error, Limits, Object, Result,
 };
 
 use crate::cfb::{u16_at, u32_at, Compound};
-use crate::docx::{is_code_style, Builder, Kind, Link, Piece, TableReader, MONOSPACE};
+use crate::docx::{drop_look, is_code_style, Builder, Cell, Kind, Link, Piece, MONOSPACE};
+use crate::edges::{Cover, Layout, Rows};
 use crate::numbering::{Level, Numbering};
 use crate::rtf::hyperlink;
 
 /// Decodes the main text, as the DOCX decoder does: headings by style (also a
-/// localized one) or outline level, quotes and code by style, lists, tables,
-/// bold, italic, code (a monospace font), links, line breaks and tabs; an empty
+/// localized one) or outline level, quotes and code by style, lists, tables
+/// with their merged cells, bold, italic, code (a monospace font), links, line breaks and tabs; an empty
 /// paragraph with a line below it is a thematic break. Left out: hidden and
 /// deleted text, headers, footers, footnotes, comments, pictures and text
 /// boxes, and formatting that a "fast save" added after the text.
 ///
 /// Errors: `Corrupt("cfb: ...")`/`Corrupt("doc: ...")` for a damaged file;
 /// `UnsupportedFeature` for an encrypted document, and for one of Word 95 or
-/// older.
+/// older; `LimitExceeded("data nodes")` for more covered table cells than the data
+/// node limit.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DocDecoder;
 
@@ -51,7 +53,9 @@ impl Decoder for DocDecoder {
         let tables = file
             .read(name)?
             .ok_or(Error::Corrupt("doc: no table stream"))?;
-        let blocks = Reader::new(&main, &tables)?.read()?.finish(limits)?;
+        let blocks = Reader::new(&main, &tables, limits)?
+            .read()?
+            .finish(limits)?;
         Ok(Object::Document(Document { blocks }))
     }
 }
@@ -185,11 +189,9 @@ struct Paragraph {
     level: u8,
     rule: bool,
     in_table: bool,
-    /// The mark that ends a row, whether it repeats on each page, and which of
-    /// its cells are merged.
+    /// The mark that ends a row, and how that is laid out.
     ends_row: bool,
-    header: bool,
-    merged: Vec<bool>,
+    layout: Layout,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -224,9 +226,10 @@ struct Reader<'a> {
     paragraph: Vec<Piece>,
     /// Open fields: the code of one before its result, the link of one in it.
     fields: Vec<Field>,
-    cells: Vec<Vec<Piece>>,
-    cell: Vec<Piece>,
-    table: TableReader,
+    cells: Vec<Cell>,
+    cell: Cell,
+    table: Rows,
+    limits: Limits,
     out: Builder,
 }
 
@@ -236,7 +239,7 @@ enum Field {
 }
 
 impl<'a> Reader<'a> {
-    fn new(main: &'a [u8], tables: &[u8]) -> Result<Self> {
+    fn new(main: &'a [u8], tables: &[u8], limits: &Limits) -> Result<Self> {
         let part = |index: usize| {
             let at = 154 + 8 * index;
             let (start, len) = u32_at(main, at)
@@ -265,8 +268,9 @@ impl<'a> Reader<'a> {
             paragraph: Vec::new(),
             fields: Vec::new(),
             cells: Vec::new(),
-            cell: Vec::new(),
-            table: TableReader::default(),
+            cell: Cell::default(),
+            table: Rows::default(),
+            limits: *limits,
             out: Builder::default(),
         };
         reader.styles(part(STYLES)?);
@@ -342,20 +346,20 @@ impl<'a> Reader<'a> {
                     continue;
                 }
                 for c in char::decode_utf16(first.into_iter().chain([unit])) {
-                    self.char(c.unwrap_or(char::REPLACEMENT_CHARACTER), at);
+                    self.char(c.unwrap_or(char::REPLACEMENT_CHARACTER), at)?;
                 }
             }
         }
         self.end_run();
         if !self.paragraph.is_empty() {
-            self.end_paragraph(&Paragraph::default());
+            self.end_paragraph(&Paragraph::default())?;
         }
-        self.end_table();
+        self.end_table()?;
         Ok(self.out)
     }
 
     /// The character whose bytes are at `at`.
-    fn char(&mut self, c: char, at: u32) {
+    fn char(&mut self, c: char, at: u32) -> Result<()> {
         let (run, changed) = self.characters.find(at);
         if changed {
             let changes = run.map_or(&[][..], |run| run.changes);
@@ -371,9 +375,9 @@ impl<'a> Reader<'a> {
                 self.end_run();
                 let paragraph = self.paragraph_at(at);
                 if c == '\u{07}' {
-                    self.end_cell(&paragraph);
+                    self.end_cell(&paragraph)?;
                 } else {
-                    self.end_paragraph(&paragraph);
+                    self.end_paragraph(&paragraph)?;
                 }
             }
             '\u{13}' => {
@@ -403,6 +407,7 @@ impl<'a> Reader<'a> {
             '\t' | ' '.. => self.text.push(c),
             _ => {}
         }
+        Ok(())
     }
 
     fn in_code(&self) -> bool {
@@ -463,15 +468,25 @@ impl<'a> Reader<'a> {
                 0x260A => paragraph.level = byte.min(8),
                 0x2416 => paragraph.in_table = byte != 0,
                 0x2417 => paragraph.ends_row = byte != 0,
-                0x3404 => paragraph.header = byte != 0,
+                0x3404 => paragraph.layout.header = byte != 0,
                 // The kind of line, in its old and new forms.
                 0x6426 => paragraph.rule = operand.get(1).is_some_and(|&line| line != 0),
                 0xC650 => paragraph.rule = operand.get(5).is_some_and(|&line| line != 0),
                 0xD608 => {
                     // Its cells' edges, then 20 bytes for each cell.
                     let cells = usize::from(byte);
+                    let edges = (0..=cells).map_while(|at| u16_at(operand, 1 + 2 * at));
                     let own = operand.get(1 + 2 * (cells + 1)..).unwrap_or(&[]);
-                    paragraph.merged = own.chunks_exact(20).map(|cell| cell[0] & 3 != 0).collect();
+                    let own = || own.chunks_exact(20).map(|cell| cell[0]);
+                    let merged: Vec<bool> = own().map(|flags| flags & 3 != 0).collect();
+                    let cover = |(at, flags): (usize, u8)| match flags >> 5 & 3 {
+                        _ if at > 0 && merged[at] && merged[at - 1] => Cover::Before,
+                        1 => Cover::Above,
+                        _ => Cover::Nothing,
+                    };
+                    let layout = &mut paragraph.layout;
+                    layout.edges = edges.map(|edge| i32::from(edge as i16)).collect();
+                    layout.covers = own().enumerate().map(cover).collect();
                 }
                 _ => {}
             }
@@ -505,16 +520,13 @@ impl<'a> Reader<'a> {
         });
     }
 
-    fn end_paragraph(&mut self, paragraph: &Paragraph) {
+    fn end_paragraph(&mut self, paragraph: &Paragraph) -> Result<()> {
         let pieces = std::mem::take(&mut self.paragraph);
         if paragraph.in_table {
-            if !self.cell.is_empty() && !pieces.is_empty() {
-                self.cell.push(Piece::Break { link: None });
-            }
-            self.cell.extend(pieces);
-            return;
+            self.cell.paragraph(pieces, None);
+            return Ok(());
         }
-        self.end_table();
+        self.end_table()?;
         let kind = self.kinds.get(&paragraph.style).copied();
         let level = u32::from(paragraph.level);
         let item = self.numbering.item(i32::from(paragraph.list), level);
@@ -522,56 +534,51 @@ impl<'a> Reader<'a> {
         let item = item.map(|(num, start)| (level, num.as_str(), *start));
         self.out
             .direct(kind, paragraph.outline, paragraph.rule, item, pieces);
+        Ok(())
     }
 
-    fn end_cell(&mut self, paragraph: &Paragraph) {
-        if !paragraph.ends_row {
-            let inside = Paragraph {
-                in_table: true,
-                ..Paragraph::default()
-            };
-            self.end_paragraph(&inside);
-            self.cells.push(std::mem::take(&mut self.cell));
-            return;
+    fn end_cell(&mut self, paragraph: &Paragraph) -> Result<()> {
+        if paragraph.ends_row {
+            self.end_row(&paragraph.layout);
+            return Ok(());
         }
-        if self.table.depth == 0 {
-            self.table.start();
-        }
-        if paragraph.header {
-            self.table.header();
-        }
-        let merged = |at: usize| paragraph.merged.get(at) == Some(&true);
-        for (at, mut cell) in std::mem::take(&mut self.cells).into_iter().enumerate() {
-            // A cell that the one before it covers is no cell.
-            if at > 0 && merged(at) && merged(at - 1) && cell.is_empty() {
-                continue;
-            }
-            if paragraph.header {
-                crate::docx::drop_look(&mut cell, true);
-            }
-            self.table.paragraph(cell, None);
-            self.table.end_cell();
-        }
-        self.table.end_row();
+        let inside = Paragraph {
+            in_table: true,
+            ..Paragraph::default()
+        };
+        self.end_paragraph(&inside)?;
+        self.cells.push(std::mem::take(&mut self.cell));
+        Ok(())
     }
 
-    fn end_table(&mut self) {
+    fn end_row(&mut self, layout: &Layout) {
+        let mut cells = std::mem::take(&mut self.cells);
+        if layout.header {
+            for cell in &mut cells {
+                drop_look(&mut cell.pieces, true);
+            }
+        }
+        if !cells.is_empty() {
+            self.table.push(cells, layout);
+        }
+    }
+
+    fn end_table(&mut self) -> Result<()> {
         // Text the file has in no cell or row.
-        if !self.cell.is_empty() {
+        if !self.cell.pieces.is_empty() {
             self.cells.push(std::mem::take(&mut self.cell));
         }
-        if !self.cells.is_empty() {
-            let end = Paragraph {
-                ends_row: true,
-                ..Paragraph::default()
-            };
-            self.end_cell(&end);
-        }
-        if self.table.depth > 0 {
-            if let Some(table) = self.table.end() {
+        let above = Layout {
+            edges: self.table.edges().to_vec(),
+            ..Layout::default()
+        };
+        self.end_row(&above);
+        if !self.table.is_empty() {
+            if let Some(table) = self.table.end(&self.limits)? {
                 self.out.block(table);
             }
         }
+        Ok(())
     }
 }
 

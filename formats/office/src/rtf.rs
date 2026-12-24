@@ -4,17 +4,20 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use primateria_core::{
-    text::decode_windows_1252, DecodeContext, Decoder, Document, Error, Limits, Object, Result,
+    text::decode_windows_1252, Align, DecodeContext, Decoder, Document, Error, Limits, Object,
+    Result,
 };
 
 use crate::codepage;
-use crate::docx::{drop_look, is_code_style, Builder, Kind, Link, Piece, TableReader, MONOSPACE};
+use crate::docx::{drop_look, is_code_style, Builder, Cell, Kind, Link, Piece, MONOSPACE};
+use crate::edges::{Cover, Layout, Rows};
 use crate::numbering::{Level, Numbering};
 use crate::pptx::Lists;
 
 /// Decodes the body text, as the DOCX decoder does: headings by style (`heading
 /// 1` to `6`, `Title`) or outline level, quotes and code by style, lists (Word's
-/// tables of lists, or the older ones WordPad writes), tables, bold, italic,
+/// tables of lists, or the older ones WordPad writes), tables with their merged
+/// cells and the alignment that all the paragraphs of a column have, bold, italic,
 /// code (a monospace font), links, line breaks and tabs; an empty paragraph with
 /// a line below it is a thematic break. Text comes from Unicode escapes, or from
 /// the single-byte code page of its font or of the file. Left out: hidden and
@@ -22,7 +25,8 @@ use crate::pptx::Lists;
 ///
 /// Errors: `Corrupt("rtf: ...")` for a damaged file; `UnsupportedFeature` for
 /// text in a multi-byte code page (Chinese, Japanese, Korean) with no Unicode
-/// beside it.
+/// beside it; `LimitExceeded("data nodes")` for more covered table cells than the
+/// data node limit.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RtfDecoder;
 
@@ -36,9 +40,10 @@ impl Decoder for RtfDecoder {
         let mut reader = Reader {
             input,
             page: 1252,
+            limits: *limits,
             ..Reader::default()
         };
-        reader.read(limits)?;
+        reader.read()?;
         Ok(Object::Document(Document {
             blocks: reader.out.finish(limits)?,
         }))
@@ -88,6 +93,7 @@ struct Paragraph {
     /// number.
     bullet: Option<Option<u64>>,
     in_table: bool,
+    side: Option<Align>,
     rule: bool,
 }
 
@@ -148,22 +154,21 @@ struct Reader<'a> {
     stale: bool,
     pieces: Vec<Piece>,
     old_lists: Lists,
-    table: TableReader,
-    /// The cells of the row so far, which of them the one before covers, and
-    /// whether the next one defined is so.
-    cells: usize,
-    covered: Vec<bool>,
-    covers: bool,
-    header: bool,
-    /// The cell has text.
-    open_cell: bool,
+    table: Rows,
+    /// The cells of the row so far, the one being read, how the row is laid out, and
+    /// what covers the next cell of it.
+    row: Vec<Cell>,
+    cell: Cell,
+    layout: Layout,
+    cover: Cover,
+    limits: Limits,
     out: Builder,
 }
 
 const TRUNCATED: Error = Error::Corrupt("rtf: group has no end");
 
 impl Reader<'_> {
-    fn read(&mut self, limits: &Limits) -> Result<()> {
+    fn read(&mut self) -> Result<()> {
         self.state.stand_ins = 1;
         loop {
             let Some(&byte) = self.input.get(self.at) else {
@@ -174,7 +179,7 @@ impl Reader<'_> {
                 b'{' => {
                     self.passing = 0;
                     self.outer.push(self.state.clone());
-                    limits.check_data_depth(self.outer.len() as u32)?;
+                    self.limits.check_data_depth(self.outer.len() as u32)?;
                 }
                 b'}' => {
                     self.passing = 0;
@@ -197,10 +202,9 @@ impl Reader<'_> {
             }
         }
         if !self.pieces.is_empty() || !self.text.is_empty() {
-            self.end_paragraph();
+            self.end_paragraph()?;
         }
-        self.end_table();
-        Ok(())
+        self.end_table()
     }
 
     /// A control word or symbol, past its backslash.
@@ -241,8 +245,7 @@ impl Reader<'_> {
             self.passing -= 1;
             return Ok(());
         }
-        self.word(word, number);
-        Ok(())
+        self.word(word, number)
     }
 
     fn symbol(&mut self, symbol: u8) -> Result<()> {
@@ -255,7 +258,7 @@ impl Reader<'_> {
                 self.at += 2;
                 self.byte((high << 4 | low) as u8)?;
             }
-            b'\r' | b'\n' => self.word("par", None),
+            b'\r' | b'\n' => self.word("par", None)?,
             b'~' => self.char('\u{A0}'),
             b'_' => self.char('\u{2011}'),
             b'\\' | b'{' | b'}' => self.char(char::from(symbol)),
@@ -266,10 +269,10 @@ impl Reader<'_> {
         Ok(())
     }
 
-    fn word(&mut self, word: &str, number: Option<i32>) {
+    fn word(&mut self, word: &str, number: Option<i32>) -> Result<()> {
         let optional = std::mem::take(&mut self.optional);
         if self.state.place == Place::Skip {
-            return;
+            return Ok(());
         }
         let on = number != Some(0);
         let value = number.unwrap_or(0);
@@ -296,7 +299,7 @@ impl Reader<'_> {
         };
         self.state.place = place;
         match place {
-            Place::Body => self.body_word(word, value, on),
+            Place::Body => self.body_word(word, value, on)?,
             Place::Fonts => {
                 let font = self.fonts.entry(self.entry).or_default();
                 match word {
@@ -369,9 +372,10 @@ impl Reader<'_> {
             },
             Place::Field | Place::Skip => {}
         }
+        Ok(())
     }
 
-    fn body_word(&mut self, word: &str, value: i32, on: bool) {
+    fn body_word(&mut self, word: &str, value: i32, on: bool) -> Result<()> {
         self.stale = true;
         let state = &mut self.state;
         match word {
@@ -398,22 +402,38 @@ impl Reader<'_> {
             "ls" => state.paragraph.list = Some(value).filter(|&list| list != 0),
             "ilvl" => state.paragraph.level = value.clamp(0, 8) as u32,
             "intbl" => state.paragraph.in_table = true,
+            "ql" => state.paragraph.side = Some(Align::Left),
+            "qc" => state.paragraph.side = Some(Align::Center),
+            "qr" => state.paragraph.side = Some(Align::Right),
+            "qj" | "qd" => state.paragraph.side = None,
             "brdrb" => state.paragraph.rule = true,
 
             "trowd" => {
-                self.covered.clear();
-                (self.covers, self.header) = (false, false);
+                self.cover = Cover::Nothing;
+                self.layout = Layout {
+                    edges: vec![0],
+                    ..Layout::default()
+                };
             }
-            "trhdr" => self.header = true,
-            "clmrg" => self.covers = true,
-            "cellx" => self.covered.push(std::mem::take(&mut self.covers)),
+            "trhdr" => self.layout.header = true,
+            "trleft" => {
+                if let Some(edge) = self.layout.edges.first_mut() {
+                    *edge = value;
+                }
+            }
+            "clmrg" => self.cover = Cover::Before,
+            "clvmrg" if self.cover == Cover::Nothing => self.cover = Cover::Above,
+            "cellx" => {
+                self.layout.edges.push(value);
+                self.layout.covers.push(std::mem::take(&mut self.cover));
+            }
             "cell" => {
                 self.state.paragraph.in_table = true;
-                self.end_paragraph();
-                self.end_cell();
+                self.end_paragraph()?;
+                self.row.push(std::mem::take(&mut self.cell));
             }
             "row" => self.end_row(),
-            "par" | "sect" | "nestcell" => self.end_paragraph(),
+            "par" | "sect" | "nestcell" => self.end_paragraph()?,
 
             "line" => {
                 self.end_run();
@@ -437,6 +457,7 @@ impl Reader<'_> {
             }
             _ => {}
         }
+        Ok(())
     }
 
     /// The end of a group whose text was for `place`, unlike the one around it.
@@ -571,29 +592,25 @@ impl Reader<'_> {
         }
     }
 
-    fn end_paragraph(&mut self) {
+    fn end_paragraph(&mut self) -> Result<()> {
         self.end_run();
         let mut pieces = std::mem::take(&mut self.pieces);
         let paragraph = self.state.paragraph;
         if paragraph.in_table {
-            if self.table.depth == 0 {
-                self.table.start();
-            }
-            if self.header {
+            if self.layout.header {
                 drop_look(&mut pieces, true);
             }
-            self.open_cell |= !pieces.is_empty();
-            self.table.paragraph(pieces, None);
-            return;
+            self.cell.paragraph(pieces, paragraph.side);
+            return Ok(());
         }
-        self.end_table();
+        self.end_table()?;
         let kind = self.paragraph_styles.get(&paragraph.style).copied();
         if let (None, Some(start)) = (kind, paragraph.bullet) {
             let content = crate::docx::inlines(pieces);
             if !content.is_empty() {
                 self.old_lists.item(0, start, content, &mut self.out);
             }
-            return;
+            return Ok(());
         }
         self.old_lists.end(&mut self.out);
         let numbering = &mut self.numbering;
@@ -605,38 +622,30 @@ impl Reader<'_> {
         let item = item.map(|(num, start)| (paragraph.level, num.as_str(), *start));
         self.out
             .direct(kind, paragraph.outline, paragraph.rule, item, pieces);
-    }
-
-    fn end_cell(&mut self) {
-        // A cell that the one before it covers is no cell.
-        if self.covered.get(self.cells) != Some(&true) || self.open_cell {
-            self.table.end_cell();
-        }
-        self.cells += 1;
-        self.open_cell = false;
+        Ok(())
     }
 
     fn end_row(&mut self) {
-        if self.header {
-            self.table.header();
+        if !self.row.is_empty() {
+            let cells = std::mem::take(&mut self.row);
+            self.table.push(cells, &self.layout);
         }
-        self.table.end_row();
-        self.cells = 0;
     }
 
-    fn end_table(&mut self) {
-        if self.table.depth == 0 {
-            return;
-        }
+    fn end_table(&mut self) -> Result<()> {
         // Text the file has in no cell or row.
-        if self.open_cell {
-            self.end_cell();
+        if !self.cell.pieces.is_empty() {
+            self.row.push(std::mem::take(&mut self.cell));
         }
         self.end_row();
-        if let Some(table) = self.table.end() {
+        if self.table.is_empty() {
+            return Ok(());
+        }
+        if let Some(table) = self.table.end(&self.limits)? {
             self.old_lists.end(&mut self.out);
             self.out.block(table);
         }
+        Ok(())
     }
 }
 

@@ -24,6 +24,7 @@ mod codepage;
 mod doc;
 mod docx;
 mod docx_write;
+mod edges;
 mod epub;
 mod epub_write;
 mod media;

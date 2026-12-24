@@ -384,7 +384,7 @@ pub(crate) struct TableReader {
     pub(crate) depth: u32,
     header: bool,
     table: TableBuilder,
-    cell: Cell,
+    pub(crate) cell: Cell,
     /// Cells that the file only counts, as those covered by merged ones, over all
     /// its tables: a small file can ask for many, so they count as nodes.
     counted: u64,
