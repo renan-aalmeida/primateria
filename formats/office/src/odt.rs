@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use primateria_core::picture::pixels;
 use primateria_core::table::TableBuilder;
 use primateria_core::{
     Align, Block, DecodeContext, Decoder, Document, Error, Limits, Object, Result,
@@ -11,22 +12,22 @@ use primateria_core::{
 use crate::docx::{
     code_line, image, inlines, pictured, Builder, Kind, Link, Piece, TableReader, MONOSPACE,
 };
+use crate::media::Size;
 use crate::pptx::{add_slide, resolve, Lists, Package};
 use crate::xml::{attr, Token, Tokens};
 
-/// Decodes the body text: headings (`text:h` by outline level),
-/// paragraphs, lists (numbered or bulleted as their list style, or an item's
-/// `text:style-override`, says, from its start value), quotes and code
-/// blocks by paragraph style (`Quotations`, `Preformatted Text`, as
-/// LibreOffice and pandoc name them), a `Horizontal
-/// Line` paragraph as a thematic break, bold, italic and code (a `Source
-/// Text` style or a monospace font) from styles, links, line breaks and
+/// Decodes the body text: headings (`text:h` by outline level), paragraphs, lists
+/// (numbered or bulleted as their list style, or an item's `text:style-override`,
+/// says, from its start value), quotes and code blocks by paragraph style
+/// (`Quotations`, `Preformatted Text`, as LibreOffice and pandoc name them), a
+/// `Horizontal Line` paragraph as a thematic break, bold, italic and code (a
+/// `Source Text` style or a monospace font) from styles, links, line breaks and
 /// tabs; tables as for DOCX, the first row a header when it is in
-/// `table:table-header-rows` (its paragraph style's bold is the header's
-/// look, as a heading's is), with merged cells (`table:covered-table-cell`) and
-/// the alignment that all the paragraphs of a column have. A picture is a
-/// `data:` URL with its description. Left out: footnotes, comments, text boxes, tables of
-/// contents, tracked deletions.
+/// `table:table-header-rows` (its paragraph style's bold is the header's look, as a
+/// heading's is), with merged cells (`table:covered-table-cell`) and the alignment
+/// that all the paragraphs of a column have. A picture is a `data:` URL with its
+/// description and size, but for the size of a cropped one, which comes whole. Left
+/// out: footnotes, comments, text boxes, tables of contents, tracked deletions.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; core's `check_data_depth` for list nesting;
@@ -92,6 +93,8 @@ struct Style {
     border: Option<bool>,
     /// The alignment it sets; `None` for justified.
     side: Option<Option<Align>>,
+    /// Shows only a part of a picture.
+    crop: Option<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -167,8 +170,7 @@ impl Styles {
                         parent: attr(attrs, "style:parent-style-name").map(|p| p.into_owned()),
                         props,
                         kind,
-                        border: None,
-                        side: None,
+                        ..Style::default()
                     };
                     self.styles.insert(name.clone(), style);
                     current = (!self_closing).then_some(name);
@@ -194,6 +196,16 @@ impl Styles {
                             "end" | "right" => Some(Align::Right),
                             _ => None,
                         });
+                    }
+                }
+                Token::Start {
+                    name: "style:graphic-properties",
+                    attrs,
+                    ..
+                } => {
+                    let style = current.as_ref().and_then(|c| self.styles.get_mut(c));
+                    if let (Some(style), Some(clip)) = (style, attr(attrs, "fo:clip")) {
+                        style.crop = Some(clip.contains(|c| matches!(c, '1'..='9')));
                     }
                 }
                 Token::Start {
@@ -265,45 +277,42 @@ impl Styles {
         props
     }
 
-    /// Whether a paragraph style, or the parent it inherits from, draws a
-    /// line under it.
-    fn bordered(&self, name: &str) -> bool {
-        let mut next = Some(name);
-        for _ in 0..16 {
-            let Some(style) = next.and_then(|n| self.styles.get(n)) else {
-                break;
-            };
-            if let Some(border) = style.border {
-                return border;
-            }
-            next = style.parent.as_deref();
-        }
-        false
-    }
-
-    /// The alignment that a paragraph style, or the parent it inherits from, sets.
-    fn side(&self, name: &str) -> Option<Align> {
+    /// What the style, or the nearest of those it inherits from, sets.
+    fn nearest<T>(&self, name: &str, set: impl Fn(&Style) -> Option<T>) -> Option<T> {
         let mut style = self.styles.get(name)?;
         for _ in 0..16 {
-            if let Some(side) = style.side {
-                return side;
+            let found = set(style);
+            if found.is_some() {
+                return found;
             }
             style = self.styles.get(style.parent.as_ref()?)?;
         }
         None
     }
 
+    /// Whether a paragraph style draws a line under it.
+    fn bordered(&self, name: &str) -> bool {
+        self.nearest(name, |style| style.border).unwrap_or(false)
+    }
+
+    /// The alignment that a paragraph style sets.
+    fn side(&self, name: &str) -> Option<Align> {
+        self.nearest(name, |style| style.side)?
+    }
+
     /// What the nearest named style in a paragraph style's chain makes of it.
     fn kind(&self, name: &str) -> Option<Named> {
-        let mut next = Some(name);
-        for _ in 0..16 {
-            let style = self.styles.get(next?)?;
-            if style.kind.is_some() {
-                return style.kind;
-            }
-            next = style.parent.as_deref();
+        self.nearest(name, |style| style.kind)
+    }
+
+    /// The size a frame says a picture has.
+    fn size(&self, attrs: &str) -> Size {
+        let style = attr(attrs, "draw:style-name").unwrap_or_default();
+        if self.nearest(&style, |style| style.crop).unwrap_or(false) {
+            return Size::default();
         }
-        None
+        let side = |name| pixels(&attr(attrs, name)?);
+        (side("svg:width"), side("svg:height"))
     }
 }
 
@@ -356,36 +365,56 @@ struct Format {
 /// The picture of a frame, which may have it in more than one kind.
 #[derive(Default)]
 struct Picture {
-    url: Option<String>,
+    /// Its address, and the size it is shown at.
+    found: Option<(String, Size)>,
     alt: String,
     in_alt: bool,
+    /// The size of the innermost frame.
+    frame: Size,
 }
 
 impl Picture {
+    fn new(frame: Size) -> Picture {
+        Picture {
+            frame,
+            ..Picture::default()
+        }
+    }
+
     /// Takes what `token`, in a frame, says of its picture.
-    fn read(&mut self, token: &Token<'_>, package: &mut Package<'_>) -> Result<()> {
+    fn read(
+        &mut self,
+        token: &Token<'_>,
+        styles: &Styles,
+        package: &mut Package<'_>,
+    ) -> Result<()> {
         match token {
+            Token::Start {
+                name: "draw:frame",
+                attrs,
+                ..
+            } => self.frame = styles.size(attrs),
             Token::Start {
                 name: "draw:image",
                 attrs,
                 ..
             } => {
                 // Every program reads these, and drawings often come with one.
-                let plain = |url: &String| {
+                let plain = |(url, _): &(String, Size)| {
                     let kinds = ["data:image/png", "data:image/jpeg"];
                     kinds.iter().any(|kind| url.starts_with(kind))
                 };
-                if self.url.as_ref().is_some_and(plain) {
+                if self.found.as_ref().is_some_and(plain) {
                     return Ok(());
                 }
                 let href = attr(attrs, "xlink:href").unwrap_or_default();
-                let url = match href.contains("://") {
-                    true => Some(href.into_owned()),
-                    false => package.picture(&resolve("", &href))?,
+                let found = match href.contains("://") {
+                    true => Some((href.into_owned(), self.frame)),
+                    false => package.picture(&resolve("", &href), self.frame)?,
                 };
-                self.url = match url {
-                    Some(url) if self.url.is_none() || plain(&url) => Some(url),
-                    _ => self.url.take(),
+                self.found = match found {
+                    Some(found) if self.found.is_none() || plain(&found) => Some(found),
+                    _ => self.found.take(),
                 };
             }
             Token::Start {
@@ -448,7 +477,7 @@ fn walk(
             continue;
         }
         if let Some(frame) = &mut frame {
-            frame.read(&token, package)?;
+            frame.read(&token, styles, package)?;
         }
         if skip > 0 {
             match token {
@@ -464,15 +493,20 @@ fn walk(
             }
         }
         if let Token::End("draw:frame") = token {
-            let Picture { url, alt, .. } = frame.take().unwrap_or_default();
-            if let Some(url) = url {
+            let Picture { found, alt, .. } = frame.take().unwrap_or_default();
+            if let Some((url, size)) = found {
                 let link = link.clone();
                 match &mut paragraph {
                     Some(p) => {
-                        p.pieces.push(Piece::Picture { url, alt, link });
+                        p.pieces.push(Piece::Picture {
+                            url,
+                            alt,
+                            link,
+                            size,
+                        });
                         p.space = false;
                     }
-                    None => out.block(Block::Paragraph(vec![image(url, alt)])),
+                    None => out.block(Block::Paragraph(vec![image(url, alt, size)])),
                 }
             }
         }
@@ -485,7 +519,8 @@ fn walk(
                 self_closing: false,
             } if skipped(name, attrs, slides) => {
                 skip = 1;
-                frame = (name == "draw:frame" && !slides).then(Picture::default);
+                let is_frame = name == "draw:frame" && !slides;
+                frame = is_frame.then(|| Picture::new(styles.size(attrs)));
             }
             Token::End("draw:page") => {
                 let content = std::mem::take(&mut out).finish(limits)?;
@@ -496,7 +531,7 @@ fn walk(
                 attrs,
                 ..
             } => {
-                frame = (name == "draw:frame").then(Picture::default);
+                frame = (name == "draw:frame").then(|| Picture::new(styles.size(attrs)));
                 in_title = attr(attrs, "presentation:class").is_some_and(|class| class == "title");
                 if let Some(lists) = &mut slide_lists {
                     lists.end(&mut out);

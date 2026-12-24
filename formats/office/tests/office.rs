@@ -512,6 +512,8 @@ fn documents_round_trip() {
                 url: "https://a.example/i.png".into(),
                 title: String::new(),
                 alt: vec![text("alt")],
+                width: None,
+                height: None,
             },
         ])],
     };

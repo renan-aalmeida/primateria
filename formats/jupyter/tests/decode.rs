@@ -32,6 +32,8 @@ fn picture(alt: &str) -> Block {
         url: DOT.into(),
         title: String::new(),
         alt: text(alt),
+        width: None,
+        height: None,
     }])
 }
 

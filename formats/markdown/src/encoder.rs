@@ -251,7 +251,9 @@ fn inlines(content: &[Inline], out: &mut String) -> Result<()> {
                     destination(url, title, out);
                 }
             }
-            Inline::Image { url, title, alt } => {
+            Inline::Image {
+                url, title, alt, ..
+            } => {
                 out.push_str("![");
                 inlines(alt, out)?;
                 out.push(']');

@@ -14,11 +14,11 @@ use crate::numbering::{Level, Numbering};
 use crate::rtf::hyperlink;
 
 /// Decodes the main text, as the DOCX decoder does: headings by style (also a
-/// localized one) or outline level, quotes and code by style, lists, tables
-/// with their merged cells, bold, italic, code (a monospace font), links, line breaks and tabs; an empty
-/// paragraph with a line below it is a thematic break. Left out: hidden and
-/// deleted text, headers, footers, footnotes, comments, pictures and text
-/// boxes, and formatting that a "fast save" added after the text.
+/// localized one) or outline level, quotes and code by style, lists, tables with
+/// their merged cells, bold, italic, code (a monospace font), links, line breaks
+/// and tabs; an empty paragraph with a line below it is a thematic break. Left out:
+/// hidden and deleted text, headers, footers, footnotes, comments, pictures and
+/// text boxes, and formatting that a "fast save" added after the text.
 ///
 /// Errors: `Corrupt("cfb: ...")`/`Corrupt("doc: ...")` for a damaged file;
 /// `UnsupportedFeature` for an encrypted document, and for one of Word 95 or

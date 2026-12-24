@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 
+use primateria_core::picture::pixels;
 use primateria_core::table::TableBuilder;
 use primateria_core::text::{decode_text, decode_text_head, decode_windows_1252, InvalidText};
 use primateria_core::{
@@ -24,7 +25,8 @@ const HEAD: usize = 1024;
 /// with `colspan` or `rowspan` is a merged one, and columns that no row keeps
 /// apart, with a cell that starts in each, are one: a title with `colspan="100"`
 /// over three columns gives three. A column has the alignment (`text-align` in a
-/// `style`, or `align`) that all its cells have, the header's aside.
+/// `style`, or `align`) that all its cells have, the header's aside. An image has
+/// the `width` and `height` of its `style`, or else its attributes.
 /// Other elements (`div`, `span`, `section`, ...) pass their content through.
 /// Dropped with their content: `head`, `script`, `style`, `template`,
 /// `noscript`, `iframe`, `svg`, `math`, `canvas`, `audio`, `video`, `object`,
@@ -416,6 +418,11 @@ fn style<'a>(element: &'a Element, property: &str) -> Option<&'a str> {
     values.next_back()
 }
 
+/// What an image's `style`, or else its attribute, says of a side, in pixels.
+fn length(image: &Element, side: &str) -> Option<u32> {
+    pixels(style(image, side).or_else(|| image.attr(side))?)
+}
+
 /// The alignment a value of `text-align` or `align` names. Justified text has none.
 fn side(value: &str) -> Option<Align> {
     match value.trim().to_ascii_lowercase().as_str() {
@@ -508,6 +515,8 @@ fn inline_node(node: &Node, run: &mut Vec<Inline>) {
                 } else {
                     vec![Inline::Text(alt.to_owned())]
                 },
+                width: length(element, "width"),
+                height: length(element, "height"),
             });
         }
         "tr" => run.extend(row(element)),
@@ -976,9 +985,36 @@ mod tests {
                     url: "a.png".into(),
                     title: String::new(),
                     alt: vec![text("A cat")],
+                    width: None,
+                    height: None,
                 }]),
             ]
         );
+    }
+
+    #[test]
+    fn images_have_the_size_that_the_page_says() {
+        let sizes = [
+            ("width=120 height='80'", (Some(120), Some(80))),
+            ("height=\"80px\"", (None, Some(80))),
+            ("width=50% height=0", (None, None)),
+            ("style='width: 1in; max-width: 9px'", (Some(96), None)),
+            // The style wins.
+            (
+                "width=120 height=80 style='WIDTH:60pt;height:auto'",
+                (Some(80), None),
+            ),
+        ];
+        for (attributes, expected) in sizes {
+            let page = decode(&format!("<p><img src=a.png {attributes}>"));
+            let [Block::Paragraph(content)] = page.as_slice() else {
+                panic!("{page:?}");
+            };
+            let [Inline::Image { width, height, .. }] = content.as_slice() else {
+                panic!("{page:?}");
+            };
+            assert_eq!((*width, *height), expected, "{attributes}");
+        }
     }
 
     #[test]

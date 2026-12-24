@@ -93,6 +93,40 @@ pub fn size(bytes: &[u8]) -> Option<(u32, u32)> {
     (size.0 > 0 && size.1 > 0).then_some(size)
 }
 
+/// A length as HTML, CSS, VML and ODF write it, such as `120`, `2.5cm` or `90pt`, in
+/// 1/96 of an inch. `None` for none, one that depends on what is around it, such as
+/// `50%`, and other text.
+pub fn pixels(length: &str) -> Option<u32> {
+    let length = length.trim();
+    let number = length.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == ' ');
+    let unit = match length[number.len()..].trim().to_ascii_lowercase().as_str() {
+        "" | "px" => 1.0,
+        "in" => 96.0,
+        "cm" => 96.0 / 2.54,
+        "mm" => 96.0 / 25.4,
+        "pt" => 96.0 / 72.0,
+        "pc" => 16.0,
+        _ => return None,
+    };
+    let pixels = (number.parse::<f64>().ok()? * unit).round() as u32;
+    (pixels > 0).then_some(pixels)
+}
+
+/// The size to show a picture of `size` at when its document says this of it, as in
+/// [`Inline::Image`]. A side it does not say keeps the proportions.
+pub fn shown(size: (u32, u32), width: Option<u32>, height: Option<u32>) -> (u32, u32) {
+    let side = |known: u32, from: u32, to: u32| {
+        let side = f64::from(known) * f64::from(to) / f64::from(from.max(1));
+        (side.round() as u32).max(1)
+    };
+    match (width, height) {
+        (Some(width), Some(height)) => (width, height),
+        (Some(width), None) => (width, side(width, size.0, size.1)),
+        (None, Some(height)) => (side(height, size.1, size.0), height),
+        (None, None) => size,
+    }
+}
+
 /// `size` in pixels at `unit` a pixel, made smaller to fit in `room`.
 pub fn fit((width, height): (u32, u32), unit: f64, room: (f64, f64)) -> (f64, f64) {
     let (width, height) = (f64::from(width) * unit, f64::from(height) * unit);
@@ -296,6 +330,39 @@ mod tests {
         wmf[6..8].copy_from_slice(&1000_i16.to_le_bytes());
         assert_eq!(size(&wmf), None);
         assert_eq!(size(&emf[..43]), None);
+    }
+
+    #[test]
+    fn lengths_in_pixels() {
+        let lengths = [
+            ("120", 120),
+            (" 120.4px ", 120),
+            ("1in", 96),
+            ("2.54CM", 96),
+            ("25.4 mm", 96),
+            ("90pt", 120),
+            ("2pc", 32),
+            ("1e99px", u32::MAX),
+        ];
+        for (length, expected) in lengths {
+            assert_eq!(pixels(length), Some(expected), "{length}");
+        }
+        for length in [
+            "", "0", "0.2px", "-5", "50%", "auto", "3em", "NaN", "10vw", "é",
+        ] {
+            assert_eq!(pixels(length), None, "{length}");
+        }
+    }
+
+    #[test]
+    fn a_side_that_is_not_said_keeps_the_proportions() {
+        assert_eq!(shown((40, 20), None, None), (40, 20));
+        assert_eq!(shown((40, 20), Some(100), None), (100, 50));
+        assert_eq!(shown((40, 20), None, Some(100)), (200, 100));
+        assert_eq!(shown((40, 20), Some(7), Some(9)), (7, 9));
+        assert_eq!(shown((40, 1), Some(3), None), (3, 1));
+        let most = u32::MAX;
+        assert_eq!(shown((0, 1), Some(most), None), (most, most));
     }
 
     #[test]

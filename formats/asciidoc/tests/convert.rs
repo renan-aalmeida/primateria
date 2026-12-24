@@ -98,6 +98,8 @@ fn every_feature_reads_and_is_written_back() {
                 url: "img/icon.png".into(),
                 title: String::new(),
                 alt: vec![text("An icon")],
+                width: Some(16),
+                height: None,
             }],
         }
     );
@@ -316,11 +318,59 @@ fn a_link_in_a_link_and_marks_side_by_side() {
             url: ":a".into(),
             title: "b".into(),
             alt: Vec::new(),
+            width: None,
+            height: None,
         }]),
         table("==="),
         Block::Paragraph(vec![link("a%20b", "", "a b")]),
     ];
     assert_eq!(decode(&encode(blocks.clone())).unwrap().blocks, blocks);
+}
+
+#[test]
+fn images_keep_their_size() {
+    let image = |alt: &str, title: &str, width, height| Inline::Image {
+        url: "a.png".into(),
+        title: title.into(),
+        alt: match alt {
+            "" => Vec::new(),
+            alt => vec![text(alt)],
+        },
+        width,
+        height,
+    };
+    let sizes = [
+        (
+            "image::a.png[b,120,80]",
+            image("b", "", Some(120), Some(80)),
+        ),
+        ("image::a.png[b, 120]", image("b", "", Some(120), None)),
+        ("image::a.png[,,80]", image("", "", None, Some(80))),
+        (
+            "image::a.png[b,50%,height=1in]",
+            image("b", "", None, Some(96)),
+        ),
+        (
+            "image::a.png[width=\"120\"]",
+            image("", "", Some(120), None),
+        ),
+    ];
+    for (source, image) in sizes {
+        let blocks = [Block::Paragraph(vec![image])];
+        assert_eq!(decode(source).unwrap().blocks, blocks, "{source}");
+        assert_eq!(decode(&encode(blocks.to_vec())).unwrap().blocks, blocks);
+    }
+    let line = Block::Paragraph(vec![
+        text("x "),
+        image("b, c", "d", Some(120), Some(80)),
+        text(" y"),
+    ]);
+    let written = encode(vec![line.clone()]);
+    assert!(
+        written.contains(",width=120,height=80,title=\"d\"]"),
+        "{written}"
+    );
+    assert_eq!(decode(&written).unwrap().blocks, [line]);
 }
 
 #[test]

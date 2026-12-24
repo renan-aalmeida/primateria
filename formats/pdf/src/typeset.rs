@@ -53,8 +53,8 @@ pub(crate) struct Style {
     pub(crate) mono: bool,
     pub(crate) link: Option<u32>,
     /// Not text but the picture of this number in `Typesetter::pictures`, with its
-    /// width in sizes.
-    pub(crate) picture: Option<(u32, f32)>,
+    /// width and height in sizes.
+    pub(crate) picture: Option<(u32, f32, f32)>,
 }
 
 /// Codes from here on are places in `GLYPHS`. Those below are Windows-1252.
@@ -70,7 +70,7 @@ struct Char {
 impl Char {
     /// In sizes.
     fn width(self) -> f64 {
-        if let Some((_, width)) = self.style.picture {
+        if let Some((_, width, _)) = self.style.picture {
             return width.into();
         }
         let thousandths = match u8::try_from(self.code) {
@@ -415,7 +415,7 @@ impl Typesetter {
                 for &cell in &open {
                     let CellText { chars, lines, .. } = &cells[cell].1;
                     if let Some(line) = lines.as_slice().first() {
-                        foot = foot.max(self.foot(&chars[line.clone()], size));
+                        foot = foot.max(Self::foot(&chars[line.clone()], size));
                     }
                 }
                 let foot = above + foot;
@@ -481,19 +481,16 @@ impl Typesetter {
     fn lines(&mut self, chars: &[Char], size: f64, frame: &Frame) {
         for line in wrap(chars, frame.width() / size) {
             let order = self.next_order();
-            let foot = self.foot(&chars[line.clone()], size);
+            let foot = Self::foot(&chars[line.clone()], size);
             let row = self.row(frame, foot + size * (LEADING - FOOT));
             put(row, &chars[line], order, frame.left, foot, size);
         }
     }
 
     /// From a line's top to its foot, where its pictures stand.
-    fn foot(&self, line: &[Char], size: f64) -> f64 {
+    fn foot(line: &[Char], size: f64) -> f64 {
         let pictures = line.iter().filter_map(|c| c.style.picture);
-        let heights = pictures.map(|(number, width)| {
-            let (across, down) = self.pictures[number as usize].size();
-            f64::from(width) * size * f64::from(down) / f64::from(across)
-        });
+        let heights = pictures.map(|(.., height)| f64::from(height) * size);
         heights.fold(size * FOOT, f64::max)
     }
 
@@ -549,10 +546,10 @@ impl Typesetter {
     ) -> Result<Vec<Char>> {
         let mut out = Vec::new();
         self.inlines(content, style, &mut out)?;
-        for picture in out.iter_mut().filter_map(|c| c.style.picture.as_mut()) {
-            let pixels = self.pictures[picture.0 as usize].size();
-            let (width, _) = picture::fit(pixels, PIXEL, (room, TALLEST));
-            picture.1 = (width / size) as f32;
+        for (_, width, height) in out.iter_mut().filter_map(|c| c.style.picture.as_mut()) {
+            let pixels = (*width as u32, *height as u32);
+            let points = picture::fit(pixels, PIXEL, (room, TALLEST));
+            (*width, *height) = ((points.0 / size) as f32, (points.1 / size) as f32);
         }
         Ok(out)
     }
@@ -599,10 +596,19 @@ impl Typesetter {
                 Inline::SoftBreak => push(" ", style, out)?,
                 Inline::HardBreak => push("\n", style, out)?,
                 Inline::Link { url, content, .. } => self.link(url, content, style, out)?,
-                Inline::Image { url, alt, .. } if url.starts_with("data:") => {
+                Inline::Image {
+                    url,
+                    alt,
+                    width,
+                    height,
+                    ..
+                } if url.starts_with("data:") => {
                     match self.picture(url) {
                         Some(number) => {
-                            let picture = Some((number, 0.0));
+                            let own = self.pictures[number as usize].size();
+                            // In pixels until `chars` knows the room.
+                            let (width, height) = picture::shown(own, *width, *height);
+                            let picture = Some((number, width as f32, height as f32));
                             let style = Style { picture, ..style };
                             out.push(Char { code: 0, style });
                         }

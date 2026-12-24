@@ -829,6 +829,8 @@ impl Parser<'_> {
                     url: url.clone(),
                     title: title.clone(),
                     alt: nested()?,
+                    width: None,
+                    height: None,
                 },
                 Kind::SoftBreak => Inline::SoftBreak,
                 Kind::HardBreak => Inline::HardBreak,

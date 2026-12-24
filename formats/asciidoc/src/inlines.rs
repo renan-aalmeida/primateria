@@ -2,7 +2,7 @@
 //! this reads it once from left to right with the same rules for what opens
 //! and closes a mark.
 
-use primateria_core::{entities, Inline, Result};
+use primateria_core::{entities, picture::pixels, Inline, Result};
 
 use crate::blocks::{attributes, join, name_reference, Parser};
 
@@ -627,7 +627,7 @@ impl Parser<'_> {
     ) -> Result<Inline> {
         let mut alt = Vec::new();
         let mut title = String::new();
-        let mut address = None;
+        let (mut address, mut width, mut height) = (None, None, None);
         for (at, (name, value)) in attributes(&inside.replace("\\]", "]"))
             .into_iter()
             .enumerate()
@@ -637,6 +637,10 @@ impl Parser<'_> {
                 Some("alt") => alt = self.parse(&value, depth + 1)?,
                 Some("title") if titled => title = decoded(&value),
                 Some("link") => address = Some(decoded(&value)),
+                None if at == 1 => width = pixels(&value),
+                Some("width") => width = pixels(&value),
+                None if at == 2 => height = pixels(&value),
+                Some("height") => height = pixels(&value),
                 _ => {}
             }
         }
@@ -648,7 +652,13 @@ impl Parser<'_> {
         {
             url = format!("{}/{url}", folder.trim_end_matches('/'));
         }
-        let image = Inline::Image { url, title, alt };
+        let image = Inline::Image {
+            url,
+            title,
+            alt,
+            width,
+            height,
+        };
         Ok(match address {
             Some(address) => link(address, vec![image], ""),
             None => image,

@@ -286,6 +286,8 @@ impl Registry {
             url,
             title: String::new(),
             alt: Vec::new(),
+            width: None,
+            height: None,
         };
         Ok(Document {
             blocks: vec![Block::Paragraph(vec![picture])],

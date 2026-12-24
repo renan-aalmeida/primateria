@@ -201,6 +201,8 @@ fn add_output(
                     url,
                     title: String::new(),
                     alt: alt.into_iter().collect(),
+                    width: None,
+                    height: None,
                 }]));
             } else if let Some(markdown) = has("text/markdown") {
                 blocks.extend(nested(&MarkdownDecoder, &markdown, ctx)?);

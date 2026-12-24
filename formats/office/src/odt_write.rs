@@ -5,25 +5,23 @@ use primateria_core::{
     Align, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Slot, Table,
 };
 
-use crate::media::{inches, is_data, plain_text, Media, KINDS};
+use crate::media::{inches, is_data, plain_text, Media, Size, KINDS};
 use crate::xml::escape;
 use crate::zip;
 
-/// Writes a LibreOffice text document with the style names the decoder,
-/// LibreOffice and pandoc read: headings as `text:h` at their outline level
-/// (`Heading 1`–`6`), quotes as `Quotations`, code blocks as `Preformatted
-/// Text` (a line break per line), inline code as `Source Text`, a thematic
-/// break as an empty `Horizontal Line` paragraph. Each list gets its own
-/// list style, numbered from its start or bulleted, so each restarts; a
-/// link's title becomes its `office:title`. A table has its header in
-/// `table:table-header-rows`, in the bold `Table Heading` style, and keeps
-/// merged cells, the alignment of columns, and rows of different lengths as they
-/// are. Spaces ODF would collapse (runs,
-/// a leading space) are written as `text:s`. A picture in a `data:` URL is
-/// kept as it is if it is PNG, JPEG, GIF, EMF or WMF, at 96 pixels an inch or
-/// smaller to fit the page, and is only its alt text otherwise. An image
-/// elsewhere becomes a link to its URL showing its alt text, as images are not
-/// fetched.
+/// Writes a LibreOffice text document with the style names the decoder, LibreOffice
+/// and pandoc read: headings as `text:h` at their outline level (`Heading 1`–`6`),
+/// quotes as `Quotations`, code blocks as `Preformatted Text` (a line break per
+/// line), inline code as `Source Text`, a thematic break as an empty `Horizontal
+/// Line` paragraph. Each list gets its own list style, numbered from its start or
+/// bulleted, so each restarts; a link's title becomes its `office:title`. A table
+/// has its header in `table:table-header-rows`, in the bold `Table Heading` style,
+/// and keeps merged cells, the alignment of columns, and rows of different lengths
+/// as they are. Spaces ODF would collapse (runs, a leading space) are written as
+/// `text:s`. A picture in a `data:` URL is kept as it is if it is PNG, JPEG, GIF,
+/// EMF or WMF, at the size the document says, or else 96 pixels an inch, or smaller
+/// to fit the page, and is only its alt text otherwise. An image elsewhere becomes
+/// a link to its URL showing its alt text, as images are not fetched.
 ///
 /// Errors: `WouldLoseData` for a control character XML cannot hold, or
 /// lists nested deeper than ODF's ten levels.
@@ -403,20 +401,35 @@ impl Writer {
                     title,
                     content,
                 } => self.link(url, title, content, format)?,
-                Inline::Image { url, title, alt } if is_data(url) => {
-                    self.picture(url, title, alt, format)?
-                }
-                Inline::Image { url, title, alt } if alt.is_empty() => {
+                Inline::Image {
+                    url,
+                    title,
+                    alt,
+                    width,
+                    height,
+                } if is_data(url) => self.picture(url, title, alt, (*width, *height), format)?,
+                Inline::Image {
+                    url, title, alt, ..
+                } if alt.is_empty() => {
                     self.link(url, title, &[Inline::Text(url.clone())], format)?
                 }
-                Inline::Image { url, title, alt } => self.link(url, title, alt, format)?,
+                Inline::Image {
+                    url, title, alt, ..
+                } => self.link(url, title, alt, format)?,
                 _ => return Err(Error::UnsupportedFeature("odt: unknown inline")),
             }
         }
         Ok(())
     }
 
-    fn picture(&mut self, url: &str, title: &str, alt: &[Inline], format: Format) -> Result<()> {
+    fn picture(
+        &mut self,
+        url: &str,
+        title: &str,
+        alt: &[Inline],
+        size: Size,
+        format: Format,
+    ) -> Result<()> {
         let Some(file) = self.media.add(url, &KINDS) else {
             return self.inlines(alt, format);
         };
@@ -427,7 +440,7 @@ impl Writer {
             (1, _) => 6.5 - indent - quote,
             (columns, _) => 6.5 / columns as f64,
         };
-        let (width, height) = inches(file.size, room.max(0.1));
+        let (width, height) = inches(file.size, size, room.max(0.1));
         self.pictures += 1;
         self.body.push_str(&format!(
             "<draw:frame draw:name=\"Image{}\" text:anchor-type=\"as-char\" svg:width=\"{width:.4}in\" \

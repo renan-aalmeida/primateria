@@ -38,18 +38,18 @@ fn font(style: Style) -> usize {
 /// several shows each of them, and a flag its two letters. Bold and italic are drawn from
 /// the same glyphs.
 ///
-/// Headings are larger and bold, quotes have a bar beside them, code is on
-/// gray, tables have a grid. A heading, and a table's header row, stay on the
-/// page of what follows. A table too wide for the page gets smaller text, down to
-/// 4 points; after that, as in lines of code, words are split. Links can be
-/// clicked.
+/// Headings are larger and bold, quotes have a bar beside them, code is on gray,
+/// tables have a grid with their merged cells and the alignment of their columns. A
+/// heading, and a table's header row, stay on the page of what follows. A table too
+/// wide for the page gets smaller text, down to 4 points; after that, as in lines
+/// of code, words are split. Links can be clicked.
 ///
-/// A PNG or JPEG picture in a `data:` URL stands in its line of text, at 96 pixels
-/// an inch or smaller to fit; a JPEG file is not compressed again. Pictures of
-/// other kinds are only their alternative text. An image elsewhere becomes a link
-/// to its address showing its alternative text, as images are not fetched. A
-/// document that is only a picture has a page without margins, on its side if the
-/// picture is wide, with the picture in the middle.
+/// A PNG or JPEG picture in a `data:` URL stands in its line of text, at the size
+/// the document says, or else 96 pixels an inch, or smaller to fit; a JPEG file is
+/// not compressed again. Pictures of other kinds are only their alternative text.
+/// An image elsewhere becomes a link to its address showing its alternative text,
+/// as images are not fetched. A document that is only a picture has a page without
+/// margins, on its side if the picture is wide, with the picture in the middle.
 ///
 /// Left out are the titles of links and images, the alternative text of the
 /// pictures shown, and the language of code.
@@ -63,8 +63,8 @@ impl Encoder for PdfEncoder {
     /// `ClassMismatch` unless a document. Options are ignored.
     fn encode(&self, obj: &Object<'_>, _opts: &EncodeOptions) -> Result<Vec<u8>> {
         let blocks = &obj.document()?.blocks;
-        if let Some(picture) = only_picture(blocks) {
-            return Ok(picture_page(&picture));
+        if let Some((picture, size)) = only_picture(blocks) {
+            return Ok(picture_page(&picture, size));
         }
         let mut set = Typesetter::default();
         set.document(blocks)?;
@@ -116,7 +116,7 @@ impl Encoder for PdfEncoder {
         }
         own.write(&mut file);
         for (i, page) in pages.iter().enumerate() {
-            let links = annotations(page, first_link, &set.pictures);
+            let links = annotations(page, first_link);
             file.object(
                 format!(
                     "<< /Type /Page /Parent 2 0 R /Contents {} 0 R{links} >>",
@@ -283,21 +283,25 @@ impl Own {
     }
 }
 
-/// The picture that is all there is in a document.
-fn only_picture(blocks: &[Block]) -> Option<Picture> {
+/// The picture that is all there is in a document, and its size in pixels.
+fn only_picture(blocks: &[Block]) -> Option<(Picture, (u32, u32))> {
     let [Block::Paragraph(content)] = blocks else {
         return None;
     };
-    let [Inline::Image { url, .. }] = content.as_slice() else {
+    let [Inline::Image {
+        url, width, height, ..
+    }] = content.as_slice()
+    else {
         return None;
     };
-    Picture::read(&picture::from_url(url)?)
+    let picture = Picture::read(&picture::from_url(url)?)?;
+    let size = picture::shown(picture.size(), *width, *height);
+    Some((picture, size))
 }
 
 /// A file with `picture` in the middle of its page, which lies on its side for a wide
 /// one.
-fn picture_page(picture: &Picture) -> Vec<u8> {
-    let (across, down) = picture.size();
+fn picture_page(picture: &Picture, (across, down): (u32, u32)) -> Vec<u8> {
     let (wide, high) = match across > down {
         true => (PAGE.1, PAGE.0),
         false => PAGE,
@@ -385,22 +389,15 @@ fn address(url: &str) -> Vec<u8> {
     out
 }
 
-/// The height of a run's picture; `None` for text.
-fn picture_height(run: &Run, pictures: &[Picture]) -> Option<f64> {
-    let (number, _) = run.style.picture?;
-    let (across, down) = pictures[number as usize].size();
-    Some(run.width * f64::from(down) / f64::from(across))
-}
-
-fn annotations(page: &[Placed], first_link: usize, pictures: &[Picture]) -> String {
+fn annotations(page: &[Placed], first_link: usize) -> String {
     let mut out = String::new();
     for (top, row) in page {
         for run in &row.runs {
             let Some(link) = run.style.link else { continue };
             let foot = PAGE.1 - top - run.foot;
             let left = MARGIN + run.x;
-            let (below, above) = match picture_height(run, pictures) {
-                Some(height) => (0.0, height),
+            let (below, above) = match run.style.picture {
+                Some((.., height)) => (0.0, f64::from(height) * run.size),
                 None => (0.25 * run.size, 0.8 * run.size),
             };
             out += &format!(
@@ -471,9 +468,10 @@ fn content(page: &[Placed], pictures: &[Picture], own: &Own) -> Vec<u8> {
     out.extend(b"0 g\n");
     for (top, run) in runs {
         let (x, y) = (MARGIN + run.x, PAGE.1 - top - run.foot);
-        if let (Some((i, _)), Some(height)) = (run.style.picture, picture_height(run, pictures)) {
+        if let Some((i, _, height)) = run.style.picture {
             // No side is nothing, which has no matrix.
-            let (width, height) = (run.width.max(0.1), height.max(0.1));
+            let height = (f64::from(height) * run.size).max(0.1);
+            let width = run.width.max(0.1);
             let matrix = pictures[i as usize].matrix(x, y, width, height);
             let matrix = matrix.map(number).join(" ");
             out.extend(format!("q {matrix} cm /I{i} Do Q\n").bytes());

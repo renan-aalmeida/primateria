@@ -3,27 +3,29 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use primateria_core::picture::Jpeg;
 use primateria_core::table::TableBuilder;
 use primateria_core::{
     picture, Align, Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
 };
 
 use crate::docx::{drop_look, inlines, linked, Builder, Link, Piece, TableReader, MONOSPACE};
+use crate::media::{cropped, extent, Size};
 use crate::xml::{attr, Token, Tokens};
 use crate::zip::Archive;
 
-/// Decodes the text of the slides, in order, hidden ones too: a slide's title
-/// is a level 1 heading (a slide without one starts after a thematic break),
-/// its bulleted and numbered paragraphs are lists, nested by their level, as
-/// the slide, its layout and its master say; other text is paragraphs, and code
-/// where all of it is in a monospace font. Bold, italic and code text,
-/// hyperlinks to external targets and line breaks are kept. The first row of a
-/// table is a header when the table's look says so; merged cells, and the
-/// alignment that all the paragraphs of a column have, are kept. Text comes in the order of
-/// the slide's shapes, which is what a screen reader says. A picture is a
-/// paragraph of its own, a `data:` URL with its description. Left out: speaker
-/// notes, slide numbers, dates and footers, charts, SmartArt, and the pictures of
-/// backgrounds and layouts.
+/// Decodes the text of the slides, in order, hidden ones too: a slide's title is a
+/// level 1 heading (a slide without one starts after a thematic break), its
+/// bulleted and numbered paragraphs are lists, nested by their level, as the slide,
+/// its layout and its master say; other text is paragraphs, and code where all of
+/// it is in a monospace font. Bold, italic and code text, hyperlinks to external
+/// targets and line breaks are kept. The first row of a table is a header when the
+/// table's look says so; merged cells, and the alignment that all the paragraphs of
+/// a column have, are kept. Text comes in the order of the slide's shapes, which is
+/// what a screen reader says. A picture is a paragraph of its own, a `data:` URL
+/// with its description and size, but for the size of a cropped one, which comes
+/// whole. Left out: speaker notes, slide numbers, dates and footers, charts,
+/// SmartArt, and the pictures of backgrounds and layouts.
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; `LimitExceeded("data nodes")` for more covered table cells in a slide
@@ -144,10 +146,19 @@ impl<'a> Package<'a> {
         })
     }
 
-    /// The address of a picture: that of the one at `path`, as a `data:` URL, or
-    /// `None` when there is none or it is of no known kind.
-    pub(crate) fn picture(&mut self, path: &str) -> Result<Option<String>> {
-        Ok(self.part(path)?.and_then(|bytes| picture::to_url(&bytes)))
+    /// The picture at `path`, as a `data:` URL, or `None` when there is none or it is
+    /// of no known kind. `size` is what the document says of it, and comes back as that
+    /// of the picture upright: these programs do not turn a JPEG file.
+    pub(crate) fn picture(&mut self, path: &str, size: Size) -> Result<Option<(String, Size)>> {
+        let Some(bytes) = self.part(path)? else {
+            return Ok(None);
+        };
+        let on_its_side = || Jpeg::read(&bytes).is_some_and(|jpeg| jpeg.orientation >= 5);
+        let size = match size != Size::default() && on_its_side() {
+            true => (size.1, size.0),
+            false => size,
+        };
+        Ok(picture::to_url(&bytes).map(|url| (url, size)))
     }
 
     /// `picture` of what a part refers to as `id`, which may be elsewhere.
@@ -155,10 +166,11 @@ impl<'a> Package<'a> {
         &mut self,
         id: &str,
         rels: &Relationships,
-    ) -> Result<Option<String>> {
+        size: Size,
+    ) -> Result<Option<(String, Size)>> {
         match rels.get(id) {
-            Some(part) if part.external => Ok(Some(part.target.clone())),
-            Some(part) => self.picture(&part.target),
+            Some(part) if part.external => Ok(Some((part.target.clone(), size))),
+            Some(part) => self.picture(&part.target, size),
             None => Ok(None),
         }
     }
@@ -416,6 +428,16 @@ struct Format {
     link: Option<Link>,
 }
 
+/// A picture on a slide.
+#[derive(Default)]
+struct Picture {
+    /// That of its file.
+    id: String,
+    alt: String,
+    size: Size,
+    crop: bool,
+}
+
 /// Ends a cell of a table, `covered` by another or not.
 fn end_cell(
     table: &mut TableReader,
@@ -452,8 +474,12 @@ fn walk(
     let mut table = TableReader::default();
     // What covers the current cell.
     let mut merged: Option<fn(&mut TableBuilder)> = None;
-    // The description of the picture being read.
-    let mut described: Option<String> = None;
+    // The picture being read.
+    let mut picture: Option<Picture> = None;
+    // How much larger what is in each open group is than it says, and the size of the
+    // latest group.
+    let mut scales: Vec<(f64, f64)> = Vec::new();
+    let mut group = Size::default();
     while let Some(token) = tokens.next_token()? {
         // The older stand-in for what comes before it.
         match token {
@@ -476,28 +502,84 @@ fn walk(
                 place = Placeholder::default();
                 levels = vec![Levels::default()];
                 lists.end(&mut out);
-                described = (name == "p:pic").then(String::new);
+                picture = (name == "p:pic").then(Picture::default);
                 format = Format::default();
             }
-            Token::End("p:pic") => described = None,
-            Token::Start {
-                name: "p:cNvPr",
-                attrs,
-                ..
-            } if described.is_some() => {
-                described = attr(attrs, "descr").map(|descr| descr.into_owned());
-                described.get_or_insert_default();
+            Token::End("p:pic") => {
+                let Some(Picture {
+                    id,
+                    alt,
+                    size,
+                    crop,
+                }) = picture.take()
+                else {
+                    continue;
+                };
+                let scale = scales.last().copied().unwrap_or((1.0, 1.0));
+                let scaled = |side: Option<u32>, by: f64| {
+                    let side = (f64::from(side?) * by).round() as u32;
+                    Some(side).filter(|&side| side > 0)
+                };
+                let size = match crop {
+                    true => Size::default(),
+                    false => (scaled(size.0, scale.0), scaled(size.1, scale.1)),
+                };
+                if let Some((url, size)) = package.related_picture(&id, rels, size)? {
+                    let link = format.link.take();
+                    out.text(vec![Piece::Picture {
+                        url,
+                        alt,
+                        link,
+                        size,
+                    }]);
+                }
             }
             Token::Start {
-                name: "a:blip",
+                name: "p:grpSp",
+                self_closing: false,
+                ..
+            } => {
+                scales.push(scales.last().copied().unwrap_or((1.0, 1.0)));
+                group = Size::default();
+            }
+            Token::End("p:grpSp") => {
+                scales.pop();
+            }
+            Token::Start {
+                name: "a:ext",
                 attrs,
                 ..
-            } if described.is_some() => {
-                let id = attr(attrs, "r:embed").or_else(|| attr(attrs, "r:link"));
-                if let Some(url) = package.related_picture(&id.unwrap_or_default(), rels)? {
-                    let alt = described.take().unwrap_or_default();
-                    let link = format.link.take();
-                    out.text(vec![Piece::Picture { url, alt, link }]);
+            } if attr(attrs, "cx").is_some() => match &mut picture {
+                Some(picture) => picture.size = extent(attrs),
+                None => group = extent(attrs),
+            },
+            Token::Start {
+                name: "a:chExt",
+                attrs,
+                ..
+            } => {
+                let by = |outer: Option<u32>, inner: Option<u32>| match (outer, inner) {
+                    (Some(outer), Some(inner)) => f64::from(outer) / f64::from(inner),
+                    _ => 1.0,
+                };
+                let inner = extent(attrs);
+                if let Some(scale) = scales.last_mut() {
+                    scale.0 *= by(group.0, inner.0);
+                    scale.1 *= by(group.1, inner.1);
+                }
+            }
+            Token::Start { name, attrs, .. }
+                if picture.is_some() && matches!(name, "p:cNvPr" | "a:blip" | "a:srcRect") =>
+            {
+                let picture = picture.get_or_insert_default();
+                let value = |name| attr(attrs, name).map(|value| value.into_owned());
+                match name {
+                    "p:cNvPr" => picture.alt = value("descr").unwrap_or_default(),
+                    "a:blip" => {
+                        let id = value("r:embed").or_else(|| value("r:link"));
+                        picture.id = id.unwrap_or_default();
+                    }
+                    _ => picture.crop = cropped(attrs, ["l", "t", "r", "b"]),
                 }
             }
             Token::Start {

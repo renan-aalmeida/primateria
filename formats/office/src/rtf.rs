@@ -14,14 +14,14 @@ use crate::edges::{Cover, Layout, Rows};
 use crate::numbering::{Level, Numbering};
 use crate::pptx::Lists;
 
-/// Decodes the body text, as the DOCX decoder does: headings by style (`heading
-/// 1` to `6`, `Title`) or outline level, quotes and code by style, lists (Word's
+/// Decodes the body text, as the DOCX decoder does: headings by style (`heading 1`
+/// to `6`, `Title`) or outline level, quotes and code by style, lists (Word's
 /// tables of lists, or the older ones WordPad writes), tables with their merged
 /// cells and the alignment that all the paragraphs of a column have, bold, italic,
-/// code (a monospace font), links, line breaks and tabs; an empty paragraph with
-/// a line below it is a thematic break. Text comes from Unicode escapes, or from
-/// the single-byte code page of its font or of the file. Left out: hidden and
-/// deleted text, headers, footers, footnotes, comments, pictures and text boxes.
+/// code (a monospace font), links, line breaks and tabs; an empty paragraph with a
+/// line below it is a thematic break. Text comes from Unicode escapes, or from the
+/// single-byte code page of its font or of the file. Left out: hidden and deleted
+/// text, headers, footers, footnotes, comments, pictures and text boxes.
 ///
 /// Errors: `Corrupt("rtf: ...")` for a damaged file; `UnsupportedFeature` for
 /// text in a multi-byte code page (Chinese, Japanese, Korean) with no Unicode

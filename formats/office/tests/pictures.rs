@@ -2,7 +2,7 @@
 //! a PNG and a JPEG picture, `*-pictures-libreoffice.*` are LibreOffice's of those;
 //! `docx-pictures.docx` has what Word writes (see `make_fixtures.py`).
 
-use primateria_core::picture::{from_url, kind, size, to_url};
+use primateria_core::picture::{each_image, from_url, kind, size, to_url};
 use primateria_core::{
     Block, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline, Limits, Object,
     Table,
@@ -43,6 +43,8 @@ fn image(url: &str, alt: &str) -> Inline {
         } else {
             vec![text(alt)]
         },
+        width: None,
+        height: None,
     }
 }
 
@@ -62,8 +64,24 @@ fn png(width: u32, height: u32) -> String {
     to_url(&bytes).unwrap()
 }
 
-/// Each picture's place among the blocks, kind, size and description.
-fn shown(blocks: &[Block]) -> Vec<(usize, &'static str, (u32, u32), String)> {
+/// The width and height that a document says a picture has.
+type Said = (Option<u32>, Option<u32>);
+
+/// `blocks` with every picture said to have this size.
+fn sized(mut blocks: Vec<Block>, said: Said) -> Vec<Block> {
+    each_image(&mut blocks, &mut |image| {
+        if let Inline::Image { width, height, .. } = image {
+            (*width, *height) = said;
+        }
+        Ok(())
+    })
+    .unwrap();
+    blocks
+}
+
+/// Each picture's place among the blocks, kind, the size that its document says, and
+/// description.
+fn shown(blocks: &[Block]) -> Vec<(usize, &'static str, Said, String)> {
     let mut out = Vec::new();
     for (at, block) in blocks.iter().enumerate() {
         let Block::Paragraph(content) = block else {
@@ -77,13 +95,21 @@ fn shown(blocks: &[Block]) -> Vec<(usize, &'static str, (u32, u32), String)> {
                 }
                 inline => inline,
             };
-            if let Inline::Image { url, alt, .. } = inline {
+            if let Inline::Image {
+                url,
+                alt,
+                width,
+                height,
+                ..
+            } = inline
+            {
                 let bytes = from_url(url).unwrap();
                 let alt = match alt.as_slice() {
                     [Inline::Text(alt)] => alt.clone(),
                     alt => format!("{alt:?}"),
                 };
-                out.push((at, kind(&bytes).unwrap(), size(&bytes).unwrap(), alt));
+                assert!(size(&bytes).is_some());
+                out.push((at, kind(&bytes).unwrap(), (*width, *height), alt));
             }
         }
     }
@@ -93,9 +119,9 @@ fn shown(blocks: &[Block]) -> Vec<(usize, &'static str, (u32, u32), String)> {
 #[test]
 fn text_documents_of_other_programs() {
     let expected = [
-        (1, "png", (24, 16), "Red & blue: “é”".to_owned()),
-        (2, "jpeg", (16, 16), "green".to_owned()),
-        (3, "png", (24, 16), "linked".to_owned()),
+        (1, "png", (Some(32), Some(21)), "Red & blue: “é”".to_owned()),
+        (2, "jpeg", (Some(21), Some(21)), "green".to_owned()),
+        (3, "png", (Some(32), Some(21)), "linked".to_owned()),
     ];
     let docx = include_bytes!("fixtures/docx-pictures-libreoffice.docx");
     assert_eq!(shown(&read(&DocxDecoder, docx)), expected);
@@ -106,8 +132,8 @@ fn text_documents_of_other_programs() {
 #[test]
 fn slides_of_other_programs() {
     let expected = [
-        (1, "png", (24, 16), "red.png".to_owned()),
-        (5, "jpeg", (16, 16), "green.jpeg".to_owned()),
+        (1, "png", (Some(453), Some(303)), "red.png".to_owned()),
+        (5, "jpeg", (Some(407), Some(407)), "green.jpeg".to_owned()),
     ];
     let pptx = include_bytes!("fixtures/pptx-pictures-pandoc.pptx");
     let odp = include_bytes!("fixtures/odp-pictures-libreoffice.odp");
@@ -144,7 +170,8 @@ fn a_word_document() {
         vec![image("https://example.com/red.png", "elsewhere")],
         vec![text("Missing: nothing")],
     ];
-    assert_eq!(read, paragraphs.map(Block::Paragraph));
+    let paragraphs = paragraphs.map(Block::Paragraph).to_vec();
+    assert_eq!(read, sized(paragraphs, (Some(2), Some(1))));
 }
 
 /// Pictures wherever inlines go.
@@ -185,9 +212,37 @@ fn pictures_come_back_as_they_were() {
         (&OdtEncoder, &OdtDecoder),
         (&EpubEncoder, &EpubDecoder),
     ];
+    // Not in its proportions.
+    let document = sized(everywhere(), (Some(120), Some(45)));
     for (encoder, decoder) in formats {
-        assert_eq!(read(decoder, &write(encoder, everywhere())), everywhere());
+        let back = read(decoder, &write(encoder, document.clone()));
+        assert_eq!(back, document);
     }
+}
+
+#[test]
+fn the_size_a_document_says_still_fits_its_place() {
+    let one = |said| {
+        let paragraph = Block::Paragraph(vec![text("a "), image(&png(20, 10), "b")]);
+        sized(vec![paragraph], said)
+    };
+    let cases = [
+        ((Some(192), None), "2.0000in", "1.0000in"),
+        ((None, Some(192)), "4.0000in", "2.0000in"),
+        ((Some(1300), Some(200)), "6.5000in", "1.0000in"),
+    ];
+    for (said, width, height) in cases {
+        let (content, _) = part(&write(&OdtEncoder, one(said)), "content.xml");
+        let expected = format!("svg:width=\"{width}\" svg:height=\"{height}\"");
+        assert!(content.contains(&expected), "{expected}");
+    }
+    let rtf = String::from_utf8(write(&RtfEncoder, one((Some(100), None)))).unwrap();
+    assert!(rtf.contains("\\picw20\\pich10\\picwgoal1500\\pichgoal750"));
+    let (page, _) = part(
+        &write(&EpubEncoder, one((Some(100), None))),
+        "EPUB/text/ch001.xhtml",
+    );
+    assert!(page.contains(" alt=\"b\" width=\"100\" />"), "{page}");
 }
 
 /// The part `name` of a package, and the names of all.

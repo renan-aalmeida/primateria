@@ -105,9 +105,9 @@ fn block_text(block: &Block, place: Place) -> Result<String> {
     };
     Ok(match block {
         Block::Paragraph(content) => match &content[..] {
-            [Inline::Image { url, title, alt }] if title.is_empty() && !url.is_empty() => {
+            [picture @ Inline::Image { url, title, .. }] if title.is_empty() && !url.is_empty() => {
                 let mut out = String::from("image::");
-                image(url, title, alt, "", How::default(), &mut out);
+                image(picture, "", "", How::default(), &mut out);
                 out
             }
             _ => text(
@@ -414,9 +414,9 @@ fn inlines(content: &[Inline], how: How, out: &mut String) -> Result<()> {
                     out.push_str(url.strip_prefix("mailto:").unwrap_or(url));
                 }
             }
-            Inline::Image { url, title, alt } if !url.is_empty() => {
+            Inline::Image { url, .. } if !url.is_empty() => {
                 out.push_str("image:");
-                image(url, title, alt, "", how, out);
+                image(inline, "", "", how, out);
             }
             Inline::Image { alt, .. } => inlines(alt, how, out)?,
             Inline::SoftBreak | Inline::HardBreak => {
@@ -521,16 +521,10 @@ fn link(url: &str, title: &str, content: &[Inline], how: How, out: &mut String) 
         }
         return Ok(());
     }
-    if let [Inline::Image {
-        url: source,
-        title: own,
-        alt,
-    }] = content
-    {
-        if !source.is_empty() {
-            let title = if own.is_empty() { title } else { own };
+    if let [picture] = content {
+        if is_image(picture) {
             out.push_str("image:");
-            image(source, title, alt, url, how, out);
+            image(picture, title, url, how, out);
             return Ok(());
         }
     }
@@ -570,7 +564,19 @@ fn link(url: &str, title: &str, content: &[Inline], how: How, out: &mut String) 
 }
 
 /// What comes after `image:`.
-fn image(url: &str, title: &str, alt: &[Inline], link: &str, how: How, out: &mut String) {
+/// What comes after `image:` for an image, in a link to `link` with `title`.
+fn image(image: &Inline, title: &str, link: &str, how: How, out: &mut String) {
+    let Inline::Image {
+        url,
+        title: own,
+        alt,
+        width,
+        height,
+    } = image
+    else {
+        return;
+    };
+    let title = if own.is_empty() { title } else { own };
     let inside = How {
         brackets: true,
         values: true,
@@ -591,6 +597,11 @@ fn image(url: &str, title: &str, alt: &[Inline], link: &str, how: How, out: &mut
     let mut inner = String::new();
     escape(plain(alt).trim(), inside, Some('['), &mut inner);
     out.push_str(&inner);
+    for (name, side) in [("width", width), ("height", height)] {
+        if let Some(side) = side {
+            out.push_str(&format!(",{name}={side}"));
+        }
+    }
     value("title", title, inside, out);
     value(
         "link",

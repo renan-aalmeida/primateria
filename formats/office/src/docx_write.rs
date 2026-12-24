@@ -3,23 +3,23 @@
 use primateria_core::table::parts;
 use primateria_core::{Align, Block, EncodeOptions, Encoder, Error, Inline, Object, Result, Table};
 
-use crate::media::{inches, is_data, plain_text, Media, KINDS};
+use crate::media::{inches, is_data, plain_text, Media, Size, KINDS};
 use crate::xml::escape;
 use crate::zip;
 
-/// Writes a Word document with the styles the decoder reads back: headings
-/// as `heading 1`–`6`, quotes as `Quote`, code blocks as `Source Code`,
-/// inline code as `Verbatim Char`, the names pandoc uses too. Lists are
-/// Word numbering (bullets, or decimals from the list's start), one
-/// numbering per list so each restarts; a link's title becomes its tooltip;
-/// a thematic break is an empty paragraph with a bottom border. A table is a
-/// Word table in pandoc's `Table` style, full width with equal columns and a
-/// grid, with its merged cells and the alignment of its columns; a header row repeats on each page and is bold through the style.
-/// Two tables in a row get an empty paragraph between them, which Word would
-/// otherwise merge, and so does a table that ends the document. A picture in
-/// a `data:` URL is kept as it is if it is PNG, JPEG, GIF, EMF or WMF, at 96
-/// pixels an inch or smaller to fit the page, and is only its alt text
-/// otherwise. An image elsewhere becomes a link to its URL showing its alt
+/// Writes a Word document with the styles the decoder reads back: headings as
+/// `heading 1`–`6`, quotes as `Quote`, code blocks as `Source Code`, inline code as
+/// `Verbatim Char`, the names pandoc uses too. Lists are Word numbering (bullets,
+/// or decimals from the list's start), one numbering per list so each restarts; a
+/// link's title becomes its tooltip; a thematic break is an empty paragraph with a
+/// bottom border. A table is a Word table in pandoc's `Table` style, full width
+/// with equal columns and a grid, with its merged cells and the alignment of its
+/// columns; a header row repeats on each page and is bold through the style. Two
+/// tables in a row get an empty paragraph between them, which Word would otherwise
+/// merge, and so does a table that ends the document. A picture in a `data:` URL is
+/// kept as it is if it is PNG, JPEG, GIF, EMF or WMF, at the size the document
+/// says, or else 96 pixels an inch, or smaller to fit the page, and is only its alt
+/// text otherwise. An image elsewhere becomes a link to its URL showing its alt
 /// text, as images are not fetched.
 ///
 /// Errors: `WouldLoseData` for a control character XML cannot hold, or
@@ -466,24 +466,39 @@ impl Writer {
                     title,
                     content,
                 } => self.link(url, title, content, format)?,
-                Inline::Image { url, title, alt } if is_data(url) => {
-                    self.picture(url, title, alt, format)?
-                }
-                Inline::Image { url, title, alt } if alt.is_empty() => {
+                Inline::Image {
+                    url,
+                    title,
+                    alt,
+                    width,
+                    height,
+                } if is_data(url) => self.picture(url, title, alt, (*width, *height), format)?,
+                Inline::Image {
+                    url, title, alt, ..
+                } if alt.is_empty() => {
                     self.link(url, title, &[Inline::Text(url.clone())], format)?
                 }
-                Inline::Image { url, title, alt } => self.link(url, title, alt, format)?,
+                Inline::Image {
+                    url, title, alt, ..
+                } => self.link(url, title, alt, format)?,
                 _ => return Err(Error::UnsupportedFeature("docx: unknown inline")),
             }
         }
         Ok(())
     }
 
-    fn picture(&mut self, url: &str, title: &str, alt: &[Inline], format: Format) -> Result<()> {
+    fn picture(
+        &mut self,
+        url: &str,
+        title: &str,
+        alt: &[Inline],
+        size: Size,
+        format: Format,
+    ) -> Result<()> {
         let Some(file) = self.media.add(url, &KINDS) else {
             return self.inlines(alt, format);
         };
-        let (width, height) = inches(file.size, self.room);
+        let (width, height) = inches(file.size, size, self.room);
         // English metric units, 914400 an inch.
         let emu = |inches: f64| ((inches * 914_400.0) as u64).max(1);
         let (cx, cy) = (emu(width), emu(height));

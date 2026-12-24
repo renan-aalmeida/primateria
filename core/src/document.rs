@@ -202,6 +202,12 @@ pub enum Inline {
         title: String,
         /// The alternative text.
         alt: Vec<Inline>,
+        /// The width it is shown at, in 1/96 of an inch; `None` when the source does
+        /// not say. It is that of the picture upright, whatever a JPEG file says of
+        /// how to turn it.
+        width: Option<u32>,
+        /// The height, likewise.
+        height: Option<u32>,
     },
     /// A line ending inside a paragraph.
     SoftBreak,

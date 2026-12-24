@@ -375,6 +375,8 @@ fn picture(width: u32, height: u32) -> Inline {
         url: to_url(&png.unwrap()).unwrap(),
         title: String::new(),
         alt: vec![Inline::Text("described".to_owned())],
+        width: None,
+        height: None,
     }
 }
 
@@ -443,11 +445,37 @@ fn large_pictures_fit() {
 }
 
 #[test]
+fn pictures_have_the_size_their_document_says() {
+    let sized = |across, down| {
+        let mut picture = picture(40, 20);
+        if let Inline::Image { width, height, .. } = &mut picture {
+            (*width, *height) = (across, down);
+        }
+        Block::Paragraph(vec![picture])
+    };
+    let blocks = vec![
+        sized(Some(100), None),
+        sized(None, Some(40)),
+        sized(Some(40), Some(100)),
+        sized(Some(10_000), Some(100)),
+    ];
+    let content = drawn(&write(&document(blocks)).unwrap());
+    for size in ["75 0 0 37.5", "60 0 0 30", "30 0 0 75", "451.28 0 0 4.51"] {
+        assert!(content.contains(&format!("q {size} ")), "{size}: {content}");
+    }
+    let alone = write(&document(vec![sized(Some(100), None)])).unwrap();
+    let alone = String::from_utf8_lossy(&alone).into_owned();
+    assert!(alone.contains("q 75 0 0 37.5 "), "{alone}");
+}
+
+#[test]
 fn what_cannot_be_shown_is_its_description() {
     let image = |url: &str| Inline::Image {
         url: url.to_owned(),
         title: String::new(),
         alt: vec![Inline::Text("described".to_owned())],
+        width: None,
+        height: None,
     };
     for url in [
         "data:image/png;base64,iVBORw0KGgo=",

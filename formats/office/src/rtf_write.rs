@@ -6,19 +6,18 @@ use primateria_core::{
 };
 
 use crate::docx_write::{Context, LEVELS};
-use crate::media::{inches, is_data, plain_text};
+use crate::media::{inches, is_data, plain_text, Size};
 
-/// Writes an RTF document with the styles `DocxEncoder` uses, which
-/// `RtfDecoder` reads back: headings, quotes, code, lists that each count from
-/// their own start, links with their titles as tooltips, a paragraph with a line
-/// below as a thematic break, and tables with a grid, full width with equal
-/// columns, the header row in bold and repeated on each page, with their merged
-/// cells and the alignment of their columns. A picture in a
-/// `data:` URL is kept as it is if it is PNG or JPEG, at 96 pixels an inch or
-/// smaller to fit the page, and is only its alt text otherwise. An image
-/// elsewhere becomes a link to its URL showing its alt text. All characters
-/// beyond ASCII are Unicode escapes, so the text is the same in any reader's
-/// code page.
+/// Writes an RTF document with the styles `DocxEncoder` uses, which `RtfDecoder`
+/// reads back: headings, quotes, code, lists that each count from their own start,
+/// links with their titles as tooltips, a paragraph with a line below as a thematic
+/// break, and tables with a grid, full width with equal columns, the header row in
+/// bold and repeated on each page, with their merged cells and the alignment of
+/// their columns. A picture in a `data:` URL is kept as it is if it is PNG or JPEG,
+/// at the size the document says, or else 96 pixels an inch, or smaller to fit the
+/// page, and is only its alt text otherwise. An image elsewhere becomes a link to
+/// its URL showing its alt text. All characters beyond ASCII are Unicode escapes,
+/// so the text is the same in any reader's code page.
 ///
 /// Errors: `WouldLoseData` for a control character, or lists nested deeper than
 /// Word's nine levels.
@@ -324,20 +323,28 @@ impl Writer {
                     title,
                     content,
                 } => self.link(url, title, content, in_link)?,
-                Inline::Image { url, alt, .. } if is_data(url) => {
-                    self.picture(url, alt, in_link)?;
-                }
-                Inline::Image { url, title, alt } if alt.is_empty() => {
+                Inline::Image {
+                    url,
+                    alt,
+                    width,
+                    height,
+                    ..
+                } if is_data(url) => self.picture(url, alt, (*width, *height), in_link)?,
+                Inline::Image {
+                    url, title, alt, ..
+                } if alt.is_empty() => {
                     self.link(url, title, &[Inline::Text(url.clone())], in_link)?;
                 }
-                Inline::Image { url, title, alt } => self.link(url, title, alt, in_link)?,
+                Inline::Image {
+                    url, title, alt, ..
+                } => self.link(url, title, alt, in_link)?,
                 _ => return Err(Error::UnsupportedFeature("rtf: unknown inline")),
             }
         }
         Ok(())
     }
 
-    fn picture(&mut self, url: &str, alt: &[Inline], in_link: bool) -> Result<()> {
+    fn picture(&mut self, url: &str, alt: &[Inline], said: Size, in_link: bool) -> Result<()> {
         let bytes = picture::from_url(url).unwrap_or_default();
         let (kind, size) = (picture::kind(&bytes), picture::size(&bytes));
         let (Some(kind @ ("png" | "jpeg")), Some((width, height))) = (kind, size) else {
@@ -351,7 +358,7 @@ impl Writer {
             self.text(&description)?;
             self.body.push_str("}}}");
         }
-        let (across, down) = inches(size, self.room);
+        let (across, down) = inches(size, said, self.room);
         self.body.push_str(&format!(
             "\\{kind}blip\\picw{width}\\pich{height}\\picwgoal{:.0}\\pichgoal{:.0}",
             across * 1440.0,

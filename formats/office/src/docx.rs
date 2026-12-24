@@ -2,33 +2,34 @@
 
 use std::collections::HashMap;
 
+use primateria_core::picture::pixels;
 use primateria_core::table::TableBuilder;
 use primateria_core::{
     Align, Block, DecodeContext, Decoder, Document, Error, Inline, Limits, Object, Result,
 };
 
+use crate::media::{cropped, extent, Size};
 use crate::pptx::{Package, Relationships};
 use crate::xml::{attr, Token, Tokens};
 
-/// Decodes the main document's text: paragraphs; headings, quotes and code
-/// blocks by paragraph style (the style's name: `heading 1` to `heading 6`
-/// or `Title`; `Quote`, `Intense Quote` or `Block Text`; `Source Code`,
-/// `HTML Preformatted` or `Plain Text`; so translated style ids work; and
-/// LibreOffice's `Block Quotation` and `Preformatted Text`, in English or
-/// Brazilian Portuguese, since LibreOffice writes its interface's names);
-/// numbered and bulleted paragraphs as nested lists (ordered unless the
-/// level's format is `bullet`); bold, italic and code runs (a `Verbatim
-/// Char`, `HTML Code` or LibreOffice `Source Text` style, or a monospace
-/// font); hyperlinks to external
-/// targets; line breaks and tabs; a horizontal line (an empty paragraph with
-/// a bottom border, or a VML `hr` rule) as a thematic break; tables, a cell's
-/// paragraphs joined by line breaks, the first row a header when it repeats
-/// (`w:tblHeader`) or the table's look formats it (`w:tblLook` first row, as
-/// pandoc reads it), with merged cells (`w:gridSpan`, `w:vMerge`) and the
-/// alignment that all the paragraphs of a column have; a nested table's text
-/// runs into its cell. A picture is a `data:` URL with its description. Left out:
-/// headers, footers, footnotes, comments, text boxes, shapes and charts,
-/// deleted text and field codes (their displayed results stay).
+/// Decodes the main document's text: paragraphs; headings, quotes and code blocks
+/// by paragraph style (the style's name: `heading 1` to `heading 6` or `Title`;
+/// `Quote`, `Intense Quote` or `Block Text`; `Source Code`, `HTML Preformatted` or
+/// `Plain Text`; so translated style ids work; and LibreOffice's `Block Quotation`
+/// and `Preformatted Text`, in English or Brazilian Portuguese, since LibreOffice
+/// writes its interface's names); numbered and bulleted paragraphs as nested lists
+/// (ordered unless the level's format is `bullet`); bold, italic and code runs (a
+/// `Verbatim Char`, `HTML Code` or LibreOffice `Source Text` style, or a monospace
+/// font); hyperlinks to external targets; line breaks and tabs; a horizontal line
+/// (an empty paragraph with a bottom border, or a VML `hr` rule) as a thematic
+/// break; tables, a cell's paragraphs joined by line breaks, the first row a header
+/// when it repeats (`w:tblHeader`) or the table's look formats it (`w:tblLook`
+/// first row, as pandoc reads it), with merged cells (`w:gridSpan`, `w:vMerge`) and
+/// the alignment that all the paragraphs of a column have; a nested table's text
+/// runs into its cell. A picture is a `data:` URL with its description and size,
+/// but for the size of a cropped one, which comes whole. Left out: headers,
+/// footers, footnotes, comments, text boxes, shapes and charts, deleted text and
+/// field codes (their displayed results stay).
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; core's `check_data_depth` for list nesting;
@@ -327,10 +328,11 @@ pub(crate) enum Piece {
         url: String,
         alt: String,
         link: Option<Link>,
+        size: Size,
     },
 }
 
-pub(crate) fn image(url: String, alt: String) -> Inline {
+pub(crate) fn image(url: String, alt: String, size: Size) -> Inline {
     let alt = match alt.is_empty() {
         true => Vec::new(),
         false => vec![Inline::Text(alt)],
@@ -339,6 +341,8 @@ pub(crate) fn image(url: String, alt: String) -> Inline {
         url,
         title: String::new(),
         alt,
+        width: size.0,
+        height: size.1,
     }
 }
 
@@ -450,7 +454,9 @@ impl TableReader {
         let size = |piece: &Piece| match piece {
             Piece::Text { text, link: to, .. } => text.len() + link(to),
             Piece::Break { link: to } => link(to),
-            Piece::Picture { url, alt, link: to } => url.len() + alt.len() + link(to),
+            Piece::Picture {
+                url, alt, link: to, ..
+            } => url.len() + alt.len() + link(to),
         };
         let Cell { pieces, align } = std::mem::take(&mut self.cell);
         let size = 1 + pieces.iter().map(size).sum::<usize>() as u64;
@@ -690,6 +696,16 @@ impl Builder {
     }
 }
 
+/// The size in the `style` of a VML shape.
+fn shape_size(style: &str) -> Size {
+    let side = |name: &str| {
+        let mut rules = style.split(';').filter_map(|rule| rule.split_once(':'));
+        let (_, length) = rules.find(|(rule, _)| rule.trim() == name)?;
+        pixels(length)
+    };
+    (side("width"), side("height"))
+}
+
 /// Elements whose content is not body text.
 const SKIP: [&str; 12] = [
     "w:instrText",
@@ -723,6 +739,9 @@ fn walk(
     // In what stands in for a drawing in older programs; and the description of a
     // drawing, and the link that it is itself.
     let (mut fallback, mut alt, mut own_link) = (false, String::new(), None);
+    // How large it is, whether it is of several, and whether its picture is the last
+    // piece of the paragraph.
+    let (mut size, mut group, mut placed) = (Size::default(), false, false);
     let mut table = TableReader::default();
     // Columns the current cell of the outer table is wide, and whether it goes on
     // from the row above.
@@ -743,6 +762,18 @@ fn walk(
                 } => fallback = !self_closing,
                 Token::End("mc:Fallback") => fallback = false,
                 Token::Start {
+                    name: "wp:extent",
+                    attrs,
+                    ..
+                } => size = extent(attrs),
+                // The size is that of all the shapes in it.
+                Token::Start {
+                    name: "wpg:wgp" | "wpc:wpc" | "v:group",
+                    self_closing,
+                    ..
+                } => group = !self_closing,
+                Token::End("wpg:wgp" | "wpc:wpc" | "v:group") => group = false,
+                Token::Start {
                     name: name @ ("wp:docPr" | "v:shape"),
                     attrs,
                     ..
@@ -750,6 +781,9 @@ fn walk(
                     let key = if name == "v:shape" { "alt" } else { "descr" };
                     alt = attr(attrs, key).unwrap_or_default().into_owned();
                     own_link = None;
+                    if name == "v:shape" {
+                        size = shape_size(&attr(attrs, "style").unwrap_or_default());
+                    }
                 }
                 Token::Start {
                     name: "a:hlinkClick",
@@ -757,17 +791,37 @@ fn walk(
                     ..
                 } => own_link = linked(attrs, "tooltip", rels),
                 Token::Start {
+                    name: "a:srcRect",
+                    attrs,
+                    ..
+                } if placed && cropped(attrs, ["l", "t", "r", "b"]) => {
+                    let pieces = paragraph.as_mut().map(|p| p.pieces.last_mut());
+                    if let Some(Some(Piece::Picture { size, .. })) = pieces {
+                        *size = Size::default();
+                    }
+                }
+                Token::Start {
                     name: "a:blip" | "v:imagedata",
                     attrs,
                     ..
                 } if !fallback => {
                     let id = ["r:embed", "r:id", "r:link"];
                     let id = id.iter().find_map(|name| attr(attrs, name));
-                    let url = package.related_picture(&id.unwrap_or_default(), rels)?;
-                    if let (Some(p), Some(url)) = (&mut paragraph, url) {
-                        let alt = alt.clone();
-                        let link = own_link.clone().or_else(|| link.clone());
-                        p.pieces.push(Piece::Picture { url, alt, link });
+                    let sides = ["cropleft", "croptop", "cropright", "cropbottom"];
+                    let said = match group || cropped(attrs, sides) {
+                        true => Size::default(),
+                        false => size,
+                    };
+                    let picture = package.related_picture(&id.unwrap_or_default(), rels, said)?;
+                    placed = false;
+                    if let (Some(p), Some((url, size))) = (&mut paragraph, picture) {
+                        p.pieces.push(Piece::Picture {
+                            url,
+                            alt: alt.clone(),
+                            link: own_link.clone().or_else(|| link.clone()),
+                            size,
+                        });
+                        placed = true;
                     }
                 }
                 Token::Start {
@@ -1050,7 +1104,12 @@ pub(crate) fn inlines(pieces: Vec<Piece>) -> Vec<Inline> {
                 (link, Inline::Text(text), Some(format))
             }
             Piece::Break { link } => (link, Inline::HardBreak, None),
-            Piece::Picture { url, alt, link } => (link, image(url, alt), None),
+            Piece::Picture {
+                url,
+                alt,
+                link,
+                size,
+            } => (link, image(url, alt, size), None),
         };
         if out.last().is_none_or(|(l, _)| *l != link) {
             out.push((link, Vec::new()));

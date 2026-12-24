@@ -356,6 +356,8 @@ impl Html {
                     url: src,
                     title,
                     alt,
+                    width,
+                    height,
                 } => {
                     self.out.push_str("<img src=\"");
                     // An image runs none of an SVG file's scripts; a link to it does.
@@ -368,6 +370,11 @@ impl Html {
                     plain(alt, &mut self.out);
                     self.out.push('"');
                     self.title(title);
+                    for (name, side) in [("width", width), ("height", height)] {
+                        if let Some(side) = side {
+                            let _ = write!(self.out, " {name}=\"{side}\"");
+                        }
+                    }
                     self.out.push_str(" />");
                 }
                 Inline::SoftBreak => self.out.push('\n'),
@@ -484,10 +491,25 @@ mod tests {
                 url: url(),
                 title: String::new(),
                 alt: Vec::new(),
+                width: None,
+                height: None,
             }],
         }])]);
         let picture = "<a href=\"\"><img src=\"data:image/svg+xml;base64,AAAA\" alt=\"\" /></a>";
         assert!(page.contains(picture), "{page}");
+    }
+
+    #[test]
+    fn images_keep_their_size() {
+        let page = encode(vec![Block::Paragraph(vec![Inline::Image {
+            url: "a.png".into(),
+            title: "b".into(),
+            alt: Vec::new(),
+            width: Some(120),
+            height: Some(80),
+        }])]);
+        let image = "<img src=\"a.png\" alt=\"\" title=\"b\" width=\"120\" height=\"80\" />";
+        assert!(page.contains(image), "{page}");
     }
 
     #[test]

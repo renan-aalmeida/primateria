@@ -379,6 +379,8 @@ mod tests {
                 url: "cat.png".into(),
                 title: String::new(),
                 alt: vec![text("a cat")],
+                width: None,
+                height: None,
             }]),
         ]);
         assert_eq!(

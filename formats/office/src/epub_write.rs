@@ -102,9 +102,9 @@ impl Encoder for EpubEncoder {
 
 /// An XHTML page around a body.
 fn page(title: &str, body: &str) -> String {
-    // Not every reader makes a large picture fit.
+    // Not every reader makes a large picture fit, and a side of a smaller one would stay.
     let style = match body.contains("<img ") {
-        true => "<style>img { max-width: 100%; }</style>\n",
+        true => "<style>img { max-width: 100%; } img[width] { height: auto; }</style>\n",
         false => "",
     };
     format!(
@@ -182,16 +182,26 @@ fn inlines(content: &[Inline], in_link: bool, media: &mut Media) -> Vec<Inline> 
     let mut out = Vec::with_capacity(content.len());
     for inline in content {
         match inline {
-            Inline::Image { url, title, alt } if is_data(url) => match media.add(url, &KINDS) {
+            Inline::Image {
+                url,
+                title,
+                alt,
+                width,
+                height,
+            } if is_data(url) => match media.add(url, &KINDS) {
                 Some(file) => out.push(Inline::Image {
                     url: format!("../images/{}", file.name),
                     title: title.clone(),
                     alt: alt.clone(),
+                    width: *width,
+                    height: *height,
                 }),
                 None => out.extend(inlines(alt, in_link, media)),
             },
             Inline::Image { alt, .. } if in_link => out.extend(inlines(alt, true, media)),
-            Inline::Image { url, title, alt } => out.push(Inline::Link {
+            Inline::Image {
+                url, title, alt, ..
+            } => out.push(Inline::Link {
                 url: url.clone(),
                 title: title.clone(),
                 content: inlines(alt, true, media),
