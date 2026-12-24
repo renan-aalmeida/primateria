@@ -14,7 +14,8 @@ use crate::xlsx::{is_builtin_date, is_date_code, records, serial_date, workbook_
 ///
 /// Errors: `Corrupt("cfb: ...")`/`Corrupt("xls: ...")` for a damaged file;
 /// `UnsupportedFeature` for an encrypted workbook, one of Excel 5 or 95, and a
-/// duplicate column name.
+/// duplicate column name; `LimitExceeded("office: repeated column names")`, as
+/// XLSX.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct XlsDecoder;
 
@@ -53,11 +54,11 @@ impl Decoder for XlsDecoder {
             });
         };
         let book = Book::read(&stream)?;
-        let (mut nodes, mut out) = (1, Vec::new());
+        let (mut nodes, mut copied, mut out) = (1, 0, Vec::new());
         for (name, start) in &book.sheets {
             let rows = book.sheet(&stream, *start, limits, &mut nodes)?;
             let duplicate = Error::UnsupportedFeature("xls: duplicate column name");
-            if let Some(rows) = records(rows, duplicate, limits, &mut nodes)? {
+            if let Some(rows) = records(rows, duplicate, limits, &mut nodes, &mut copied)? {
                 out.push((Cow::Owned(name.clone()), rows));
             }
         }

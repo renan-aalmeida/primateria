@@ -382,6 +382,21 @@ fn what_spreadsheets_cannot_hold_is_text() {
 }
 
 #[test]
+fn column_names_repeated_per_row_are_bounded() {
+    let limits = Limits {
+        max_input_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let rows = vec![row(&[(&"k".repeat(1000), Value::Int(1))]); 1200];
+    let ods = ods(Value::Array(rows)).unwrap();
+    assert!(matches!(
+        OdsDecoder.decode(&ods, &DecodeContext::new(&limits)),
+        Err(Error::LimitExceeded("office: repeated column names"))
+    ));
+    decode(&OdsDecoder, &ods);
+}
+
+#[test]
 fn ods_refusals() {
     let lose = |value: Value<'static>| matches!(ods(value), Err(Error::WouldLoseData(_)));
     let sheet = |name: &str| Value::Map(vec![(name.to_owned().into(), Value::Array(Vec::new()))]);

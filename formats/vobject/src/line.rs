@@ -237,7 +237,7 @@ pub(crate) fn add(row: &mut Row, counts: &mut HashMap<String, usize>, key: Strin
 }
 
 /// The rows as a table: every key any row has a value for, in the order they
-/// first come.
+/// first come. The keys, copied into every row, may total `max_input_bytes`.
 pub(crate) fn table(rows: Vec<Row>, limits: &Limits) -> Result<Object<'static>> {
     let mut columns: Vec<String> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
@@ -249,6 +249,10 @@ pub(crate) fn table(rows: Vec<Row>, limits: &Limits) -> Result<Object<'static>> 
     }
     let nodes = (rows.len() as u64).saturating_mul(1 + columns.len() as u64);
     limits.check_data_nodes(nodes.saturating_add(1))?;
+    let key_bytes: usize = columns.iter().map(String::len).sum();
+    if rows.len().saturating_mul(key_bytes) > limits.max_input_bytes {
+        return Err(Error::LimitExceeded("vobject: repeated names"));
+    }
     let mut list = Vec::with_capacity(rows.len());
     for row in &rows {
         let mut values = vec![""; columns.len()];

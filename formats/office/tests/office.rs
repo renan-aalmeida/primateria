@@ -355,6 +355,34 @@ fn workbooks_round_trip() {
 }
 
 #[test]
+fn column_names_repeated_per_row_are_bounded() {
+    // A 1000-byte name over 1200 rows would copy 1.2 MB of names from a file
+    // of a few KB: over all the sheets they may total max_input_bytes.
+    let limits = Limits {
+        max_input_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let name = "k".repeat(1000);
+    let sheet = || {
+        Value::Array(vec![
+            Value::Map(vec![(name.clone().into(), Value::Int(1))]);
+            600
+        ])
+    };
+    let two = Value::Map(vec![("A".into(), sheet()), ("B".into(), sheet())]);
+    let one = encode(&XlsxEncoder, Object::Data(sheet())).unwrap();
+    let two = encode(&XlsxEncoder, Object::Data(two)).unwrap();
+    assert!(XlsxDecoder
+        .decode(&one, &DecodeContext::new(&limits))
+        .is_ok());
+    assert!(matches!(
+        XlsxDecoder.decode(&two, &DecodeContext::new(&limits)),
+        Err(Error::LimitExceeded("office: repeated column names"))
+    ));
+    assert!(data(&two).is_ok());
+}
+
+#[test]
 fn workbook_cells_excel_cannot_type_come_back_as_text() {
     let row = |cells: Vec<(&str, Value<'static>)>| {
         Value::Array(vec![Value::Map(

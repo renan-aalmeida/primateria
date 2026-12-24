@@ -18,7 +18,8 @@ use crate::zip::Archive;
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
 /// package; `UnsupportedFeature("ods: duplicate column name")`, as CSV;
-/// core's limits, counting repeated rows and cells as they expand.
+/// core's limits, counting repeated rows and cells as they expand;
+/// `LimitExceeded("office: repeated column names")`, as XLSX.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OdsDecoder;
 
@@ -44,7 +45,7 @@ struct Cell {
 fn spreadsheet(bytes: &[u8], limits: &Limits) -> Result<Owned> {
     let mut tokens = Tokens::new(bytes)?;
     let mut sheets = Vec::new();
-    let mut nodes = 1u64;
+    let (mut nodes, mut copied) = (1u64, 0);
     let mut name = String::new();
     let mut rows: Vec<Vec<(u32, Owned)>> = Vec::new();
     let (mut row, mut row_repeat, mut col) = (Vec::new(), 1u32, 0u32);
@@ -84,9 +85,8 @@ fn spreadsheet(bytes: &[u8], limits: &Limits) -> Result<Owned> {
             }
             Token::End("table:table") => {
                 let duplicate = Error::UnsupportedFeature("ods: duplicate column name");
-                if let Some(value) =
-                    records(std::mem::take(&mut rows), duplicate, limits, &mut nodes)?
-                {
+                let rows = std::mem::take(&mut rows);
+                if let Some(value) = records(rows, duplicate, limits, &mut nodes, &mut copied)? {
                     sheets.push((Cow::Owned(std::mem::take(&mut name)), value));
                 }
             }

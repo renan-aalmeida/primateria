@@ -22,7 +22,9 @@ pub(crate) type Owned = Value<'static>;
 /// `Bool`; errors their text (`#DIV/0!`).
 ///
 /// Errors: `Corrupt("office: ...")`/`Corrupt("zip: ...")` for a damaged
-/// package; `UnsupportedFeature("xlsx: duplicate column name")`, as CSV.
+/// package; `UnsupportedFeature("xlsx: duplicate column name")`, as CSV;
+/// `LimitExceeded("office: repeated column names")` when the names, copied into
+/// every row, total over `max_input_bytes` in all the sheets, also as CSV.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct XlsxDecoder;
 
@@ -53,7 +55,7 @@ impl Decoder for XlsxDecoder {
         };
         let (sheets, date1904) = workbook(&part("xl/workbook.xml")?)?;
 
-        let mut nodes = 1;
+        let (mut nodes, mut copied) = (1, 0);
         let mut out = Vec::new();
         for (name, id) in sheets {
             let Some((_, target)) = rels.get(&id) else {
@@ -67,7 +69,7 @@ impl Decoder for XlsxDecoder {
                 dates: &dates,
                 date1904,
             };
-            let rows = sheet(&bytes, &cells, limits, &mut nodes)?;
+            let rows = sheet(&bytes, &cells, limits, &mut nodes, &mut copied)?;
             if let Some(rows) = rows {
                 out.push((Cow::Owned(name), rows));
             }
@@ -285,6 +287,7 @@ fn sheet(
     cells: &Cells<'_>,
     limits: &Limits,
     nodes: &mut u64,
+    copied: &mut usize,
 ) -> Result<Option<Owned>> {
     let mut tokens = Tokens::new(bytes)?;
     let mut rows: Vec<Vec<(u32, Owned)>> = Vec::new();
@@ -345,17 +348,20 @@ fn sheet(
         Error::UnsupportedFeature("xlsx: duplicate column name"),
         limits,
         nodes,
+        copied,
     )
 }
 
 /// Rows of `(column, value)` cells as maps keyed by the first non-empty row;
 /// `None` when no row has a value. An empty header cell is keyed by its
 /// column letters, as is a column the header lacks; a missing cell is `""`.
+/// `copied` is the bytes of the names copied into the rows of all the sheets.
 pub(crate) fn records(
     rows: Vec<Vec<(u32, Owned)>>,
     duplicate: Error,
     limits: &Limits,
     nodes: &mut u64,
+    copied: &mut usize,
 ) -> Result<Option<Owned>> {
     let mut rows = rows.into_iter().filter(|row| !row.is_empty());
     let Some(header) = rows.next() else {
@@ -392,6 +398,11 @@ pub(crate) fn records(
     }
     *nodes += (rows.len() * keys.len()) as u64;
     limits.check_data_nodes(*nodes)?;
+    let key_bytes: usize = keys.iter().map(|(_, key)| key.len()).sum();
+    *copied = copied.saturating_add(rows.len().saturating_mul(key_bytes));
+    if *copied > limits.max_input_bytes {
+        return Err(Error::LimitExceeded("office: repeated column names"));
+    }
     let records = rows
         .into_iter()
         .map(|mut row| {

@@ -7,7 +7,7 @@
 
 use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
-    Limits, Object, Probe, Result,
+    Limits, Object, Probe, Result, Value,
 };
 use primateria_format_office::{
     DocDecoder, DocProbe, DocxDecoder, RtfDecoder, RtfEncoder, RtfProbe, XlsDecoder, XlsProbe,
@@ -79,6 +79,82 @@ fn xls_reads_as_the_xlsx_does() {
         panic!()
     };
     assert_eq!(xls, xlsx);
+}
+
+/// A workbook of one sheet: `name` in its first row, the number 1 in each of
+/// the `rows` below. No encoder writes XLS.
+fn xls_column(name: &str, rows: u16) -> Vec<u8> {
+    let record = |kind: u16, data: &[u8]| {
+        let len = data.len() as u16;
+        [&kind.to_le_bytes(), &len.to_le_bytes(), data].concat()
+    };
+    let (start, end) = (record(0x0809, &[0, 6]), record(0x000A, &[]));
+    // The sheet "S", after the 23 bytes of these three records.
+    let sheet = record(0x0085, &[23, 0, 0, 0, 0, 0, 1, 0, b'S']);
+    let mut stream = [&start[..], &sheet, &end, &start].concat();
+    let len = (name.len() as u16).to_le_bytes();
+    let label = [&[0; 6], &len[..], &[0], name.as_bytes()].concat();
+    stream.extend(record(0x0204, &label));
+    for row in 1..=rows {
+        let [low, high] = row.to_le_bytes();
+        stream.extend(record(
+            0x027E,
+            &[low, high, 0, 0, 0, 0, 1 << 2 | 2, 0, 0, 0],
+        ));
+    }
+    stream.extend(end);
+
+    // The compound file: a header, then sector 0 with the sector after each,
+    // sector 1 with the directory, and the stream from sector 2 on.
+    let mut header = [0xFF; 512];
+    header[..8].copy_from_slice(&XLS[..8]);
+    header[30..32].copy_from_slice(&[9, 0]);
+    header[48..52].copy_from_slice(&1u32.to_le_bytes());
+    header[56..60].fill(0);
+    header[76..80].fill(0);
+    let last = stream.len().div_ceil(512) as u32 + 1;
+    assert!(last < 128, "one sector of the table is enough");
+    let next = |n| {
+        if (2..last).contains(&n) {
+            n + 1
+        } else {
+            u32::MAX
+        }
+    };
+    let table = (0..128).flat_map(|n| next(n).to_le_bytes());
+    let mut directory = [0; 512];
+    directory[76..80].copy_from_slice(&1u32.to_le_bytes());
+    directory[116..120].fill(0xFF);
+    let entry = &mut directory[128..256];
+    for (unit, letter) in entry.chunks_exact_mut(2).zip(b"Workbook") {
+        unit[0] = *letter;
+    }
+    entry[66] = 2;
+    entry[68..76].fill(0xFF);
+    entry[116..120].copy_from_slice(&2u32.to_le_bytes());
+    entry[120..124].copy_from_slice(&(stream.len() as u32).to_le_bytes());
+    let mut file = header.to_vec();
+    file.extend(table);
+    file.extend(directory);
+    file.extend(stream);
+    file
+}
+
+#[test]
+fn xls_column_names_repeated_per_row_are_bounded() {
+    let limits = Limits {
+        max_input_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let xls = xls_column(&"k".repeat(1000), 1200);
+    assert!(matches!(
+        XlsDecoder.decode(&xls, &DecodeContext::new(&limits)),
+        Err(Error::LimitExceeded("office: repeated column names"))
+    ));
+    let Ok(Object::Data(Value::Array(rows))) = decode(&XlsDecoder, &xls) else {
+        panic!()
+    };
+    assert_eq!(rows.len(), 1200);
 }
 
 #[test]

@@ -44,7 +44,9 @@ impl Probe for VcfProbe {
 /// Errors: `Corrupt` for a line without a name and `:`, or a `VCARD` that
 /// does not begin or end; `UnsupportedFeature` for a contact inside another
 /// and for a quoted-printable charset other than UTF-8 and Windows-1252;
-/// core's `check_input_len` and `check_data_nodes`.
+/// core's `check_input_len` and `check_data_nodes`; `LimitExceeded("vobject:
+/// repeated names")` when the names, copied into every contact, total over
+/// `max_input_bytes`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct VcfDecoder;
 

@@ -58,7 +58,9 @@ impl Probe for IcsProbe {
 /// its key.
 ///
 /// Errors: `Corrupt` for a line without a name and `:`, or a part that does
-/// not begin or end; core's `check_input_len` and `check_data_nodes`.
+/// not begin or end; core's `check_input_len` and `check_data_nodes`;
+/// `LimitExceeded("vobject: repeated names")` when the names, copied into every
+/// entry, total over `max_input_bytes`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct IcsDecoder;
 

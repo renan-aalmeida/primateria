@@ -203,6 +203,32 @@ fn a_spreadsheet_becomes_events() {
 }
 
 #[test]
+fn names_repeated_per_entry_are_bounded() {
+    // One 1000-byte name over 1200 entries would copy 1.2 MB of names from a
+    // file of 36 KB: they may total max_input_bytes.
+    let limits = Limits {
+        max_input_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let name = format!("X-{}", "K".repeat(998));
+    let ics = format!(
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\n{name}:v\nEND:VEVENT\n{}END:VCALENDAR\n",
+        "BEGIN:VEVENT\nEND:VEVENT\n".repeat(1199)
+    );
+    let vcf = format!(
+        "BEGIN:VCARD\n{name}:v\nEND:VCARD\n{}",
+        "BEGIN:VCARD\nEND:VCARD\n".repeat(1199)
+    );
+    for (decoder, text) in [(&IcsDecoder as &dyn Decoder, &ics), (&VcfDecoder, &vcf)] {
+        assert!(matches!(
+            decoder.decode(text.as_bytes(), &DecodeContext::new(&limits)),
+            Err(Error::LimitExceeded("vobject: repeated names"))
+        ));
+        assert!(decode(decoder, text).is_ok());
+    }
+}
+
+#[test]
 fn malformed() {
     for text in [
         "",
