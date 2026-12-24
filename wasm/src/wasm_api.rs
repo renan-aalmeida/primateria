@@ -15,6 +15,8 @@ export interface ConvertOptions {
   background?: string;
   /** The source format. Give it for text formats, which cannot be told apart for certain from the bytes. */
   from?: string;
+  /** When a document becomes a spreadsheet or other data, leave out what is not in its tables. Without it, such a document is refused. */
+  tables?: boolean;
 }
 "#;
 
@@ -28,6 +30,8 @@ extern "C" {
     fn background(this: &ConvertOptions) -> JsValue;
     #[wasm_bindgen(method, getter)]
     fn from(this: &ConvertOptions) -> JsValue;
+    #[wasm_bindgen(method, getter)]
+    fn tables(this: &ConvertOptions) -> JsValue;
 }
 
 /// A getter typed `Option<String>` reads out of bounds when JS holds a number there.
@@ -38,6 +42,18 @@ fn string_option(name: &str, value: JsValue) -> Result<Option<String>, JsError> 
     value.as_string().map(Some).ok_or_else(|| {
         JsError::new(&format!(
             "primateria:invalid_option: invalid option: {name} must be a string"
+        ))
+    })
+}
+
+/// `false` for an option left out, as `undefined` or `null`.
+fn bool_option(name: &str, value: JsValue) -> Result<bool, JsError> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(false);
+    }
+    value.as_bool().ok_or_else(|| {
+        JsError::new(&format!(
+            "primateria:invalid_option: invalid option: {name} must be a boolean"
         ))
     })
 }
@@ -54,13 +70,14 @@ pub fn convert(
     to: &str,
     options: Option<ConvertOptions>,
 ) -> Result<Vec<u8>, JsError> {
-    let (quality, background, from) = match options {
+    let (quality, background, from, tables) = match options {
         Some(options) => (
             options.quality(),
             string_option("background", options.background())?,
             string_option("from", options.from())?,
+            bool_option("tables", options.tables())?,
         ),
-        None => (None, None, None),
+        None => (None, None, None, false),
     };
     if primateria::FormatId::from_name(to).is_none() {
         return Err(JsError::new(&format!(
@@ -75,7 +92,8 @@ pub fn convert(
             "primateria:unknown_format: unknown source format {from:?}"
         )));
     }
-    convert_bytes(input, to, quality, background.as_deref(), from.as_deref())
+    let (background, from) = (background.as_deref(), from.as_deref());
+    convert_bytes(input, to, quality, background, from, tables)
         .map_err(|err| JsError::new(&format!("primateria:{}: {err}", error_code(&err))))
 }
 

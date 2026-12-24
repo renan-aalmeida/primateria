@@ -21,6 +21,7 @@ pub struct EncodeOptions {
     background: [u8; 3],
     bitrate: Option<u16>,
     subsampling: Option<Subsampling>,
+    tables_only: bool,
 }
 
 impl Default for EncodeOptions {
@@ -30,6 +31,7 @@ impl Default for EncodeOptions {
             background: [255, 255, 255],
             bitrate: None,
             subsampling: None,
+            tables_only: false,
         }
     }
 }
@@ -86,6 +88,19 @@ impl EncodeOptions {
     /// `None` means the encoder's own default.
     pub fn subsampling(&self) -> Option<Subsampling> {
         self.subsampling
+    }
+
+    /// Lets a document become data without what is not in its tables.
+    pub fn with_tables_only(self, tables_only: bool) -> Self {
+        EncodeOptions {
+            tables_only,
+            ..self
+        }
+    }
+
+    /// By default such a document is `WouldLoseData`.
+    pub fn tables_only(&self) -> bool {
+        self.tables_only
     }
 
     /// `InvalidOption("quality must be 1..=100")` for a quality of 0 or above 100.

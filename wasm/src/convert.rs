@@ -1,6 +1,6 @@
 // Pure conversion logic over `primateria::registry()`; native-tested, no wasm-bindgen.
 
-use primateria::{Class, EncodeOptions, Error, FormatId, Limits};
+use primateria::{EncodeOptions, Error, FormatId, Limits};
 
 /// Converts `input` to the format named by `to`.
 ///
@@ -9,19 +9,21 @@ use primateria::{Class, EncodeOptions, Error, FormatId, Limits};
 /// `quality` (a JS number, whole and `1..=100`) and `background` (hex
 /// `RRGGBB`) default to the encoder's own when `None`; invalid values return
 /// [`Error::InvalidOption`]. `from`, parsed like `to`, forces the source
-/// format and skips probing; `None` probes the input.
+/// format and skips probing; `None` probes the input. `tables` lets a document become
+/// data without what is not in its tables.
 pub fn convert_bytes(
     input: &[u8],
     to: &str,
     quality: Option<f64>,
     background: Option<&str>,
     from: Option<&str>,
+    tables: bool,
 ) -> primateria::Result<Vec<u8>> {
     let to = FormatId::from_name(to).ok_or(Error::UnsupportedFormat)?;
     let from = from
         .map(|name| FormatId::from_name(name).ok_or(Error::UnsupportedFormat))
         .transpose()?;
-    let mut options = EncodeOptions::default();
+    let mut options = EncodeOptions::default().with_tables_only(tables);
     if let Some(quality) = quality {
         options = options.with_quality(quality_from_js(quality)?);
     }
@@ -77,10 +79,7 @@ pub fn target_names(from: &str) -> Vec<&'static str> {
         .formats()
         .into_iter()
         .filter(|to| registry.encoder(*to).is_some())
-        // The rule of `Registry::convert_from`: same class, or an image to a PDF page.
-        .filter(|to| {
-            to.class() == from.class() || (from.class() == Class::Image && *to == FormatId::Pdf)
-        })
+        .filter(|to| from.converts_to(*to))
         .map(FormatId::as_str)
         .collect()
 }
@@ -117,13 +116,14 @@ mod tests {
 
     #[test]
     fn unknown_target_is_unsupported_format() {
-        let err = convert_bytes(b"not an image", "xyz", None, None, None).unwrap_err();
+        let err = convert_bytes(b"not an image", "xyz", None, None, None, false).unwrap_err();
         assert!(matches!(err, primateria::Error::UnsupportedFormat));
     }
 
     #[test]
     fn unknown_source_is_unsupported_format() {
-        let err = convert_bytes(b"not an image", "png", None, None, Some("nope")).unwrap_err();
+        let err =
+            convert_bytes(b"not an image", "png", None, None, Some("nope"), false).unwrap_err();
         assert!(matches!(err, primateria::Error::UnsupportedFormat));
     }
 
@@ -192,8 +192,8 @@ mod tests {
     #[test]
     fn quality_out_of_range_is_invalid_option() {
         for quality in [0.0, 101.0, 300.0, 50.5, f64::NAN] {
-            let err =
-                convert_bytes(b"not an image", "jpeg", Some(quality), None, None).unwrap_err();
+            let err = convert_bytes(b"not an image", "jpeg", Some(quality), None, None, false)
+                .unwrap_err();
             assert!(
                 matches!(err, Error::InvalidOption("quality must be 1..=100")),
                 "{err:?}"
@@ -205,7 +205,8 @@ mod tests {
     #[test]
     fn malformed_background_is_invalid_option() {
         for hex in ["fff", "#ffffff", "+f+f+f", "gggggg", ""] {
-            let err = convert_bytes(b"not an image", "jpeg", None, Some(hex), None).unwrap_err();
+            let err =
+                convert_bytes(b"not an image", "jpeg", None, Some(hex), None, false).unwrap_err();
             assert!(
                 matches!(err, Error::InvalidOption("background must be RRGGBB hex")),
                 "{hex}: {err:?}"
@@ -235,7 +236,7 @@ mod tests {
 
     #[test]
     fn empty_input_is_unsupported_format() {
-        let err = convert_bytes(b"", "png", None, None, None).unwrap_err();
+        let err = convert_bytes(b"", "png", None, None, None, false).unwrap_err();
         assert!(matches!(err, primateria::Error::UnsupportedFormat));
     }
 

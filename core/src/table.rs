@@ -233,6 +233,18 @@ fn align(rows: &[Vec<Cell>], header: bool) -> Vec<Option<Align>> {
     align
 }
 
+/// What spreadsheets call a column, counted from 0: `A` to `Z`, `AA` and so on.
+pub fn letters(column: usize) -> String {
+    let mut out = Vec::new();
+    let mut left = column + 1;
+    while left > 0 {
+        left -= 1;
+        out.push(char::from(b'A' + (left % 26) as u8));
+        left /= 26;
+    }
+    out.iter().rev().collect()
+}
+
 /// The part of a cell that is in one row, for the formats that write a merged cell
 /// row by row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

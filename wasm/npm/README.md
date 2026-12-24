@@ -25,9 +25,9 @@ const jpeg = convert(bytes, 'jpeg', { quality: 80, background: 'ffffff' });
 const yaml = convert(bytes, 'yaml', { from: 'json' });
 ```
 
-- **`convert(bytes, to, options?)`** returns the new file. The options are `quality` (1–100), `background` (for transparent pixels, as `RRGGBB`) and `from`, the source format.
+- **`convert(bytes, to, options?)`** returns the new file. The options are `quality` (1–100), `background` (for transparent pixels, as `RRGGBB`) `from`, the source format, and `tables`: with `true`, a document that becomes a spreadsheet or other data leaves out what is not in its tables, instead of failing with `would_lose_data`.
 - **`probe(bytes, extension?)`** names the format of a file. Text formats have no signature, so give it the extension, and give what it finds to `convert` as `from`.
-- **`targets(from)`** lists what a format converts to: the formats of its own class, and PDF for images.
+- **`targets(from)`** lists what a format converts to: the formats of its own class, PDF for images, documents for data, and data for documents.
 - **`formats()`** lists every format of the build.
 
 `convert` blocks while it works, a few seconds for a large photo. Call it in a Web Worker, as the [demo page](https://github.com/renan-aalmeida/primateria/blob/master/web/worker.js) does.

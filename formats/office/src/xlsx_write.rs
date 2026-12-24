@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use primateria_core::table::letters;
 use primateria_core::{datetime, EncodeOptions, Encoder, Error, Object, Result, Value};
 
 use crate::xml::escape;
@@ -347,19 +348,6 @@ fn serial(text: &str) -> Option<(f64, u8)> {
         return Some((millis as f64 / DAY_MS, TIME));
     }
     None
-}
-
-/// `A`, `B`, ..., `Z`, `AA`, ... for a zero-based column.
-fn letters(column: usize) -> String {
-    let mut n = column + 1;
-    let mut out = Vec::new();
-    while n > 0 {
-        n -= 1;
-        out.push(b'A' + (n % 26) as u8);
-        n /= 26;
-    }
-    out.reverse();
-    String::from_utf8(out).expect("ASCII letters")
 }
 
 #[cfg(test)]

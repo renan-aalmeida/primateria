@@ -331,6 +331,12 @@ impl Writer {
         if columns == 0 {
             return Ok(());
         }
+        if columns > 63 {
+            // Word says that such a file is damaged.
+            return Err(Error::WouldLoseData(
+                "docx: a table in Word has 63 columns at most",
+            ));
+        }
         if self.last_was_table {
             self.body.push_str("<w:p/>");
         }

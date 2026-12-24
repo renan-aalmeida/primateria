@@ -425,6 +425,18 @@ impl FormatId {
             | FormatId::Eml => Class::Document,
         }
     }
+
+    /// Whether a file of this format can become one of `to`: a format of its own class,
+    /// a PDF page of an image, a document of data, or data of a document's tables.
+    pub const fn converts_to(self, to: FormatId) -> bool {
+        match (self.class(), to.class()) {
+            (Class::Image, Class::Document) => matches!(to, FormatId::Pdf),
+            (Class::Image, Class::Image)
+            | (Class::Audio, Class::Audio)
+            | (Class::Data | Class::Document, Class::Data | Class::Document) => true,
+            _ => false,
+        }
+    }
 }
 
 impl std::fmt::Display for FormatId {
@@ -501,6 +513,23 @@ mod tests {
             assert_eq!(class_of(name), Class::Document, "{name}");
         }
         assert_eq!(FormatId::ALL.len(), 60);
+    }
+
+    #[test]
+    fn what_converts_to_what() {
+        use FormatId::{Csv, Docx, Markdown, Pdf, Png, Wav, Webp, Xlsx};
+        for (from, to) in [
+            (Png, Webp),
+            (Png, Pdf),
+            (Xlsx, Docx),
+            (Docx, Csv),
+            (Docx, Markdown),
+        ] {
+            assert!(from.converts_to(to), "{from} to {to}");
+        }
+        for (from, to) in [(Png, Wav), (Png, Docx), (Pdf, Png), (Csv, Png), (Wav, Csv)] {
+            assert!(!from.converts_to(to), "{from} to {to}");
+        }
     }
 
     #[test]

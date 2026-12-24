@@ -2,7 +2,8 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use primateria::{
-    EncodeOptions, Error, FormatId, Limits, Object, Registry, Result, Samples, Value,
+    Class, Document, EncodeOptions, Error, FormatId, Limits, Object, Registry, Result, Samples,
+    Value,
 };
 
 use crate::args::Command;
@@ -27,14 +28,15 @@ pub(crate) fn run(command: Command, registry: &Registry) -> Result<u8> {
                 return Ok(1);
             }
             let source = source.ok_or(Error::UnsupportedFormat)?;
-            let converted = if matches!(source, FormatId::Xlsx | FormatId::Ods) {
+            let has_tables = source.class() == Class::Document && target.class() == Class::Data;
+            let converted = if has_tables || matches!(source, FormatId::Xlsx | FormatId::Ods) {
                 match workbook(registry, &bytes, source, target, &options, sheet.as_deref())? {
                     Some(converted) => converted,
                     None => return Ok(1),
                 }
             } else if sheet.is_some() {
                 return Err(Error::InvalidOption(
-                    "--sheet applies to XLSX and ODS input",
+                    "--sheet applies to XLSX and ODS input, and to documents that become data",
                 ));
             } else {
                 registry.convert_from(&bytes, source, target, &Limits::default(), &options)?
@@ -91,10 +93,10 @@ fn lacks_heic(registry: &Registry, source: Option<FormatId>, input: &Path) -> bo
     lacks
 }
 
-/// A workbook converted: `sheet` picks one of several sheets, by name or
-/// else by number from 1. Without it, a target that cannot hold several
-/// sheets gets a hint naming them. `None` when an error was printed here,
-/// as it names sheets, which the library's errors cannot.
+/// A workbook converted, or the tables of a document: `sheet` picks one of several
+/// sheets or tables, by name or else by number from 1. Without it, a target that cannot
+/// hold several gets a hint naming them. `None` when an error was printed here, as it
+/// names sheets, which the library's errors cannot.
 fn workbook(
     registry: &Registry,
     bytes: &[u8],
@@ -104,13 +106,29 @@ fn workbook(
     sheet: Option<&str>,
 ) -> Result<Option<Vec<u8>>> {
     options.validate()?;
-    if source.class() != target.class() {
+    if !source.converts_to(target) {
         return Err(Error::ClassMismatch {
             from: source.class(),
             to: target.class(),
         });
     }
-    let object = registry.decode_from(bytes, source, &Limits::default())?;
+    let limits = Limits::default();
+    let (mut whole, mut part) = ("workbook", "sheet");
+    let object = match registry.decode_from(bytes, source, &limits)? {
+        Object::Document(document) => {
+            (whole, part) = ("document", "table");
+            // Who picks one table knows that the rest stays out.
+            match document.to_data(options.tables_only() || sheet.is_some(), &limits) {
+                Err(error @ Error::WouldLoseData(_)) => {
+                    eprintln!("error: {error}");
+                    eprintln!("hint: --tables converts the tables and leaves the rest out");
+                    return Ok(None);
+                }
+                data => Object::Data(data?),
+            }
+        }
+        object => object,
+    };
     let names: Vec<String> = match &object {
         Object::Data(Value::Map(sheets)) => {
             sheets.iter().map(|(name, _)| format!("{name:?}")).collect()
@@ -133,30 +151,36 @@ fn workbook(
             match at.and_then(|at| sheets.into_iter().nth(at)) {
                 Some((_, rows)) => Object::Data(rows),
                 None => {
-                    eprintln!("error: no sheet {wanted:?} in this workbook");
+                    eprintln!("error: no {part} {wanted:?} in this {whole}");
                     eprintln!(
-                        "hint: its sheets are {}; --sheet takes a name or a number from 1",
+                        "hint: its {part}s are {}; --sheet takes a name or a number from 1",
                         names.join(", ")
                     );
                     return Ok(None);
                 }
             }
         }
-        // A workbook with one sheet of values decodes to its rows alone.
+        // One sheet of values, or one table, is its rows alone.
         (Some("1"), object) => object,
         (Some(_), _) => {
-            eprintln!("error: this workbook has one sheet with values");
+            eprintln!("error: this {whole} has one {part} with values");
             eprintln!("hint: --sheet 1 picks it, or leave --sheet out");
             return Ok(None);
         }
     };
     let encoder = registry.encoder(target).ok_or(Error::UnsupportedFormat)?;
-    match encoder.encode(&object, options) {
+    let object = match object {
+        Object::Data(data) if target.class() == Class::Document => {
+            Document::from_data(&data).map(Object::Document)
+        }
+        object => Ok(object),
+    };
+    match object.and_then(|object| encoder.encode(&object, options)) {
         Ok(converted) => Ok(Some(converted)),
         Err(error @ Error::WouldLoseData(_)) if sheet.is_none() && !names.is_empty() => {
             eprintln!("error: {error}");
             eprintln!(
-                "hint: the workbook has {} sheets: {}; pick one with --sheet <name|number>",
+                "hint: the {whole} has {} {part}s: {}; pick one with --sheet <name|number>",
                 names.len(),
                 names.join(", ")
             );

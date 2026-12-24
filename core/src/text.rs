@@ -4,6 +4,8 @@
 
 use std::borrow::Cow;
 
+use crate::Inline;
+
 /// Which encoding the input claimed and broke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InvalidText {
@@ -116,6 +118,38 @@ fn utf16(body: &[u8], unit: fn([u8; 2]) -> u16, cut: bool) -> Result<String, Inv
     char::decode_utf16(units)
         .collect::<Result<String, _>>()
         .map_err(|_| InvalidText::Utf16)
+}
+
+/// The text of `content`, a newline for each line break. A link or a picture has its
+/// address after its text, as `text <url>`, but for a picture held in the document itself.
+pub fn plain(content: &[Inline]) -> String {
+    let mut out = String::new();
+    for inline in content {
+        match inline {
+            Inline::Text(text) | Inline::Code(text) => out.push_str(text),
+            Inline::Emphasis(inner) | Inline::Strong(inner) => out.push_str(&plain(inner)),
+            Inline::Link { url, content, .. } => with_url(&mut out, &plain(content), url),
+            // A picture itself, not where one is.
+            Inline::Image { url, alt, .. } if url.starts_with("data:") => {
+                out.push_str(&plain(alt));
+            }
+            Inline::Image { url, alt, .. } => with_url(&mut out, &plain(alt), url),
+            Inline::SoftBreak | Inline::HardBreak => out.push('\n'),
+        }
+    }
+    out
+}
+
+/// `text <url>`, or the one of them that says it all.
+fn with_url(out: &mut String, text: &str, url: &str) {
+    let bare = url.strip_prefix("mailto:").unwrap_or(url);
+    if url.is_empty() || text == url || text == bare {
+        out.push_str(text);
+    } else if text.is_empty() {
+        out.push_str(&format!("<{url}>"));
+    } else {
+        out.push_str(&format!("{text} <{url}>"));
+    }
 }
 
 #[cfg(test)]

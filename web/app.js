@@ -164,8 +164,8 @@ async function offer(kind, { from: format, targets }) {
   $('line').textContent = summary = 'Checking which formats can hold it.';
   $('why').replaceChildren();
 
-  // The formats of its own class first.
-  const order = [kind, ...KINDS.filter((other) => other !== kind)].flatMap((each) => Object.keys(FORMATS[each]));
+  // The formats of its own class first. Few documents are only tables, so data is not offered for them.
+  const order = [kind, ...KINDS.filter((other) => other !== kind && !(kind === 'document' && other === 'data'))].flatMap((each) => Object.keys(FORMATS[each]));
   const offered = order.filter((to) => to !== from && targets.includes(to));
   items = offered.map((to, i) => label(to, i / offered.length, i));
   $('labels').replaceChildren(...items.map((item) => item.li));

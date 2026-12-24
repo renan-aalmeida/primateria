@@ -1037,6 +1037,41 @@ fn info_on_unknown_input_exits_1() {
 }
 
 #[test]
+fn tables_of_a_document_become_a_spreadsheet() {
+    let (page, csv) = (TempPath::new("tables.md"), TempPath::new("tables.csv"));
+    let table = |name: &str| format!("## {name}\n\n| a |\n|---|\n| {name} |\n\n");
+    std::fs::write(page.path(), table("One") + &table("Two")).unwrap();
+    let convert =
+        |options: &[&str]| run(&[&["convert", page.as_str(), csv.as_str()], options].concat());
+    let output = convert(&[]);
+    assert_eq!(code(&output), 1);
+    assert!(
+        stderr(&output).contains("hint: the document has 2 tables: \"One\", \"Two\""),
+        "{}",
+        stderr(&output)
+    );
+    for table in ["Two", "2"] {
+        assert_eq!(code(&convert(&["--sheet", table])), 0);
+        assert_eq!(std::fs::read_to_string(csv.path()).unwrap(), "a\r\nTwo\r\n");
+    }
+    assert!(stderr(&convert(&["--sheet", "3"])).contains("no table \"3\" in this document"));
+
+    // What is in no table is left out only when asked.
+    std::fs::write(page.path(), "Text.\n\n".to_owned() + &table("One")).unwrap();
+    std::fs::remove_file(csv.path()).unwrap();
+    let output = convert(&[]);
+    assert_eq!(code(&output), 1);
+    assert!(
+        stderr(&output).contains("hint: --tables"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!csv.path().exists());
+    assert_eq!(code(&convert(&["--tables"])), 0);
+    assert_eq!(std::fs::read_to_string(csv.path()).unwrap(), "a\r\nOne\r\n");
+}
+
+#[test]
 fn sheet_picks_one_sheet_of_a_workbook() {
     let workbook = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -1070,6 +1105,15 @@ fn sheet_picks_one_sheet_of_a_workbook() {
     assert_eq!(code(&run(&["convert", workbook, ods.as_str()])), 0);
     let output = run(&["convert", ods.as_str(), csv.as_str(), "--sheet", "Um"]);
     assert_eq!(code(&output), 0, "{}", stderr(&output));
+    // One sheet of a document of them all.
+    let page = TempPath::new("sheet.md");
+    let output = run(&["convert", workbook, page.as_str(), "--sheet", "Um"]);
+    assert_eq!(code(&output), 0, "{}", stderr(&output));
+    let text = std::fs::read_to_string(page.path()).unwrap();
+    assert_eq!(text, "| Total |\n| --- |\n| 1 |\n");
+    assert_eq!(code(&run(&["convert", workbook, page.as_str()])), 0);
+    let text = std::fs::read_to_string(page.path()).unwrap();
+    assert!(text.contains("## Um") && text.contains("## Dois"), "{text}");
     let output = run(&["convert", csv.as_str(), "x.json", "--sheet", "1"]);
     assert_eq!(code(&output), 1);
     assert!(stderr(&output).contains("--sheet applies to XLSX and ODS"));

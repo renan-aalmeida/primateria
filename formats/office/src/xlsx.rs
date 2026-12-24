@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use primateria_core::table::letters;
 use primateria_core::{datetime, DecodeContext, Decoder, Error, Limits, Object, Result, Value};
 
 use crate::xml::{attr, Token, Tokens};
@@ -392,12 +393,12 @@ pub(crate) fn records(
         .map(|(col, value)| {
             let key = match value {
                 Value::String(s) if !s.is_empty() => s.into_owned(),
-                Value::String(_) => letters(col),
+                Value::String(_) => letters(col as usize),
                 Value::Int(n) => n.to_string(),
                 Value::Float(f) => f.to_string(),
                 Value::Bool(b) => b.to_string(),
                 Value::DateTime(d) => d.into_owned(),
-                _ => letters(col),
+                _ => letters(col as usize),
             };
             (col, key)
         })
@@ -406,7 +407,7 @@ pub(crate) fn records(
     for row in &rows {
         for (col, _) in row {
             if !keys.iter().any(|(c, _)| c == col) {
-                keys.push((*col, letters(*col)));
+                keys.push((*col, letters(*col as usize)));
             }
         }
     }
@@ -518,20 +519,6 @@ fn column(reference: &str) -> Option<u32> {
     any.then(|| col - 1)
 }
 
-/// Column letters for a zero-based column.
-fn letters(mut col: u32) -> String {
-    let mut out = Vec::new();
-    loop {
-        out.push(b'A' + (col % 26) as u8);
-        if col < 26 {
-            break;
-        }
-        col = col / 26 - 1;
-    }
-    out.reverse();
-    String::from_utf8(out).expect("ASCII")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -585,7 +572,7 @@ mod tests {
         ] {
             assert_eq!(column(text), Some(col));
             assert_eq!(
-                letters(col),
+                letters(col as usize),
                 text.trim_end_matches(|c: char| c.is_ascii_digit())
             );
         }

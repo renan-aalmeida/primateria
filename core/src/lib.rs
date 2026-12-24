@@ -21,6 +21,7 @@ pub mod mdct;
 pub mod ogg;
 mod options;
 pub mod picture;
+mod records;
 mod registry;
 pub mod table;
 pub mod tags;

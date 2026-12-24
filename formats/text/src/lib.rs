@@ -16,7 +16,7 @@
 //! `text <url>`, but for a picture held in the document itself. Emphasis, strong and code spans lose their markers.
 
 use primateria_core::text::{
-    decode_text_head, decode_text_or_windows_1252, windows_1252_text, InvalidText,
+    decode_text_head, decode_text_or_windows_1252, plain, windows_1252_text, InvalidText,
 };
 use primateria_core::{
     Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
@@ -120,9 +120,9 @@ fn blocks(blocks: &[Block], tight: bool) -> Result<Vec<String>> {
 
 fn block_lines(block: &Block) -> Result<Vec<String>> {
     Ok(match block {
-        Block::Paragraph(content) => inlines(content)?.split('\n').map(String::from).collect(),
+        Block::Paragraph(content) => plain(content).split('\n').map(String::from).collect(),
         Block::Heading { level, content } => {
-            let text = inlines(content)?.replace('\n', " ");
+            let text = plain(content).replace('\n', " ");
             let rule = match level {
                 1 => Some('='),
                 2 => Some('-'),
@@ -141,7 +141,7 @@ fn block_lines(block: &Block) -> Result<Vec<String>> {
                 .iter()
                 .map(|row| {
                     row.iter()
-                        .map(|cell| Ok(inlines(cell)?.replace('\n', " ")))
+                        .map(|cell| Ok(plain(cell).replace('\n', " ")))
                         .collect::<Result<Vec<_>>>()
                 })
                 .collect::<Result<Vec<_>>>()?;
@@ -206,38 +206,6 @@ fn block_lines(block: &Block) -> Result<Vec<String>> {
             .collect(),
         _ => return Err(Error::UnsupportedFeature("text: unknown block")),
     })
-}
-
-/// The text of `content`, a newline for each line break.
-fn inlines(content: &[Inline]) -> Result<String> {
-    let mut out = String::new();
-    for inline in content {
-        match inline {
-            Inline::Text(text) | Inline::Code(text) => out.push_str(text),
-            Inline::Emphasis(inner) | Inline::Strong(inner) => out.push_str(&inlines(inner)?),
-            Inline::Link { url, content, .. } => with_url(&mut out, &inlines(content)?, url),
-            // A picture itself, not where one is.
-            Inline::Image { url, alt, .. } if url.starts_with("data:") => {
-                out.push_str(&inlines(alt)?);
-            }
-            Inline::Image { url, alt, .. } => with_url(&mut out, &inlines(alt)?, url),
-            Inline::SoftBreak | Inline::HardBreak => out.push('\n'),
-            _ => return Err(Error::UnsupportedFeature("text: unknown inline")),
-        }
-    }
-    Ok(out)
-}
-
-/// `text <url>`, or the one of them that says it all.
-fn with_url(out: &mut String, text: &str, url: &str) {
-    let bare = url.strip_prefix("mailto:").unwrap_or(url);
-    if url.is_empty() || text == url || text == bare {
-        out.push_str(text);
-    } else if text.is_empty() {
-        out.push_str(&format!("<{url}>"));
-    } else {
-        out.push_str(&format!("{text} <{url}>"));
-    }
 }
 
 #[cfg(test)]

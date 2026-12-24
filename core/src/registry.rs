@@ -130,8 +130,8 @@ impl Registry {
     /// 3. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
     /// 4. `encoder.encode(&obj, opts)`
     ///
-    /// A probed source whose class differs from `to`'s gives
-    /// `Error::ClassMismatch` before decoding (see `convert_from`).
+    /// A probed source that does not convert to `to` gives `Error::ClassMismatch`
+    /// before decoding (see `convert_from`).
     pub fn convert_with(
         &self,
         input: &[u8],
@@ -147,10 +147,11 @@ impl Registry {
 
     /// `convert_with` with the source format forced to `from`; no probe runs.
     /// 1. `opts.validate()` → `Error::InvalidOption`
-    /// 2. `Error::ClassMismatch` if `from.class() != to.class()`, before decoding, but
-    ///    for an image to PDF, which is a page with the picture
+    /// 2. `Error::ClassMismatch` unless `from.converts_to(to)`, before decoding
     /// 3. `decode_from(input, from, limits)`, then `apply_orientation` for images, and
-    ///    for documents PNG in place of the pictures that files of `to` do not hold
+    ///    for documents PNG in place of the pictures that files of `to` do not hold. In
+    ///    another class, an image is a page with the picture, data goes through
+    ///    `Document::from_data`, and a document through `Document::to_data`
     /// 4. encoder for `to` → `Error::UnsupportedFormat` if not compiled in
     /// 5. `encoder.encode(&obj, opts)`; a JPEG or HEIC becomes a lossy WebP of quality 80
     ///    when `opts` has none, as keeping its pixels exactly takes several times its size
@@ -163,16 +164,23 @@ impl Registry {
         opts: &EncodeOptions,
     ) -> Result<Vec<u8>> {
         opts.validate()?;
-        let page = from.class() == Class::Image && to == FormatId::Pdf;
-        if from.class() != to.class() && !page {
+        if !from.converts_to(to) {
             return Err(Error::ClassMismatch {
                 from: from.class(),
                 to: to.class(),
             });
         }
         let object = match self.decode_from(input, from, limits)? {
-            Object::Image(image) if page => Object::Document(self.page(input, from, image)?),
+            Object::Image(image) if to.class() == Class::Document => {
+                Object::Document(self.page(input, from, image)?)
+            }
             Object::Image(image) => Object::Image(apply_orientation(image)?),
+            Object::Data(data) if to.class() == Class::Document => {
+                Object::Document(Document::from_data(&data)?)
+            }
+            Object::Document(document) if to.class() == Class::Data => {
+                Object::Data(document.to_data(opts.tables_only(), limits)?)
+            }
             Object::Document(mut document) => {
                 self.fit_pictures(&mut document.blocks, to, limits)?;
                 Object::Document(document)

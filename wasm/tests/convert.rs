@@ -69,24 +69,24 @@ fn fixture(name: &str) -> Vec<u8> {
 #[cfg(feature = "png")]
 #[test]
 fn webp_converts_to_png() {
-    let out = convert_bytes(&fixture("lossless.webp"), "png", None, None, None).unwrap();
+    let out = convert_bytes(&fixture("lossless.webp"), "png", None, None, None, false).unwrap();
     assert!(out.starts_with(PNG_SIGNATURE));
 }
 
 #[cfg(feature = "png")]
 #[test]
 fn bmp_converts_to_png() {
-    let out = convert_bytes(&fixture("bmp-rgb24.bmp"), "png", None, None, None).unwrap();
+    let out = convert_bytes(&fixture("bmp-rgb24.bmp"), "png", None, None, None, false).unwrap();
     assert!(out.starts_with(PNG_SIGNATURE));
 }
 
 #[test]
 fn from_forces_the_source_format() {
     let webp = fixture("lossless.webp");
-    let out = convert_bytes(&webp, "png", None, None, Some("WEBP")).unwrap();
+    let out = convert_bytes(&webp, "png", None, None, Some("WEBP"), false).unwrap();
     assert!(out.starts_with(PNG_SIGNATURE));
     // Forced, not probed: the BMP decoder gets the WebP bytes and rejects them.
-    assert!(convert_bytes(&webp, "png", None, None, Some("bmp")).is_err());
+    assert!(convert_bytes(&webp, "png", None, None, Some("bmp"), false).is_err());
 }
 
 #[cfg(feature = "jpeg")]
@@ -101,7 +101,7 @@ fn probe_jpeg() {
 #[cfg(feature = "jpeg")]
 #[test]
 fn convert_target_is_case_insensitive() {
-    let out = convert_bytes(&fixture("lossless.webp"), "JPG", None, None, None).unwrap();
+    let out = convert_bytes(&fixture("lossless.webp"), "JPG", None, None, None, false).unwrap();
     assert!(out.starts_with(JPEG_SIGNATURE));
 }
 
@@ -200,8 +200,8 @@ fn the_demo_page_has_an_icon_for_every_format() {
 #[test]
 fn quality_and_background_reach_the_jpeg_encoder() {
     let photo = fixture("photo-like.png");
-    let default = convert_bytes(&photo, "jpeg", None, None, None).unwrap();
-    let low = convert_bytes(&photo, "jpeg", Some(30.0), None, None).unwrap();
+    let default = convert_bytes(&photo, "jpeg", None, None, None, false).unwrap();
+    let low = convert_bytes(&photo, "jpeg", Some(30.0), None, None, false).unwrap();
     assert!(
         low.len() < default.len(),
         "{} vs {}",
@@ -211,8 +211,8 @@ fn quality_and_background_reach_the_jpeg_encoder() {
 
     // lossless.webp has 64 translucent pixels.
     let webp = fixture("lossless.webp");
-    let white = convert_bytes(&webp, "jpeg", None, None, None).unwrap();
-    let black = convert_bytes(&webp, "jpeg", None, Some("000000"), None).unwrap();
+    let white = convert_bytes(&webp, "jpeg", None, None, None, false).unwrap();
+    let black = convert_bytes(&webp, "jpeg", None, Some("000000"), None, false).unwrap();
     assert_ne!(white, black);
 }
 
@@ -230,6 +230,14 @@ fn hint_decides_between_text_formats_only() {
     );
 }
 
+#[test]
+fn tables_leaves_out_what_is_in_no_table() {
+    let page = b"Text.\n\n| a |\n|---|\n| 1 |\n";
+    let convert = |tables| convert_bytes(page, "csv", None, None, Some("md"), tables);
+    assert_eq!(error_code(&convert(false).unwrap_err()), "would_lose_data");
+    assert_eq!(convert(true).unwrap(), b"a\r\n1\r\n");
+}
+
 // `targets` repeats the rule of `Registry::convert_from`, so check every pair against it: an
 // empty file fails to decode, but only after the class of the target was accepted.
 #[test]
@@ -239,7 +247,7 @@ fn targets_are_the_formats_that_convert_accepts() {
     for from in &names {
         let targets = target_names(from);
         for to in &names {
-            let refused = convert_bytes(b"", to, None, None, Some(from))
+            let refused = convert_bytes(b"", to, None, None, Some(from), false)
                 .is_err_and(|err| error_code(&err) == "class_mismatch");
             assert_eq!(
                 targets.contains(to),

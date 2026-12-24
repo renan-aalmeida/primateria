@@ -34,7 +34,7 @@ pub(crate) const USAGE: &str = "\
 usage:
   prima convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>]
                 [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>]
-                [--sheet <name|number>]
+                [--sheet <name|number>] [--tables]
   prima probe <input>
   prima info <input>
   prima formats
@@ -60,12 +60,16 @@ convert options:
                          192, 224, 256 or 320; default 192. For sound under
                          32 kHz: 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112,
                          128, 144 or 160; default 32 to 96, by the sample rate
-  --sheet <name|number>  the XLSX or ODS sheet to convert, by name or by
-                         number from 1; needed for targets that hold one
-                         table (CSV, TSV) when the workbook has several
+  --sheet <name|number>  the XLSX or ODS sheet to convert, or the table of a
+                         document, by name or by number from 1; needed for
+                         targets that hold one table (CSV, TSV) when there are
+                         several
+  --tables               when a document becomes a spreadsheet or other data,
+                         leave out what is not in its tables
 
 run 'prima formats' to list the formats compiled into this build, with their class
-(a file converts only to formats of its own class, and an image also to PDF)
+(a file converts to formats of its own class; an image also to PDF, data also to
+documents, and the tables of a document also to data)
 exit codes: 0 ok, 1 conversion error, 2 usage";
 
 /// `argv` excludes the program name.
@@ -101,6 +105,11 @@ fn parse_convert(args: &[String]) -> ParseOutcome {
 
     while index < args.len() {
         let arg = args[index].as_str();
+        if arg == "--tables" {
+            options = options.with_tables_only(true);
+            index += 1;
+            continue;
+        }
         if !matches!(
             arg,
             "--from"

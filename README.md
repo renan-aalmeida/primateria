@@ -35,7 +35,7 @@ Primateria is the conversion backbone you embed in a desktop app, a service, a C
 
 ## Formats
 
-A file converts to any format of its own class that has an encoder, and an image to PDF too. PNG → WAV is `Error::ClassMismatch`.
+A file converts to any format of its own class that has an encoder, and an image to PDF too. A spreadsheet or other list of rows becomes a table in any document, and the tables of a document become a spreadsheet or other data. PNG → WAV is `Error::ClassMismatch`.
 
 | Class | Decode and encode | Decode only |
 |---|---|---|
@@ -49,7 +49,7 @@ A file converts to any format of its own class that has an encoder, and an image
 
 Bit depths, compression modes, edge cases, the XML mapping and how formats are detected: **[docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md)**.
 
-**Not there yet:** animation, 16-bit output, AVIF, JPEG XL, Vorbis and Opus encoding, resampling, YAML tags and conversion across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
+**Not there yet:** animation, 16-bit output, AVIF, JPEG XL, Vorbis and Opus encoding, resampling, YAML tags and most conversions across classes. [Full list](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md#not-present-yet).
 
 ## Quick start
 
@@ -126,6 +126,8 @@ prima convert photo.png photo.jpg --subsampling 420          # smaller JPEG, as 
 prima convert track.wav track.flac                           # lossless
 prima convert config.json config.yaml
 prima convert vendas.xlsx vendas.csv --sheet Março             # one sheet of several, by name or number
+prima convert vendas.xlsx vendas.docx                        # a table in Word
+prima convert report.docx tables.xlsx --tables               # its tables, without the text around them
 prima convert notes.md notes.html
 prima convert scan.jpg scan.pdf                              # one A4 page, the JPEG as it is
 prima convert data.txt data.yaml --from json                 # name the source format
@@ -137,7 +139,7 @@ prima formats                                                # name and class, o
 ```
 
 ```text
-prima convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>] [--sheet <name|number>]
+prima convert <input> <output> [--from <format>] [--to <format>] [--quality <1-100>] [--subsampling <444|422|420>] [--background <RRGGBB>] [--bitrate <kbps>] [--sheet <name|number>] [--tables]
 prima probe <input>
 prima info <input>
 prima formats
