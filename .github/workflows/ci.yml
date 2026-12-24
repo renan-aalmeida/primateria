@@ -109,9 +109,13 @@ jobs:
         run: cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
       - name: Build fuzz targets
         run: cargo fuzz build
+      # The runs take about 10 minutes, so a pull request only builds the targets. The
+      # push to dev that merges it runs them, before anything is published.
       - name: Seed corpora
+        if: github.event_name == 'push'
         run: sh fuzz/seed_corpus.sh
       - name: Fuzz each decoder
+        if: github.event_name == 'push'
         run: |
           for target in png webp jpeg bmp gif tiff ico icns pnm qoi tga pcx psd svg heic wav aiff flac mp3 vorbis au m4a aac opus json yaml toml ini srt vtt ass vcf ics csv tsv xml jsonl json5 msgpack cbor bson plist xlsx ods xls markdown html text adoc docx odt rtf doc pptx odp epub mobi pdf ipynb eml; do
             echo "::group::fuzz $target"
