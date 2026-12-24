@@ -1,14 +1,8 @@
-use primateria_core::{DecodeContext, Decoder, Error, Image, ImageBuffer, Limits, Object, Result};
+use primateria_core::heif::{Fields, File};
+use primateria_core::{DecodeContext, Decoder, Error, Image, Limits, Object, Result};
 
 use crate::color;
-use crate::container::{Fields, File, Property};
 use crate::hevc::{self, Colour, Plane};
-
-/// What says that an image is the alpha channel of another.
-const ALPHA: [&[u8]; 2] = [
-    b"urn:mpeg:hevc:2015:auxid:1",
-    b"urn:mpeg:mpegB:cicp:systems:auxiliary:alpha",
-];
 
 /// The properties that are taken into account, or change nothing in the pixels.
 const KNOWN: [&[u8; 4]; 9] = [
@@ -33,28 +27,13 @@ impl Decoder for HeicDecoder {
         }
         let mut picture = picture(&file, id, limits)?;
 
-        // A grid without a colour space of its own has that of its tiles.
-        let first = file.references(b"dimg", id).first();
-        let of_colour = match (file.property(id, b"colr"), first) {
-            (None, Some(first)) => *first,
-            _ => id,
-        };
-        let mut icc = None;
-        let colours = file.properties(of_colour).iter();
-        for property in colours.filter(|property| &property.kind == b"colr") {
-            match property.data.split_first_chunk() {
-                Some((b"prof" | b"rICC", profile)) => icc = Some(profile.to_vec()),
-                Some((b"nclx", rest)) => {
-                    let mut fields = Fields(rest);
-                    fields.take(2)?;
-                    picture.colour.transfer = fields.uint(2)? as u16;
-                    picture.colour.matrix = fields.uint(2)? as u16;
-                    picture.colour.full_range = fields.uint(1)? & 0x80 != 0;
-                }
-                _ => {}
-            }
+        let colours = file.colours(id)?;
+        if let Some((transfer, matrix, full_range)) = colours.numbers {
+            picture.colour.transfer = transfer;
+            picture.colour.matrix = matrix;
+            picture.colour.full_range = full_range;
         }
-        if icc.is_none() && matches!(picture.colour.transfer, 16 | 18) {
+        if colours.icc.is_none() && matches!(picture.colour.transfer, 16 | 18) {
             // As the pixels of an ordinary image they would look washed out.
             return Err(Error::UnsupportedFeature("heic: HDR photos (PQ or HLG)"));
         }
@@ -65,22 +44,13 @@ impl Decoder for HeicDecoder {
                 return Err(Error::UnsupportedFeature("heic: alpha of another size"));
             }
         }
-        let mut buffer = color::pixels(&picture.planes, &picture.colour, alpha.as_ref())?;
-        let mut turned = Turned::default();
-        for Property { kind, data, .. } in file.properties(id) {
-            match kind {
-                b"clap" if turned == Turned::default() => buffer = crop(buffer, Fields(data))?,
-                b"clap" => return Err(Error::UnsupportedFeature("heic: a crop after a turn")),
-                b"irot" => turned.left(Fields(data).uint(1)?),
-                b"imir" => turned.mirror(Fields(data).uint(1)?),
-                _ => {}
-            }
-        }
+        let buffer = color::pixels(&picture.planes, &picture.colour, alpha.as_ref())?;
+        let (buffer, orientation) = file.shown(id, buffer)?;
 
         let mut image = Image::new(buffer);
-        image.meta.icc = icc;
-        image.meta.exif = exif(&file, id);
-        image.meta.orientation = Some(turned.orientation());
+        image.meta.icc = colours.icc;
+        image.meta.exif = file.exif(id);
+        image.meta.orientation = Some(orientation);
         Ok(Object::Image(image))
     }
 }
@@ -138,27 +108,10 @@ fn coded(file: &File, id: u32, limits: &Limits) -> Result<hevc::Picture> {
 
 /// An image in tiles of one size, whose last column and row may stick out.
 fn grid(file: &File, id: u32, limits: &Limits) -> Result<Planes> {
-    let data = file.data(id)?;
-    let mut fields = Fields(&data);
-    let flags = fields.uint(2)?;
-    let rows = fields.uint(1)? as usize + 1;
-    let columns = fields.uint(1)? as usize + 1;
-    let size = if flags & 1 == 0 { 2 } else { 4 };
-    let width = fields.uint(size)? as u32;
-    let height = fields.uint(size)? as u32;
-    limits.check_dimensions(width, height)?;
-    let (width, height) = (width as usize, height as usize);
-
-    let tiles = file.references(b"dimg", id);
+    let grid = file.grid(id, b"hvcC", limits)?;
     let wrong = || Error::Corrupt("heic: the tiles do not make up the image");
-    if tiles.len() != rows * columns {
-        return Err(wrong());
-    }
-    if file.is_shared(tiles) {
-        return Err(Error::LimitExceeded("heic: tiles that share data"));
-    }
     let mut whole: Option<(Planes, usize, usize)> = None;
-    for (at, tile) in tiles.iter().enumerate() {
+    for (at, tile) in grid.tiles.iter().enumerate() {
         let is_turned = [b"clap", b"irot", b"imir"]
             .iter()
             .any(|kind| file.property(*tile, kind).is_some());
@@ -178,10 +131,10 @@ fn grid(file: &File, id: u32, limits: &Limits) -> Result<Planes> {
                 let fits = |count: usize, tile: usize, whole: usize| {
                     (count - 1) * tile < whole && whole <= count * tile
                 };
-                if !fits(columns, across, width) || !fits(rows, down, height) {
+                if !fits(grid.columns, across, grid.width) || !fits(grid.rows, down, grid.height) {
                     return Err(wrong());
                 }
-                whole.insert((Planes::new(&tile, width, height), across, down))
+                whole.insert((Planes::new(&tile, grid.width, grid.height), across, down))
             }
         };
         let is_alike = whole.planes.len() == tile.planes.len()
@@ -193,7 +146,7 @@ fn grid(file: &File, id: u32, limits: &Limits) -> Result<Planes> {
         if (across, down) != (*first_across, *first_down) || !is_alike {
             return Err(wrong());
         }
-        whole.paste(&tile, at % columns * across, at / columns * down);
+        whole.paste(&tile, at % grid.columns * across, at / grid.columns * down);
     }
     Ok(whole.ok_or_else(wrong)?.0)
 }
@@ -230,94 +183,13 @@ impl Planes {
     }
 }
 
-/// The alpha channel of an item, if it has one. Other images that go with it,
-/// such as a map of depth or of how much brighter HDR screens show it, are left
-/// out.
+/// The alpha channel of an item, if it has one.
 fn alpha(file: &File, id: u32, limits: &Limits) -> Result<Option<Plane>> {
-    let is_alpha = |id: &u32| {
-        let kind = file.property(*id, b"auxC").and_then(|data| data.get(4..));
-        let kind = kind.and_then(|kind| kind.split(|byte| *byte == 0).next());
-        kind.is_some_and(|kind| ALPHA.contains(&kind))
-    };
-    let Some(alpha) = file.referring(*b"auxl", id).find(is_alpha) else {
+    let Some(alpha) = file.alpha(id) else {
         return Ok(None);
     };
     if file.references(b"prem", id).contains(&alpha) {
         return Err(Error::UnsupportedFeature("heic: premultiplied alpha"));
     }
     Ok(picture(file, alpha, limits)?.planes.into_iter().next())
-}
-
-/// The part of an image that its clean aperture shows.
-fn crop(buffer: ImageBuffer, mut fields: Fields) -> Result<ImageBuffer> {
-    let wrong = || Error::Corrupt("heic: bad clean aperture");
-    let mut numbers = [0i64; 8];
-    for number in &mut numbers {
-        *number = i64::from(fields.uint(4)? as u32 as i32);
-    }
-    // How much of a side is left, and where it starts: the middle of the part
-    // is off the middle of the image by a fraction.
-    let part = |whole: u32, [len, len_by, off, off_by]: [i64; 4]| {
-        if len_by <= 0 || off_by <= 0 || len <= 0 {
-            return None;
-        }
-        let len = len / len_by;
-        let start = ((i64::from(whole) - len) * off_by + 2 * off).div_euclid(2 * off_by);
-        let is_inside = len > 0 && start >= 0 && start + len <= i64::from(whole);
-        is_inside.then_some((start as usize, len as usize))
-    };
-    let [a, b, c, d, e, f, g, h] = numbers;
-    let (left, width) = part(buffer.width, [a, b, e, f]).ok_or_else(wrong)?;
-    let (top, height) = part(buffer.height, [c, d, g, h]).ok_or_else(wrong)?;
-    let per_pixel = buffer.format.bytes_per_pixel();
-    let rows = buffer.data.chunks_exact(buffer.width as usize * per_pixel);
-    let data = rows
-        .skip(top)
-        .take(height)
-        .flat_map(|row| &row[left * per_pixel..][..width * per_pixel])
-        .copied()
-        .collect();
-    ImageBuffer::new(width as u32, height as u32, buffer.format, data)
-}
-
-/// How an item is turned upright, whatever its EXIF data says.
-#[derive(Default, PartialEq)]
-struct Turned {
-    /// Whether left and right change places, before anything else.
-    is_mirrored: bool,
-    /// Quarter turns to the left after that.
-    quarters: u64,
-}
-
-impl Turned {
-    fn left(&mut self, quarters: u64) {
-        self.quarters = (self.quarters + (quarters & 3)) % 4;
-    }
-
-    /// Left and right change places if the lowest bit of `axis` is set, else
-    /// top and bottom, which is the same after half a turn.
-    fn mirror(&mut self, axis: u64) {
-        self.is_mirrored = !self.is_mirrored;
-        self.quarters = (4 - self.quarters + 2 * (1 - (axis & 1))) % 4;
-    }
-
-    /// As EXIF counts it.
-    fn orientation(&self) -> u8 {
-        let all = match self.is_mirrored {
-            false => [1, 8, 3, 6],
-            true => [2, 5, 4, 7],
-        };
-        all[self.quarters as usize]
-    }
-}
-
-/// The EXIF data that describes an item, without what comes before it.
-fn exif(file: &File, id: u32) -> Option<Vec<u8>> {
-    let mut about = file.referring(*b"cdsc", id);
-    let item = about.find(|item| file.kind(*item).as_ref() == Some(b"Exif"))?;
-    let data = file.data(item).ok()?;
-    let mut fields = Fields(&data);
-    let skip = fields.uint(4).ok()?;
-    fields.take(usize::try_from(skip).ok()?).ok()?;
-    Some(fields.0.to_vec())
 }

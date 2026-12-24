@@ -17,6 +17,7 @@ pub mod exif;
 mod font;
 mod format;
 pub mod g711;
+pub mod heif;
 mod ir;
 mod limits;
 pub mod mdct;

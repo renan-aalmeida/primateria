@@ -6,7 +6,6 @@
 //! you ship a program with this crate.
 
 mod color;
-mod container;
 mod decoder;
 mod hevc;
 mod probe;
