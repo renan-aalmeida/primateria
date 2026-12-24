@@ -11,6 +11,7 @@ members = [
     "formats/ico",
     "formats/icns",
     "formats/heic",
+    "formats/font",
     "formats/pnm",
     "formats/qoi",
     "formats/tga",
@@ -72,6 +73,7 @@ primateria-format-gif = { path = "formats/gif", version = "0.2.1" }
 primateria-format-tiff = { path = "formats/tiff", version = "0.2.1" }
 primateria-format-ico = { path = "formats/ico", version = "0.2.1" }
 primateria-format-icns = { path = "formats/icns", version = "0.2.1" }
+primateria-format-font = { path = "formats/font", version = "0.2.1" }
 primateria-format-heic = { path = "formats/heic", version = "0.2.1" }
 primateria-format-pnm = { path = "formats/pnm", version = "0.2.1" }
 primateria-format-qoi = { path = "formats/qoi", version = "0.2.1" }
