@@ -1,6 +1,6 @@
 # primateria
 
-Converts files in the browser, without a server: images, audio, data, documents and fonts, 63 formats in all. It is the WebAssembly build of [Primateria](https://github.com/renan-aalmeida/primateria), a converter written in safe Rust. One file of 4.5 MB, 1.9 MB compressed, and no dependencies.
+Converts files in the browser, without a server: images, audio, data, documents and fonts, 63 formats in all. It is the WebAssembly build of [Primateria](https://github.com/renan-aalmeida/primateria), a converter written in safe Rust. One file of 4.9 MB, 2.1 MB compressed, and no dependencies.
 
 [Try it on the demo page](https://renan-aalmeida.github.io/primateria/)
 

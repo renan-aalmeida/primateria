@@ -30,7 +30,7 @@ Primateria is the conversion backbone you embed in a desktop app, a service, a C
 - **One IR, no N×M matrix.** N decoders and M encoders meet in one IR instead of a converter for every pair.
 - **Safe on hostile input.** No `unsafe` in the dependency tree, no panics on malformed data, allocation bounded by `Limits`. 0 crashes on 7508 hostile inputs.
 - **No silent data loss.** A value the target can't hold is `Error::WouldLoseData`, never a quiet change. Presentation it has no place for (document styling, WebVTT cue settings in SRT) is left out, as [docs/formats.md](https://github.com/renan-aalmeida/primateria/blob/master/docs/formats.md) lists.
-- **Small.** 3 runtime dependencies, where the popular crates for 31 of the formats pull in 190. The CLI with the 63 formats that are on by default is 5.3 MB.
+- **Small.** 3 runtime dependencies, where the popular crates for 31 of the formats pull in 190. The CLI with the 63 formats that are on by default is 5.9 MB.
 - **Deterministic.** The same input and options give the same bytes.
 
 ## Formats
@@ -207,8 +207,8 @@ HEIC reads as fast as with libheif, and Opus 1.5× as fast as with libsndfile.
 |---|---:|---:|
 | Runtime dependencies | 3 | 190 |
 | Crates with `unsafe` code | 0 | 95 |
-| CLI binary, 63 formats | 5.3 MB | – |
-| WASM module, 63 formats | 4.5 MB | – |
+| CLI binary, 63 formats | 5.9 MB | – |
+| WASM module, 63 formats | 4.9 MB | – |
 
 ### When to use it
 

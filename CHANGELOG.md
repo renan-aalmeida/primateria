@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented in this file. The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+
+- Spreadsheets and other lists of rows convert to documents: XLSX, XLS, ODS, CSV and TSV become a table in Markdown, HTML, DOCX, PDF and the others. The tables of a document convert to spreadsheets and other data; `prima convert --tables` (`EncodeOptions::with_tables_only`, `tables` in the browser module) leaves out what is in no table, which is `WouldLoseData` without it. New in the core: `Document::from_data`, `Document::to_data`, `FormatId::converts_to` and `Value::to_text`.
+- The tables of a PDF are read as tables, with their merged cells and header, over pages too: from the tags of the file, or else its drawn lines, or else the gaps between columns. They were lines of text before.
+- Animations stay animated between GIF, APNG and WebP, and a TIFF of several pages keeps them all in TIFF and PDF. `Image` has the fields `sequence` and `more`, and `Registry::convert_reporting` says whether pictures were left out.
+- Fonts, a class of their own: TTF, OTF, WOFF and WOFF2, each to the others. New: `Class::Font`, `Object::Font` and the crate `primateria-format-font`, with a Brotli decoder and encoder of its own.
+- The sound of WebM and Matroska files (`.webm`, `.mkv`, `.mka`), in Opus, Vorbis, AAC, FLAC, MP3 or PCM: the crate `primateria-format-matroska`.
+- AVIF images are read, with the `avif` feature. It is off by default, because some companies claim patents on AV1.
+- Title, artist, album and the other text tags go with the sound. FLAC, MP3, M4A, WAV and AIFF read and write them; Ogg Vorbis, Ogg Opus and AAC read them. `AudioMeta` has a new field, `tags`.
+- Sound of 8, 11.025, 12, 16, 22.05 and 24 kHz converts to MP3 (MPEG-2 and MPEG-2.5 Layer III).
+
+### Changed
+
+- **Breaking:** tables keep merged cells and the alignment of their columns. `Block::Table { header, rows }` is `Block::Table(Table)`: build one with `Table::new(header, rows)`, and read `table.header` and `table.rows`. HTML, DOCX, ODT, EPUB, RTF, AsciiDoc and PDF are written with them, and Markdown with the alignment.
+- **Breaking:** `Inline::Image` has the `width` and `height` it is shown at, in 1/96 of an inch; `None` where the document does not say.
+- **Breaking:** `Image` is `#[non_exhaustive]`, for its new fields: make one with `Image::new`.
+- **Breaking:** `table::TableBuilder` takes the place of `table::Columns`, for decoders.
+- `prima` warns when the target holds one picture and the file has more.
+- A document that has only pictures becomes a PDF with a page for each.
+- A table of more than 63 columns to DOCX is `WouldLoseData`, the limit of Word.
+- `primateria-format-font` is `(MIT OR Apache-2.0) AND MIT`, for the dictionary of Brotli, and the npm package has that notice too.
+- The npm package grows from 4.1 to 4.9 MB, from 1.8 to 2.1 MB compressed.
+
+### Fixed
+
+- RTF and DOC tables with merged cells have each value in its column, and repeated cells in ODT tables are all there.
+- A small XLSX, XLS, ODS, vCard or iCalendar file with a very long column name over many rows no longer takes memory without a bound: the names copied into the rows may total `max_input_bytes`, as in CSV, else it is `LimitExceeded`.
+- A small XLSX, XLS, ODS, binary property list or YAML file that uses one long text many times no longer takes memory without a bound: the text may total `max_input_bytes`, else it is `LimitExceeded`. In a workbook that total is the text of all the cells and the column names copied into the rows, so one with more than 512 MiB of them needs a higher limit.
+
 ## [0.2.1] - 2026-12-23
 
 ### Added
