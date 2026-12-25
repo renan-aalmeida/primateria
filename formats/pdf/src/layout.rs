@@ -5,10 +5,12 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use primateria_core::{Block, Inline};
+use primateria_core::table::TableBuilder;
+use primateria_core::{Block, Inline, Limits, Result};
 
-use crate::content::{Line, Text};
+use crate::content::{Line, Text, GUTTER};
 use crate::font::Style;
+use crate::tables::{self, Item, Slot, Table};
 
 /// Text this much larger than the body's is a heading.
 const HEADING: f64 = 1.15;
@@ -135,6 +137,14 @@ impl Norms {
         line.size * 10.0 >= self.body as f64 * HEADING
     }
 
+    /// Code, with the number of its line or without.
+    fn is_code(&self, line: &Line) -> bool {
+        let digits = |text: &str| text.chars().all(|c| c.is_ascii_digit() || c == ' ');
+        let number = line.runs.len() > 1 && digits(&line.runs[0].text);
+        let mut code = line.runs[usize::from(number)..].iter();
+        !self.body_mono && code.all(|run| run.style.mono)
+    }
+
     fn is_mono(&self, line: &Line) -> bool {
         !self.body_mono && line.runs.iter().all(|run| run.style.mono)
     }
@@ -142,7 +152,7 @@ impl Norms {
 
 /// Whether `b`'s first word would have fit on `a`, whose neighbours reach
 /// `right`: then the line was ended on purpose.
-fn ends_early(a: &Line, b: &Line, right: f64) -> bool {
+pub(crate) fn ends_early(a: &Line, b: &Line, right: f64) -> bool {
     a.x1 + 0.25 * a.size + (b.first_word.0 - b.x0) < right - 0.3 * a.size
 }
 
@@ -368,19 +378,20 @@ fn split_word(a: &str, b: &str) -> Option<(String, String)> {
 }
 
 impl Hyphens {
-    fn of(groups: &[Group]) -> Hyphens {
+    /// From the lines of each paragraph and cell.
+    fn of<'a>(texts: impl Iterator<Item = Vec<&'a Line>>) -> Hyphens {
         let mut hyphens = Hyphens {
             words: HashSet::new(),
             keep: false,
         };
         let mut halves = Vec::new();
         let mut lines = 0;
-        for group in groups {
+        for text in texts {
             let mut after_hyphen = false;
-            for (i, (_, line)) in group.lines.iter().enumerate() {
+            for (i, line) in text.iter().enumerate() {
                 lines += 1;
+                let next = text.get(i + 1).map(|next| next.text());
                 let text = line.text();
-                let next = group.lines.get(i + 1).map(|(_, next)| next.text());
                 let split = next.and_then(|next| split_word(&text, &next));
                 let mut words: Vec<&str> = text.split_whitespace().collect();
                 if split.is_some() {
@@ -614,6 +625,51 @@ impl Builder<'_> {
         out
     }
 
+    /// A table: its first row is the header if the file says so, or if it is in bold and
+    /// the others are not.
+    fn table(&self, table: Table) -> Option<Block> {
+        let bold = |row: &[Slot]| {
+            let runs = tables::cells(row).flat_map(|(_, line)| &line.runs);
+            let mut runs = runs.filter(|run| !run.text.trim().is_empty()).peekable();
+            runs.peek().is_some() && runs.all(|run| run.style.bold)
+        };
+        let header = table.header
+            || table
+                .rows
+                .split_first()
+                .is_some_and(|(first, rest)| bold(first) && !rest.iter().all(|row| bold(row)));
+        // Where the text of each column ends.
+        let mut right: Vec<f64> = Vec::new();
+        for (column, line) in table.lines() {
+            right.resize(right.len().max(column + 1), f64::MIN);
+            right[column] = right[column].max(line.x1);
+        }
+        let mut out = TableBuilder::default();
+        for (n, row) in table.rows.into_iter().enumerate() {
+            for (column, slot) in row.into_iter().enumerate() {
+                match slot {
+                    Slot::Covered => out.covered(),
+                    Slot::Below => out.below(),
+                    Slot::Cell(lines) if lines.is_empty() => out.cell(Vec::new(), None),
+                    Slot::Cell(lines) => {
+                        let mut group = Group {
+                            lines: lines.into_iter().map(|line| (Joint::Wrap, line)).collect(),
+                            marker: None,
+                            mono: false,
+                            // Its bold is the look of a header.
+                            heading: header && n == 0,
+                        };
+                        set_joints(&mut group, right[column]);
+                        let paragraphs = self.paragraphs(&group);
+                        out.cell(paragraphs.join(&Inline::HardBreak), None);
+                    }
+                }
+            }
+            out.end_row();
+        }
+        out.end(header).map(Block::Table)
+    }
+
     /// The lines of code, indented as they are placed.
     fn code(&self, group: &Group) -> String {
         let left = group
@@ -720,10 +776,41 @@ impl Blocks {
     }
 }
 
-pub(crate) fn blocks(text: Text) -> Vec<Block> {
+pub(crate) fn blocks(text: Text, limits: &Limits) -> Result<Vec<Block>> {
+    let gutter = if text.has_gaps_for_spaces() {
+        tables::WIDE_GUTTER
+    } else {
+        GUTTER
+    };
     let lines = reorder(text.lines);
     let norms = Norms::of(&lines);
-    let groups = join_pages(group(lines, &norms), &norms);
+    let items = tables::find(
+        lines,
+        &text.rules,
+        &text.tags,
+        &tables::Look {
+            gutter,
+            is_code: &|line| norms.is_code(line),
+        },
+        limits,
+    )?;
+    let mut groups: Vec<Group> = Vec::new();
+    // Each with the number of the group after it.
+    let mut found: Vec<(usize, Table)> = Vec::new();
+    let mut lines = Vec::new();
+    for item in items {
+        match item {
+            Item::Line(line) => lines.push(line),
+            Item::Table(table) => {
+                groups.append(&mut join_pages(
+                    group(std::mem::take(&mut lines), &norms),
+                    &norms,
+                ));
+                found.push((groups.len(), table));
+            }
+        }
+    }
+    groups.append(&mut join_pages(group(lines, &norms), &norms));
     let mut sizes: Vec<i64> = groups
         .iter()
         .filter(|group| group.heading)
@@ -732,7 +819,18 @@ pub(crate) fn blocks(text: Text) -> Vec<Block> {
     sizes.sort_unstable_by(|a, b| b.cmp(a));
     // Sizes within half a point are one level.
     sizes.dedup_by(|a, b| *b - *a < 5);
-    let hyphens = Hyphens::of(&groups);
+    let paragraphs = groups
+        .iter()
+        .map(|group| group.lines.iter().map(|(_, line)| line).collect());
+    let cells = found
+        .iter()
+        .flat_map(|(_, table)| table.rows.iter().flatten())
+        .filter_map(|slot| match slot {
+            Slot::Cell(lines) => Some(lines.iter().collect()),
+            Slot::Covered | Slot::Below => None,
+        });
+    let hyphens = Hyphens::of(paragraphs.chain(cells));
+    let mut found = found.into_iter().peekable();
     let builder = Builder {
         urls: &text.urls,
         norms,
@@ -741,7 +839,19 @@ pub(crate) fn blocks(text: Text) -> Vec<Block> {
     let mut blocks = Blocks::default();
     let mut code_end: Option<&Line> = None;
     let mut item: Option<&Line> = None;
-    for group in &groups {
+    for n in 0..=groups.len() {
+        while let Some((_, table)) = found.next_if(|(at, _)| *at == n) {
+            code_end = None;
+            if let Some((_, first)) = table.lines().next() {
+                blocks.close_to(first);
+            }
+            if let Some(table) = builder.table(table) {
+                blocks.push(table);
+            }
+        }
+        let Some(group) = groups.get(n) else {
+            break;
+        };
         let first = group.first();
         if group.mono {
             blocks.close_to(first);
@@ -802,5 +912,5 @@ pub(crate) fn blocks(text: Text) -> Vec<Block> {
     while !blocks.lists.is_empty() {
         blocks.close_list();
     }
-    blocks.out
+    Ok(blocks.out)
 }

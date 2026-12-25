@@ -52,7 +52,7 @@ pub use primateria_core::{
 /// - data: JSON, JSON Lines, JSON5, property lists, XML, TOML, INI, TSV, CSV, YAML, MessagePack,
 ///   CBOR, BSON, XLSX, ODS, XLS (decode only), vCard and iCalendar, and SRT,
 ///   WebVTT and ASS subtitles;
-/// - documents: Markdown, AsciiDoc, HTML, plain text, DOCX, ODT, RTF, EPUB and PDF (its text); DOC,
+/// - documents: Markdown, AsciiDoc, HTML, plain text, DOCX, ODT, RTF, EPUB and PDF (text and tables); DOC,
 ///   PPTX, ODP, MOBI, Jupyter notebooks and e-mail (decode only).
 ///
 /// With no format features it is empty and every `convert` returns

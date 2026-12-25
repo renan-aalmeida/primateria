@@ -9,9 +9,11 @@
 //! Bold, italic and fixed-width text and web links are kept.
 //!
 //! Text is read in the order the pages show it, which common producers write
-//! in reading order, columns included. The rows of a table are lines of text.
-//! Left out: images, drawings, and what a tagged file marks as an artifact,
-//! such as page numbers and running heads.
+//! in reading order, columns included. Left out: images, drawings, and what a
+//! tagged file marks as an artifact, such as page numbers and running heads.
+//!
+//! Tables come from the file's tags, from the lines drawn around cells, or from
+//! rows of text whose columns line up. One that goes on over pages is one table.
 //!
 //! The scan for objects takes the place of the cross-reference table, so files
 //! with a damaged table open too.
@@ -27,6 +29,8 @@ mod helvetica;
 mod image;
 mod layout;
 mod object;
+mod tables;
+mod tags;
 mod typeset;
 mod writer;
 
@@ -87,7 +91,7 @@ impl Decoder for PdfDecoder {
                 "pdf: no text (scanned pages need OCR)",
             ));
         }
-        let blocks = layout::blocks(text);
+        let blocks = layout::blocks(text, limits)?;
         Ok(Object::Document(Document { blocks }))
     }
 }

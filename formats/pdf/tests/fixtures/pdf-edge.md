@@ -20,13 +20,11 @@ Fio rígido de 4 mm
 2. Pintar a parede dos fundos
 3. Refazer a instalação elétrica, que hoje não atende às normas de segurança e precisa de um disjuntor para cada circuito da área de produção
 
-**Item Quantidade Preço**
-
-Tinta 12 R$ 840,00
-
-Pregos 500 R$ 95,90
-
-Fios 30 R$ 412,35
+| Item | Quantidade | Preço |
+| --- | --- | --- |
+| Tinta | 12 | R$ 840,00 |
+| Pregos | 500 | R$ 95,90 |
+| Fios | 30 | R$ 412,35 |
 
 ### Como calcular
 

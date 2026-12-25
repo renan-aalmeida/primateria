@@ -5,8 +5,8 @@
 //! the source. Edge draws its bullets as shapes, so its list has none.
 
 use primateria_core::{
-    Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Limits, Object,
-    Probe, Result,
+    Block, Confidence, DecodeContext, Decoder, Document, EncodeOptions, Encoder, Error, Inline,
+    Limits, Object, Probe, Result, Table,
 };
 use primateria_format_markdown::MarkdownEncoder;
 use primateria_format_pdf::{PdfDecoder, PdfProbe};
@@ -303,6 +303,436 @@ fn cells_of_a_row_are_words_of_one_line() {
     assert_eq!(page(&text), "Paint 840\\\nNails 95\n");
 }
 
+/// Rows of cells, each at its place, in the order that producers write them. The first
+/// is in bold.
+fn cells(y: f64, drop: f64, xs: &[f64], rows: &[&[&str]]) -> String {
+    let mut out = String::new();
+    for (row, cells) in rows.iter().enumerate() {
+        for (x, text) in xs.iter().zip(*cells) {
+            for (line, text) in text.split('\n').enumerate() {
+                let y = y - drop * row as f64 - 13.0 * line as f64;
+                let font = if row == 0 { "F2" } else { "F1" };
+                if !text.is_empty() {
+                    out += &at(font, 11.0, *x, y, text);
+                }
+            }
+        }
+    }
+    out
+}
+
+const PEOPLE: &[&[&str]] = &[
+    &["Name", "Born", "Notes"],
+    &["Ana", "1990", "Signs every order\nabove a thousand"],
+    &["Lu", "1985", ""],
+    &["", "2001", "Open"],
+];
+const PEOPLE_TABLE: &str = "| Name | Born | Notes |\n| --- | --- | --- |\n\
+    | Ana | 1990 | Signs every order above a thousand |\n| Lu | 1985 |  |\n|  | 2001 | Open |\n";
+
+#[test]
+fn columns_that_line_up_are_a_table() {
+    let text = "This paragraph is above the table and goes over all of its columns.";
+    let above = at("F1", 11.0, 72.0, 730.0, text);
+    let below = at("F1", 11.0, 72.0, 560.0, text);
+    let table = cells(700.0, 32.0, &[72.0, 130.0, 190.0], PEOPLE);
+    let expected = format!("{text}\n\n{PEOPLE_TABLE}\n{text}\n");
+    assert_eq!(page(&(above + &table + &below)), expected);
+}
+
+#[test]
+fn a_table_goes_on_with_its_header_on_the_next_page() {
+    let rows = |from: usize| -> String {
+        let row = |n: usize| {
+            let y = 700.0 - 20.0 * (n - from) as f64;
+            let (left, right) = (format!("Name {n}"), format!("City {n}"));
+            at("F1", 11.0, 72.0, y, &left) + &at("F1", 11.0, 200.0, y, &right)
+        };
+        let header = at("F2", 11.0, 72.0, 720.0, "Name") + &at("F2", 11.0, 200.0, 720.0, "City");
+        (from..from + 4).fold(header, |page, n| page + &row(n))
+    };
+    let expected = (1..9).fold("| Name | City |\n| --- | --- |\n".to_owned(), |table, n| {
+        table + &format!("| Name {n} | City {n} |\n")
+    });
+    assert_eq!(markdown(&pdf(&[rows(1), rows(5)])), expected);
+}
+
+#[test]
+fn a_row_cut_by_the_end_of_the_page_is_one() {
+    let xs = [72.0, 130.0, 190.0];
+    let top = cells(
+        200.0,
+        20.0,
+        &xs,
+        &[
+            &["Name", "Born", "Notes"],
+            &["Ana", "1990", "Signs every order"],
+            &["Lu", "1985", "Reads the mail and"],
+        ],
+    );
+    // The number of the page is after the table.
+    let top = top + &at("F1", 11.0, 300.0, 40.0, "- 1 -");
+    let bottom = at("F1", 11.0, 190.0, 720.0, "sends the replies")
+        + &cells(
+            700.0,
+            20.0,
+            &xs,
+            &[
+                &["Bia", "2001", "Rests"],
+                &["Caio", "2003", "Cooks"],
+                &["Davi", "2004", "Drives"],
+            ],
+        );
+    assert_eq!(
+        texts(&table(&pdf(&[top, bottom]))),
+        [
+            ["Name", "Born", "Notes"],
+            ["Ana", "1990", "Signs every order"],
+            ["Lu", "1985", "Reads the mail and sends the replies"],
+            ["Bia", "2001", "Rests"],
+            ["Caio", "2003", "Cooks"],
+            ["Davi", "2004", "Drives"],
+        ]
+    );
+}
+
+#[test]
+fn cells_can_be_in_the_middle() {
+    // The headers are in the middle of their columns, and the short cells of the second
+    // row are in the middle of the tall one, which comes last.
+    let text = [
+        (110.0, 700.0, "Kind"),
+        (230.0, 700.0, "What it does"),
+        (72.0, 673.0, "a"),
+        (200.0, 680.0, "Goes over two lines of"),
+        (200.0, 667.0, "text in its column"),
+        (72.0, 640.0, "b"),
+        (200.0, 640.0, "Fits in one"),
+        (72.0, 620.0, "c"),
+        (200.0, 620.0, "Fits too"),
+    ];
+    let text: String = text
+        .iter()
+        .map(|&(x, y, text)| at("F1", 11.0, x, y, text))
+        .collect();
+    assert_eq!(
+        texts(&table(&pdf(&[text]))),
+        [
+            ["Kind", "What it does"],
+            ["a", "Goes over two lines of text in its column"],
+            ["b", "Fits in one"],
+            ["c", "Fits too"],
+        ]
+    );
+}
+
+#[test]
+fn a_table_can_come_right_after_a_list() {
+    let list: &[&[&str]] = &[
+        &["1.", "Paint the wall that is next to the door"],
+        &["2.", "Buy nails for the frame of the windows"],
+        &["3.", "Rest"],
+    ];
+    let rows: &[&[&str]] = &[&["Item", "Price"], &["Ink", "12"], &["Nails", "5"]];
+    let content =
+        cells(700.0, 20.0, &[72.0, 90.0], list) + &cells(630.0, 20.0, &[150.0, 260.0], rows);
+    assert_eq!(texts(&table(&pdf(&[content]))), rows);
+}
+
+#[test]
+fn rows_at_the_end_of_a_page_are_of_the_table_that_goes_on() {
+    let xs = [72.0, 200.0];
+    let head = cells(80.0, 20.0, &xs, &[&["Name", "City"], &["Ana", "Recife"]]);
+    // Few rows are enough on the last page too, and in all of them the text is regular.
+    let regular = |rows| cells(740.0, 20.0, &xs, rows).replace("/F2", "/F1");
+    let middle = regular(&[
+        &["Lu", "Natal"],
+        &["Bia", "Olinda"],
+        &["Caio", "Belo Jardim"],
+    ]);
+    let last = regular(&[&["Davi", "Caruaru"]]);
+    let after = lines(
+        72.0,
+        600.0,
+        &["The text after the table goes on over both columns."],
+    );
+    let expected = "| Name | City |\n| --- | --- |\n| Ana | Recife |\n| Lu | Natal |\n\
+        | Bia | Olinda |\n| Caio | Belo Jardim |\n| Davi | Caruaru |\n\n\
+        The text after the table goes on over both columns.\n";
+    assert_eq!(markdown(&pdf(&[head, middle, last + &after])), expected);
+}
+
+#[test]
+fn rows_can_be_far_apart() {
+    // As where a row between two others is empty.
+    let rows: &[&[&str]] = &[&["Name", "City"], &["Ana", "Recife"], &["Lu", "Natal"]];
+    assert_eq!(
+        page(&cells(700.0, 52.0, &[72.0, 200.0], rows)),
+        "| Name | City |\n| --- | --- |\n| Ana | Recife |\n| Lu | Natal |\n"
+    );
+}
+
+#[test]
+fn cells_can_be_code() {
+    let rows: &[&[&str]] = &[
+        &["Name", "Value"],
+        &["home", "$HOME"],
+        &["cache", "$XDG_CACHE"],
+        &["data", "$XDG_DATA"],
+    ];
+    let text = "Most of the text of this page is not code, or else code is not special.";
+    let content = at("F1", 11.0, 72.0, 730.0, text)
+        + &cells(700.0, 20.0, &[72.0, 200.0], rows).replace("/F1", "/F3");
+    assert_eq!(
+        page(&content).trim_start_matches(text).trim_start(),
+        "| Name | Value |\n| --- | --- |\n| `home` | `$HOME` |\n\
+         | `cache` | `$XDG_CACHE` |\n| `data` | `$XDG_DATA` |\n"
+    );
+}
+
+#[test]
+fn grids_that_almost_line_up_keep_their_columns() {
+    // Two on one page, the second two points to the right.
+    let grid = |x: f64, y: f64| {
+        let across = (0..3).map(|n| (x, y - 20.0 * f64::from(n), 200.6, 0.0));
+        let down = (0..3).map(|n| (x + 100.0 * f64::from(n), y + 0.5, 0.0, -41.0));
+        let lines = across.chain(down);
+        let lines = lines
+            .map(|(x, y, width, height)| format!("{x} {y} m {} {} l S\n", x + width, y + height));
+        let rows: &[&[&str]] = &[&["a", "b"], &["c", "d"]];
+        lines.collect::<String>() + &cells(y - 14.0, 20.0, &[x + 5.0, x + 105.0], rows)
+    };
+    let blocks = decode(&pdf(&[grid(70.0, 700.0) + &grid(72.0, 600.0)]));
+    for block in blocks.unwrap().blocks {
+        let Block::Table(table) = block else {
+            panic!("{block:?}");
+        };
+        assert_eq!(texts(&table), [["a", "b"], ["c", "d"]]);
+    }
+}
+
+/// The first table of a file.
+fn table(input: &[u8]) -> Table {
+    let blocks = decode(input).unwrap().blocks;
+    let mut tables = blocks.into_iter().filter_map(|block| match block {
+        Block::Table(table) => Some(table),
+        _ => None,
+    });
+    tables.next().expect("no table")
+}
+
+/// The merged cells of a table: row, column, rows and columns.
+fn spans(table: &Table) -> Vec<[usize; 4]> {
+    let spans = table.spans.iter();
+    spans
+        .map(|span| [span.row, span.column, span.rows, span.columns])
+        .collect()
+}
+
+/// The texts of the cells, without their look.
+fn texts(table: &Table) -> Vec<Vec<String>> {
+    fn text(cell: &[Inline]) -> String {
+        let part = |part: &Inline| match part {
+            Inline::Text(text) => text.clone(),
+            Inline::Strong(content) => text(content),
+            other => panic!("{other:?}"),
+        };
+        cell.iter().map(part).collect()
+    }
+    let row = |row: &Vec<Vec<Inline>>| row.iter().map(|cell| text(cell)).collect();
+    table.rows.iter().map(row).collect()
+}
+
+#[test]
+fn drawn_lines_make_a_grid_with_merged_cells() {
+    // Three columns and three rows; the first cell goes over two columns, and the last
+    // column's second over two rows.
+    let grid =
+        "0.5 w 70 640 m 370 640 l 70 660 m 270 660 l 70 680 m 370 680 l 70 700 300 -60 re S\n\
+        170 680 m 170 640 l S 270 700 m 270 640 l S\n";
+    let text = [
+        (75.0, 686.0, "Wide"),
+        (275.0, 686.0, "C"),
+        (75.0, 666.0, "a"),
+        (175.0, 666.0, "b"),
+        (275.0, 653.0, "tall"),
+        (75.0, 646.0, "d"),
+        (175.0, 646.0, "e"),
+    ];
+    let text: String = text
+        .iter()
+        .map(|&(x, y, text)| at("F1", 11.0, x, y, text))
+        .collect();
+    let table = table(&pdf(&[grid.to_owned() + &text]));
+    let expected = [["Wide", "", "C"], ["a", "b", "tall"], ["d", "e", ""]];
+    assert_eq!(texts(&table), expected);
+    assert_eq!(spans(&table), [[0, 0, 1, 2], [1, 2, 2, 1]]);
+}
+
+#[test]
+fn rows_between_two_drawn_lines_stay_apart() {
+    // Filled lines around the table, under its header and between its columns.
+    let lines = "70 710 200 0.6 re 70 690 200 0.6 re 70 620 200 0.6 re f\n\
+        70 620 0.6 90 re 160 620 0.6 90 re 270 620 0.6 90 re f\n";
+    let rows: &[&[&str]] = &[
+        &["Item", "Price"],
+        &["Ink", "12"],
+        &["Nails", "5"],
+        &["Wire", "7"],
+    ];
+    let table = table(&pdf(&[
+        lines.to_owned() + &cells(696.0, 20.0, &[75.0, 165.0], rows)
+    ]));
+    assert_eq!(texts(&table), rows);
+}
+
+/// A file whose tags say what is in the table of its page. `K` of each cell is the
+/// marked content with the cell's number.
+fn tagged(content: &str, rows: &[&[&str]]) -> Vec<u8> {
+    let mut objects = objects(&[content.to_owned()]);
+    let mut id = 0;
+    let mut row = |cells: &&[&str]| {
+        let mut cell = |kind: &&str| {
+            id += 1;
+            format!("<< /S /{kind} /K {} >>", id - 1)
+        };
+        format!(
+            "<< /S /TR /K [{}] >>",
+            cells.iter().map(&mut cell).collect::<String>()
+        )
+    };
+    let rows: String = rows.iter().map(&mut row).collect();
+    objects[0] = "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>".to_owned();
+    objects.push(format!(
+        "<< /RoleMap << /Grid /Table >> /K << /S /Document /Pg 3 0 R /K [ << /S /Grid /K [ \
+        << /S /THead /K [{rows}] >> ] >> ] >> >>"
+    ));
+    file(&objects)
+}
+
+/// Marked content with the identifiers from 0 on.
+fn marked(texts: &[(f64, f64, &str)]) -> String {
+    let text = |(id, &(x, y, text)): (usize, &(f64, f64, &str))| {
+        format!(
+            "/P << /MCID {id} >> BDC {}EMC\n",
+            at("F1", 11.0, x, y, text)
+        )
+    };
+    texts.iter().enumerate().map(text).collect()
+}
+
+#[test]
+fn tags_say_what_is_in_each_cell() {
+    let content = marked(&[
+        (72.0, 700.0, "Wide"),
+        (200.0, 700.0, "Tall"),
+        // So close that only the tags tell them apart.
+        (72.0, 680.0, "a"),
+        (79.0, 680.0, "b"),
+    ]);
+    let input = tagged(
+        &content,
+        &[
+            &[
+                "TH /A << /O /Table /ColSpan 2 >>",
+                "TH /A [ << /RowSpan 2 >> 0 ]",
+            ],
+            &["TD", "TD"],
+        ],
+    );
+    let table = table(&input);
+    assert_eq!(texts(&table), [["Wide", "", "Tall"], ["a", "b", ""]]);
+    assert_eq!(spans(&table), [[0, 0, 1, 2], [0, 2, 2, 1]]);
+    assert!(table.header);
+
+    // Text in a frame is one cell, and what comes after the table is not in it.
+    let content = marked(&[(72.0, 700.0, "In a frame"), (72.0, 660.0, "After it")]);
+    assert_eq!(
+        markdown(&tagged(&content, &[&["TD"]])),
+        "In a frame\n\nAfter it\n"
+    );
+}
+
+#[test]
+fn what_only_looks_like_a_table_is_none() {
+    let is_text = |content: &str| {
+        let blocks = decode(&pdf(&[content.to_owned()])).unwrap().blocks;
+        let table = blocks.iter().find(|block| matches!(block, Block::Table(_)));
+        assert_eq!(table, None);
+    };
+    // A numbered list, contents, two columns of text and two rows.
+    let list: &[&[&str]] = &[
+        &["1.", "Paint the wall"],
+        &["2.", "Buy nails"],
+        &["3.", "Rest"],
+    ];
+    is_text(&cells(700.0, 20.0, &[72.0, 90.0], list));
+    let heading = at("F2", 11.0, 72.0, 640.0, "And");
+    is_text(
+        &(cells(700.0, 20.0, &[72.0, 90.0], list)
+            + &heading
+            + &cells(620.0, 20.0, &[72.0, 90.0], list)),
+    );
+    let contents: &[&[&str]] = &[
+        &["Intro", "3"],
+        &["Tools", "7"],
+        &["Paint", "12"],
+        &["End", "15"],
+    ];
+    is_text(&cells(700.0, 20.0, &[72.0, 300.0], contents));
+    let column = [
+        "The text of the first column",
+        "goes on for a few lines and",
+        "then to the next.",
+    ];
+    is_text(&(lines(72.0, 700.0, &column) + &lines(320.0, 700.0, &column)));
+    is_text(&cells(
+        700.0,
+        20.0,
+        &[72.0, 200.0],
+        &[&["To:", "Ana"], &["From:", "Lu"]],
+    ));
+    // A frame around text, and the lines of a chart with the labels outside.
+    is_text(&("70 600 300 120 re S\n".to_owned() + &lines(80.0, 700.0, &column)));
+    let chart = "70 600 100 60 re 170 600 100 60 re 70 660 100 60 re S\n";
+    is_text(&(chart.to_owned() + &lines(300.0, 700.0, &["One", "Two"])));
+    // A drawing whose lines go through its labels.
+    let labels = [
+        (150.0, 700.0),
+        (150.0, 630.0),
+        (250.0, 700.0),
+        (250.0, 630.0),
+    ];
+    let labels: String = labels
+        .iter()
+        .map(|&(x, y)| at("F1", 11.0, x, y, "A label"))
+        .collect();
+    let grid = "70 600 m 370 600 l 70 660 m 370 660 l 70 720 m 370 720 l \
+        70 600 m 70 720 l 170 600 m 170 720 l 270 600 m 270 720 l 370 600 m 370 720 l S\n";
+    is_text(&(grid.to_owned() + &labels));
+    // Code with a number before each line.
+    let code: &[&[&str]] = &[
+        &["1", "read the file"],
+        &["2", "if it is empty"],
+        &["3", "stop"],
+        &["4", "write the file"],
+    ];
+    is_text(&cells(700.0, 14.0, &[72.0, 95.0], code));
+    // Lines spread out to fill the column, in a file that has gaps and no spaces.
+    let spread = |y: f64, texts: &str| format!("BT /F1 11 Tf 72 {y} Td [{texts}] TJ ET\n");
+    let words = "(These) -600 (words) -600 (are) -600 (far) -600 (apart)";
+    let close = "(and) -280 (these) -280 (are) -280 (as) -280 (near) -280 (as) -280 (most)";
+    let text: String = (0..6)
+        .map(|n| {
+            spread(
+                700.0 - 13.0 * f64::from(n),
+                if n < 3 { words } else { close },
+            )
+        })
+        .collect();
+    is_text(&text);
+}
+
 #[test]
 fn spaces_come_from_gaps_and_from_kerning() {
     let text = "BT /F1 12 Tf 72 700 Td [(W) 60 (orld) -300 (peace)] TJ 5 Tw ( and  more) Tj ET";
@@ -447,6 +877,17 @@ fn limits_hold() {
     };
     assert!(matches!(with(limits), Err(Error::LimitExceeded(_))));
 
+    // Cells that say that they cover all there is.
+    let wide = "TD /A << /O /Table /ColSpan 2147483647 /RowSpan 2147483647 >>";
+    let content = marked(&[(72.0, 700.0, "a"), (90.0, 700.0, "b")]);
+    let row = [wide; 10];
+    let rows: Vec<&[&str]> = vec![&row; 2000];
+    let result = decode(&tagged(&content, &rows));
+    assert!(
+        matches!(result, Err(Error::LimitExceeded("data nodes"))),
+        "{result:?}"
+    );
+
     // A form that shows itself.
     let form = |next: usize, content: &str| {
         let head = format!("<< /Subtype /Form /Resources << /XObject << /A {next} 0 R >> >>");
@@ -476,15 +917,22 @@ fn limits_hold() {
 fn hostile_input_never_panics() {
     let text = lines(72.0, 700.0, &["\\225 One", "1. Two", "three-", "four"])
         + "/Span << /ActualText <FEFF0041> >> BDC (x) Tj EMC [(a) 5 (b)] TJ";
-    let small = pdf(&[text.clone(), text]);
-    for end in 0..small.len() {
-        let _ = decode(&small[..end]);
-    }
-    for i in 0..small.len() {
-        let mut bad = small.clone();
-        for byte in [0, 0xFF, b'(', b'<', b'9', small[i] ^ 1] {
-            bad[i] = byte;
-            let _ = decode(&bad);
+    let rows: &[&[&str]] = &[&["a", "b"], &["c", "d"], &["e", "f"]];
+    let table = "70 650 60 65 re 70 675 m 130 675 l 70 695 m 130 695 l 100 650 m 100 715 l S\n"
+        .to_owned()
+        + &cells(700.0, 20.0, &[72.0, 105.0], rows);
+    let marks = marked(&[(72.0, 700.0, "a"), (90.0, 700.0, "b"), (72.0, 680.0, "c")]);
+    let tags = tagged(&marks, &[&["TH /A << /RowSpan 2 >>", "TH"], &["TD"]]);
+    for small in [pdf(&[text.clone(), text]), pdf(&[table]), tags] {
+        for end in 0..small.len() {
+            let _ = decode(&small[..end]);
+        }
+        for i in 0..small.len() {
+            let mut bad = small.clone();
+            for byte in [0, 0xFF, b'(', b'<', b'9', small[i] ^ 1] {
+                bad[i] = byte;
+                let _ = decode(&bad);
+            }
         }
     }
     for real in [LIBREOFFICE, EDGE, TYPST] {
