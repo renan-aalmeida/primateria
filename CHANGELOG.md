@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file. The format is based on Keep a Changelog and this project adheres to Semantic Versioning.
 
-## [0.2.1] - 2026-12-23
+## [0.2.1] - 2026-12-25
 
 ### Added
 
